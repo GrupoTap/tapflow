@@ -1,4 +1,5 @@
-/* nucleo/fin-painel.js · FP6 (S245, issue 263: o "A faturar" no "Vai faltar dinheiro?" — toda OS aberta e a conta sem nota faturadas até o fim do mês ou até o dia limite da nota do cliente e recebidas pelo prazo dele; o cartão da meta) · FP5 (S236) · FP4 (S213, Rodada R16: os avisos sem número de SQL, issue 97) · FP3 (S209, Rodada R14: a reserva = a soma das caixinhas, issue 93; os botões que voltavam ao Painel e o "Precisa de ação" com clique, issue 188) · FP2 (S189: a linha da meta de recebimento no "Entrou × saiu", só quando FINPM.metaEntrou existe) · FP1 (S188) — os quadros do Painel Financeiro e das Projeções do TapFin.
+/* nucleo/fin-painel.js · FP7 (S247, issue 264: no "Precisa de ação", as contas do cartão numa linha por fatura — o clique abre Cartões
+   nela —, a conta que espera a fatura fora dos vencidos e o "conferir este canhoto" depois de 2 faturas; banco 535) · FP6 (S245, issue 263: o "A faturar" no "Vai faltar dinheiro?" — toda OS aberta e a conta sem nota faturadas até o fim do mês ou até o dia limite da nota do cliente e recebidas pelo prazo dele; o cartão da meta) · FP5 (S236) · FP4 (S213, Rodada R16: os avisos sem número de SQL, issue 97) · FP3 (S209, Rodada R14: a reserva = a soma das caixinhas, issue 93; os botões que voltavam ao Painel e o "Precisa de ação" com clique, issue 188) · FP2 (S189: a linha da meta de recebimento no "Entrou × saiu", só quando FINPM.metaEntrou existe) · FP1 (S188) — os quadros do Painel Financeiro e das Projeções do TapFin.
  * Movido do fin/index.html (F21) sem mudar o código, para o TapGestão (aba Reunião) usar os MESMOS gráficos
  * (decisão RE9 do Bruno, 17/11/2026, processos/tapgestao-reuniao-desenho.md). Mudou um gráfico? Muda aqui, e vale
  * nos dois lugares. A página que carrega este arquivo precisa ter: esc, BRL, dataBR, rpc, irPara, visao, finPlural,
@@ -123,9 +124,9 @@ function fpmLigar(el, i){
   });
   el.querySelectorAll('[data-tip]').forEach(s => { s.addEventListener('mousemove', e => fpmTip(e, esc(s.dataset.tip))); s.addEventListener('mouseleave', fpmTipSai); });
   el.querySelectorAll('[data-ir]').forEach(b => b.addEventListener('click', () => fpmIr(b.dataset.ir)));   // S66 · FP3: "tela:situação" e "os"
-  // FP3 (issue 188): a linha do "Precisa de ação" abre a conta
+  // FP3 (issue 188): a linha do "Precisa de ação" abre a conta; FP7 (issue 264): a linha da fatura abre Cartões nela
   el.querySelectorAll('[data-fptit]').forEach(l => {
-    const abre = () => fpmAbrirTitulo(l.dataset.fptipo, l.dataset.fptit);
+    const abre = () => l.dataset.fpfat ? fpmAbrirFatura(l.dataset.fpfat) : fpmAbrirTitulo(l.dataset.fptipo, l.dataset.fptit);
     l.addEventListener('click', abre);
     l.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' '){ e.preventDefault(); abre(); } });
   });
@@ -183,6 +184,25 @@ function fpmAbrirTitulo(tipo, id){
   irPara(tipo === 'p' ? 'finpg' : 'finre');
 }
 
+// FP7 (S247, issue 264): os abertos da mesma fatura do cartão ('f', 535) viram um só, com a soma ("Fatura Cartão X")
+function fpmJuntaFaturas(L){
+  const out = [], F = new Map();
+  L.forEach(a => {
+    if (!a.f){ out.push(a); return; }
+    const j = F.get(a.f);
+    if (j){ j.v = (Number(j.v) || 0) + (Number(a.v) || 0); return; }
+    const n = { ...a, q: 'Fatura ' + String(a.q || 'do cartão').replace(/^Cartão /, ''), v: Number(a.v) || 0 };
+    F.set(a.f, n); out.push(n);
+  });
+  return out;
+}
+
+// FP7 (S247, issue 264): a fatura do cartão abre em Cartões (o TapFin tem o finAbrirFatura; a Reunião abre o TapFin em outra aba)
+function fpmAbrirFatura(id){
+  if (typeof finAbrirFatura === 'function') return finAbrirFatura(id);
+  irPara('fincar');
+}
+
 // FP5 (S236, issue 261): o "Precisa de ação" se recolhe. Os contadores ("N vencidos", "N vencendo") e os avisos do quadro
 // ficam sempre à vista; só a lista das contas abre e fecha. Começa recolhido e o aparelho lembra como a pessoa deixou.
 const FPM_PEND_CHAVE = 'tf_fpm_pend_aberto';
@@ -191,7 +211,9 @@ function fpmPendGuarda(v){ try{ localStorage.setItem(FPM_PEND_CHAVE, v ? '1' : '
 
 function fpmPendencias(d){
   const pend = d.pendencias || [];
-  const vencidos = pend.filter(p => p.vencido).length, vencendo = pend.length - vencidos;
+  // FP7 (535): "conferir" = a conta do cartão que ficou fora de 2 faturas (não é vencida nem "vencendo")
+  const vencidos = pend.filter(p => p.vencido).length, conferir = pend.filter(p => p.conferir).length,
+        vencendo = pend.length - vencidos - conferir;
   const aberto = fpmPendAberto();
   return '<div class="painel" style="margin-bottom:14px;padding:14px">'
     + '<h3 style="margin-top:0">'
@@ -201,12 +223,14 @@ function fpmPendencias(d){
         : 'Precisa de ação')
     +   (vencidos ? ' <span class="chip" style="background:var(--crit-soft);color:var(--crit)">' + vencidos + ' vencido' + (vencidos > 1 ? 's' : '') + '</span>' : '')
     +   (vencendo ? ' <span class="chip" style="background:var(--warn-soft);color:var(--warn)">' + vencendo + ' vencendo</span>' : '')
+    +   (conferir ? ' <span class="chip" style="background:var(--warn-soft);color:var(--warn)">' + conferir + ' para conferir</span>' : '')
     + '</h3>'
     + medAvisosPainel()   // F13
     + (!pend.length ? '<p class="nota" style="margin:0">Nada vencido ou vencendo nos próximos 7 dias.</p>'
         : '<div id="fpmPendLista"' + (aberto ? '' : ' hidden') + '>' + pend.map(p => '<div class="ccLin fpmPend" role="button" tabindex="0" data-fptit="' + esc(p.id) + '" data-fptipo="' + esc(p.tipo) + '"'
-            + ' title="Abrir esta conta em ' + (p.tipo === 'p' ? 'Contas a Pagar' : 'Contas a Receber') + '" style="border-left:3px solid ' + (p.vencido ? 'var(--crit)' : 'var(--warn)') + ';padding-left:8px">'
-            + '<span class="ccData">' + esc(dataBR(p.vencimento)) + (p.vencido ? ' <small style="color:var(--crit)">vencido</small>' : '') + '</span>'
+            + (p.fatura_id ? ' data-fpfat="' + esc(p.fatura_id) + '"' : '')
+            + ' title="' + (p.fatura_id ? 'Abrir esta fatura em Cartões' : 'Abrir esta conta em ' + (p.tipo === 'p' ? 'Contas a Pagar' : 'Contas a Receber')) + '" style="border-left:3px solid ' + (p.vencido ? 'var(--crit)' : 'var(--warn)') + ';padding-left:8px">'
+            + '<span class="ccData">' + esc(dataBR(p.vencimento)) + (p.vencido ? ' <small style="color:var(--crit)">vencido</small>' : (p.conferir ? ' <small style="color:var(--warn)">conferir</small>' : '')) + '</span>'
             + '<span class="ccNome">' + esc(p.quem || '—') + '</span>'
             + '<span class="ccDesc">' + esc(p.descricao) + ' <small style="color:var(--ink-3)">· ' + (p.tipo === 'p' ? 'a pagar' : 'a receber') + '</small></span>'
             + '<span class="n v">' + esc(BRL(p.saldo)) + '</span></div>').join('') + '</div>') + '</div>';
@@ -889,7 +913,7 @@ function fpjSinais(){
   if (venc.length) sinal('warn', finPlural(venc.length, 'recorrência já venceu', 'recorrências já venceram') + ' em ' + esc(nm(FINPM.pm.mes_atual)) + ' e não ' + (venc.length === 1 ? 'tem' : 'têm') + ' título (' + esc(fpmK(fpmTot(venc))) + '): ' + esc(venc.slice(0, 3).map(r => r.fornecedor.split(' ').slice(0, 2).join(' ')).join(', ')) + (venc.length > 3 ? '…' : '') + '. Foram pagas sem lançar, ou a recorrência acabou? Lance ou pause.', 'finrec', 'Recorrentes');
   // a receber vencido
   const ab = FINPM.pm.abertos || [], vencR = ab.filter(a => a.t === 'r' && a.d < hoje && a.etapa !== 'a_faturar');
-  if (vencR.length) sinal('warn', finPlural(vencR.length, 'título a receber vencido', 'títulos a receber vencidos') + ' (' + esc(fpmK(vencR.reduce((s, a) => s + (Number(a.v) || 0), 0))) + '): ' + esc(vencR.slice(0, 3).map(a => a.q.split(' ').slice(0, 2).join(' ')).join(', ')) + '. Cobrar: a projeção conta com esse dinheiro.', 'finre:vencidas', 'Contas a Receber');
+  if (vencR.length) sinal('warn', finPlural(vencR.length, 'título a receber vencido', 'títulos a receber vencidos') + ' (' + esc(fpmK(vencR.reduce((s, a) => s + (Number(a.v) || 0), 0))) + '): ' + esc(vencR.slice(0, 3).map(a => String(a.q || '—').split(' ').slice(0, 2).join(' ')).join(', ')) + '. Cobrar: a projeção conta com esse dinheiro.', 'finre:vencidas', 'Contas a Receber');
   // concentração de clientes nos próximos 2 meses
   const C = {}; S.slice(0, 2).forEach(x => { ab.filter(a => fpjFirme(a) && (x.m === FINPM.pm.mes_atual ? a.d <= fpmFimMes(x.m) : a.d.slice(0, 7) === x.m)).forEach(a => C[a.q] = (C[a.q] || 0) + (Number(a.v) || 0)); fpmProjMes(x.m).forEach(o => C[o.cliente || '—'] = (C[o.cliente || '—'] || 0) + o.v); });
   const CL = Object.entries(C).sort((a, b) => b[1] - a[1]), totC = CL.reduce((s, c) => s + c[1], 0);
@@ -1077,9 +1101,11 @@ function fpmLeitura(k){
     if (med && v > med * 1.2 && v - med > 1000) sinal('warn', '<b>' + esc(g) + '</b>: ' + esc(fpmK(v)) + ', ' + esc(fpmPct((v - med) / med)) + ' acima da média (' + esc(fpmK(med)) + ').' + (atual ? ' E o mês não acabou.' : ''));
   });
   // vencidos
-  const ab = FINPM.pm.abertos || [], vencR = ab.filter(a => a.t === 'r' && fpmDias(a.d) < 0 && a.etapa !== 'a_faturar'), vencP = ab.filter(a => a.t === 'p' && !a.provisao && fpmDias(a.d) < 0);
-  if (vencR.length) sinal('warn', finPlural(vencR.length, 'título a receber vencido', 'títulos a receber vencidos') + ' (' + esc(fpmK(vencR.reduce((s, a) => s + (Number(a.v) || 0), 0))) + '): ' + esc(vencR.slice(0, 3).map(a => a.q.split(' ').slice(0, 2).join(' ')).join(', ')) + '. Cobrar.', 'finre:vencidas', 'Contas a Receber');
-  if (vencP.length) sinal('crit', finPlural(vencP.length, 'conta a pagar vencida', 'contas a pagar vencidas') + ' (' + esc(fpmK(vencP.reduce((s, a) => s + (Number(a.v) || 0), 0))) + '): ' + esc(vencP.slice(0, 3).map(a => a.q.split(' ').slice(0, 2).join(' ')).join(', ')) + '.', 'finpg:vencidas', 'Contas a Pagar');
+  // FP7 (issue 264, 535): as compras da mesma fatura do cartão contam como UMA conta vencida
+  const ab = FINPM.pm.abertos || [], vencR = ab.filter(a => a.t === 'r' && fpmDias(a.d) < 0 && a.etapa !== 'a_faturar'),
+        vencP = fpmJuntaFaturas(ab.filter(a => a.t === 'p' && !a.provisao && fpmDias(a.d) < 0));
+  if (vencR.length) sinal('warn', finPlural(vencR.length, 'título a receber vencido', 'títulos a receber vencidos') + ' (' + esc(fpmK(vencR.reduce((s, a) => s + (Number(a.v) || 0), 0))) + '): ' + esc(vencR.slice(0, 3).map(a => String(a.q || '—').split(' ').slice(0, 2).join(' ')).join(', ')) + '. Cobrar.', 'finre:vencidas', 'Contas a Receber');
+  if (vencP.length) sinal('crit', finPlural(vencP.length, 'conta a pagar vencida', 'contas a pagar vencidas') + ' (' + esc(fpmK(vencP.reduce((s, a) => s + (Number(a.v) || 0), 0))) + '): ' + esc(vencP.slice(0, 3).map(a => String(a.q || '—').split(' ').slice(0, 2).join(' ')).join(', ')) + '.', 'finpg:vencidas', 'Contas a Pagar');
   // concentração do mês
   const cl = (x.clientes || []).map(c => [c[0], Number(c[1]) || 0]);
   if (x.entrou > 0 && cl.length && cl[0][1] / x.entrou >= 0.4) sinal('info', '<b>' + esc(cl[0][0]) + '</b> foi ' + esc(fpmPct(cl[0][1] / x.entrou)) + ' do que entrou em ' + esc(nm) + '.');
