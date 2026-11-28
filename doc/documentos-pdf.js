@@ -18,7 +18,8 @@
  */
 (function (raiz) {
 'use strict';
-const VERSAO = 'D11-S228-2026-11-23';   // D11 (S228 · issues 242 parte 3 e 237 FE16, Rodada R30): o Registro de Segurança da aferição avulsa (d.so_afericao, blocos.registro_afericao) e a anotação da troca de acessório (d.troca, blocos.registro_troca), só a folha da anotação, com a mesma moldura e o mesmo rodapé
+const VERSAO = 'D12-S248-2026-11-28';   // D12 (S248 · issue 245, parte 1b): a Nota Técnica do desenquadramento da NR-13 (notaTecnica(d, opc), uma por equipamento: cabeçalho com o número R, a ART e a data; I Objetivo · II Normas · III Necessidade · IV Obrigatoriedade, com os dados levantados e o motivo · V Conclusões, com o 13.2.3 · as fotos com legenda · a assinatura do PLH; textos de blocos.nota_desenq, proposta s248n)
+// const VERSAO = 'D11-S228-2026-11-23';   // D11 (S228 · issues 242 parte 3 e 237 FE16, Rodada R30): o Registro de Segurança da aferição avulsa (d.so_afericao, blocos.registro_afericao) e a anotação da troca de acessório (d.troca, blocos.registro_troca), só a folha da anotação, com a mesma moldura e o mesmo rodapé
 // const VERSAO = 'D10-S210-2026-11-21';   // D10 (S210 · issues 215, 216 e 227, Rodada R19): a boroscopia feita conta como exame interno ("Inspeção … Interna e Externa"); a frase do teste hidrostático desaconselhado sem a "evidência de teste anterior"; a ART sem a OS; "executou-se" sem quebrar no hífen; o nº de série da válvula no Resumo; a lombada com o QR code da imagem do TapWeb
 // const VERSAO = 'D9-S208-2026-11-21';   // D9 (S208 · issue 218): a capa da pasta sai em toda inspeção — com a caixa "O cliente já tem o Registro de Segurança (livro)" marcada, o fichário é só a capa (fichario(d, { soCapa: true })); desmarcada, o kit completo
 // const VERSAO = 'D8-S186-2026-11-17';   // D8 (S186 · issue 74): o volume do Resumo e do Registro é o da categoria; o Resumo sem o quadro do acessório ausente ou retirado (sem aferição) e mais compacto com 3 ou mais acessórios; a data do teste é a de quando a aferição terminou
@@ -29,7 +30,7 @@ const AZUL = '#1B6FA9', CINZA = '#515252', FAIXA = '#5B6770', VERDE = '#1E6B3A',
 
 // ── o nome dos arquivos (DP5) ────────────────────────────────────────────────
 const ROTULO = { relatorio: 'Relatório de Inspeção', resumo: 'Resumo', registro: 'Registro de Segurança', cert_manometro: 'Certificado de Manômetro',
-  cert_valvula: 'Certificado de Válvula', prontuario: 'Prontuário (Reconstituído)', fichario: 'Fichário' };
+  cert_valvula: 'Certificado de Válvula', prontuario: 'Prontuário (Reconstituído)', fichario: 'Fichário', nota_tecnica: 'Nota Técnica' };
 const INSTRUMENTO = { medidor_espessura: 'Certificado do Medidor de Espessura', manometro_padrao: 'Certificado do Manômetro Padrão', bancada: 'Certificado da Bancada', outro: 'Certificado do Instrumento' };
 /** As letras que o Windows não aceita viram "-"; sem espaço duplo nem ponto no fim. */
 function limpo(s) {
@@ -494,6 +495,128 @@ function registroTroca(d, opc) {
   const rodTxt = [V.tag, V.numero_tap ? 'Nº TAP ' + V.numero_tap : null, 'Registro de Segurança'].filter(Boolean).join(' · ');
   return moldura(d, opc, C, 'Registro de Segurança · troca de acessório · ' + (V.tag || ''), rodTxt, false, plh, CAR);
 }
+// ── D12 · S248 · issue 245, parte 1b: a Nota Técnica do desenquadramento da NR-13 ─────────────────────────
+// As alíneas do item 13.2.2 (redação da Portaria MTP 1.846/2022): o que o PLH escolhe no "outro motivo" (a "s" é o motivo
+// do vácuo, com a conta). O texto é o da norma, para o PLH conferir; quem escreveu não é engenheiro.
+const ALINEAS_1322 = {
+  a: 'recipientes transportáveis, vasos de pressão destinados ao transporte de produtos, reservatórios portáteis de fluido comprimido e extintores de incêndio',
+  b: 'vasos de pressão destinados à ocupação humana', c: 'vasos de pressão integrantes de sistemas auxiliares de pacote de máquinas',
+  d: 'dutos e seus componentes', e: 'fornos, serpentinas para troca térmica e aquecedores de fluido térmico',
+  f: 'vasos de pressão com diâmetro interno inferior a cento e cinquenta milímetros, independentemente da classe do fluido',
+  g: 'geradores de vapor não enquadrados em códigos de vasos de pressão ou caldeira', h: 'tubos de sistemas de instrumentação',
+  i: 'tubulações de redes públicas de distribuição de gás',
+  j: 'vasos de pressão fabricados em Plástico Reforçado de Fibra de Vidro – PRFV, inclusive aqueles sujeitos à condição de vácuo',
+  k: 'caldeiras com volume inferior a cem litros', l: 'tanques estruturais de embarcações, navios e plataformas marítimas de exploração e produção de petróleo',
+  m: 'vasos e acumuladores de equipamentos submarinos destinados à produção e exploração de petróleo',
+  n: 'tanques enterrados ou apoiados sobre pernas, sapatas, pedestais ou selas', o: 'panelas de cocção', p: 'acumuladores e blocos hidráulicos',
+  q: 'tubulações que operam com vapor, observado o disposto no subitem 13.6.2.6 da NR-13', r: 'trocador de calor de placas corrugadas gaxetadas e brasadas' };
+const TIPO_EQ = { vaso: 'Vaso de pressão', veiculo: 'Veículo', aspirador: 'Aspirador / equipamento a vácuo', outro: 'Equipamento' };
+const NR13_PADRAO = 'Portaria MTP nº 1.846, de 1º de julho de 2022, alterada pela Portaria MTP nº 4.219, de 20 de dezembro de 2022';
+/** Número com até 3 casas, sem zeros no fim ("8", "6,4", "0,005"). */
+const n3 = v => v == null || !isFinite(Number(v)) ? '—' : fmt(Number(v), 3).replace(/,?0+$/, '') || '0';
+/** O volume: até 6 casas abaixo de 1 m³ (um veículo tem poucos litros), 3 acima. */
+const nV = v => v == null || !isFinite(Number(v)) ? '—' : fmt(Number(v), Number(v) < 1 ? 6 : 3).replace(/(,\d*?[1-9])0+$|,0+$/, '$1') || '0';
+/** As variáveis dos textos da Nota Técnica (a coleta, a conta e a escolha do PLH). */
+function desenqVars(d) {
+  const D = d.desenq || {}, K = D.coleta || {}, c = D.conta || {}, V = d.vaso || {}, I = d.inspecao || {};
+  const pk = c.p_kpa != null ? c.p_kpa : (K.pressao_mpa != null ? Number(K.pressao_mpa) * 1000 : null);
+  const al = String(D.alinea || '').toLowerCase();
+  return { tipo: (TIPO_EQ[K.tipo || D.tipo_equip] || 'Equipamento').toLowerCase(), Tipo: TIPO_EQ[K.tipo || D.tipo_equip] || 'Equipamento',
+    identificacao: K.identificacao || V.tag || '—', data: dataBR(I.termino || I.inicio || K.gravado_em) || '—',
+    p_kpa: n3(pk), v_m3: nV(K.volume_m3 != null ? K.volume_m3 : c.v_m3), pv: n3(c.pv), classe: K.classe_fluido || '—', fluido: K.fluido || '—',
+    alinea: al, alinea_texto: ALINEAS_1322[al] || '—', texto: D.texto || '', item: D.item || '' };
+}
+/** O texto do motivo (IV): o do PLH para este equipamento, se ajustado (fora do "outro", onde ele completa o texto pronto); senão o texto pronto do motivo. */
+function desenqMotivoTexto(d, X) {
+  const D = d.desenq || {}, m = D.motivo;
+  if (!X || !m) return '';
+  if (m !== 'outro' && D.texto) return D.texto;
+  return txt(X['motivo_' + m] || '', desenqVars(d)).replace(/\s{2,}/g, ' ').trim();
+}
+/**
+ * D12 · issue 245 (DQ7, P3): a Nota Técnica do desenquadramento, uma por equipamento. Os dados vêm da fotografia
+ * (d = tf_laudo_dados + d.desenq, da tf_insp_desenq_preparar); os textos de blocos.nota_desenq (proposta s248n, aprovada
+ * pelo PLH); opc.textos troca o bloco (a minuta). Sem os textos, devolve null. As fotos: d.fotos com item "desenq:…" e
+ * opc.imagens { caminho: dataURL }. opc: { numero, revisao, carimbo, plh, marca, logoEngetap, textos, imagens, escolha }.
+ * opc.escolha ({ motivo, alinea, texto }) é a escolha do PLH ainda não gravada (o rascunho).
+ */
+function notaTecnica(d, opc) {
+  opc = opc || {};
+  const M = (d.modelo && d.modelo.blocos) || {}, X = opc.textos || M.nota_desenq;
+  if (!X || typeof X !== 'object') return null;
+  if (opc.escolha) d = Object.assign({}, d, { desenq: Object.assign({}, d.desenq || {}, opc.escolha) });
+  const emp = d.empresa || {}, V = d.vaso || {}, D = d.desenq || {}, K = D.coleta || {}, c = D.conta || {};
+  const plh = opc.plh || d.plh || null, CAR = opc.numero && carimboOk(opc) ? opc.carimbo : null;
+  const logoEng = opc.logoEngetap || (raiz.LaudoPDF && raiz.LaudoPDF.logoEngetap) || null;
+  const numero = opc.numero ? String(opc.numero) + (opc.revisao ? ' Rev. ' + opc.revisao : '') : (D.numero ? D.numero + ' (a confirmar)' : 'a numerar');
+  const vars = Object.assign(desenqVars(d), { nr13: M.nr13_portaria || NR13_PADRAO });
+  const { cidade, estado } = cidadeUf(emp);
+  const C = [];
+  const par = (t, extra) => { if (!vazio(t)) C.push(Object.assign({ text: presos(t), style: 'par' }, extra || {})); };
+  const sec = t => C.push({ text: t, style: 'sec' });
+  // o cabeçalho: o logo, o título com o tipo, o número, a ART, a data e o assunto
+  C.push({ columns: [logoEng ? { image: logoEng, width: 110 } : { width: 110, text: 'ENGETAP®', bold: true, color: AZUL, fontSize: 16 },
+    { width: '*', stack: [{ text: 'NOTA TÉCNICA Nº ' + numero, style: 'num' }, { text: 'ART: ' + ((d.art || {}).numero || '—'), style: 'cab' },
+      { text: 'Data: ' + (dataBR(opc.emitidoEm || D.emitido_em) || dataBR(new Date().toISOString().slice(0, 10))), style: 'cab' }], alignment: 'right' }] });
+  C.push({ text: maiusPal(txt(X.titulo || 'Nota Técnica', vars)).replace(/\s+/g, ' ').trim(), style: 'titulo', margin: [0, 16, 0, 6] });
+  C.push({ text: [{ text: 'Assunto: ', bold: true }, { text: txt(X.assunto || '', vars) }], style: 'par' });
+  C.push({ table: { widths: [110, '*'], body: [
+    ['Cliente', [emp.razao_social || emp.nome_fantasia, emp.cnpj ? 'CNPJ ' + emp.cnpj : null].filter(Boolean).join(' · ') || '—'],
+    ['Local', [cidade, estado].filter(Boolean).join(' – ') || '—'], ['Equipamento', vars.Tipo + ' · ' + vars.identificacao + (V.tag && V.tag !== vars.identificacao ? ' (TAG ' + V.tag + ')' : '')],
+    ['Ordem de Serviço', (d.os || {}).numero || '—']].map(([a, b]) => [{ text: a, bold: true, fillColor: '#EEF2F5' }, { text: String(b) }]) },
+    layout: { hLineColor: () => '#C9D1D8', vLineColor: () => '#C9D1D8', paddingTop: () => 3, paddingBottom: () => 3 }, style: 'tab', margin: [0, 0, 0, 12] });
+  sec('I. OBJETIVO'); par(txt(X.objetivo, vars));
+  sec('II. NORMAS'); par(txt(X.normas, vars));
+  sec('III. NECESSIDADE'); par(txt(X.necessidade, vars));
+  sec('IV. OBRIGATORIEDADE'); par(txt(X.levantamento, vars));
+  const pres = K.pressao_mpa == null ? '—' : (K.vacuo ? 'vácuo de ' : '') + vars.p_kpa + ' kPa'
+    + (K.unidade === 'kgf/cm2' ? ' (' + n3(Number(K.pressao_mpa) / 0.0980665) + ' kgf/cm²)' : '');
+  const med = K.medidas || {}, vol = K.volume_m3 == null ? '—' : nV(K.volume_m3) + ' m³ (' + n3(Number(K.volume_m3) * 1000) + ' litros; '
+    + (K.volume_origem === 'medidas' ? (med.formato === 'caixa' ? 'pelas medidas: ' + n3(med.largura_mm) + ' × ' + n3(med.altura_mm) + ' × ' + n3(med.comprimento_mm) + ' mm'
+        : 'pelas medidas: diâmetro ' + n3(med.diametro_mm) + ' mm × comprimento ' + n3(med.comprimento_mm) + ' mm') : 'da placa') + ')';
+  const L = [['Tipo do equipamento', vars.Tipo], ['Identificação', vars.identificacao],
+    ['Reservatório que guarda pressão ou vácuo', K.tem_reservatorio === true ? 'sim' : K.tem_reservatorio === false ? 'não' : '—']];
+  if (K.tem_reservatorio) L.push(['Fluido', [K.fluido, K.classe_fluido ? 'classe ' + K.classe_fluido : null].filter(Boolean).join(' · ') || '—'],
+    ['Pressão máxima de operação', pres], ['Volume interno', vol], ...(c.pv != null ? [['P.V (P em kPa, V em m³)', vars.pv]] : []),
+    ['Placa do fabricante', K.sem_placa ? 'sem placa' : 'com placa (foto)']);
+  if (K.observacao) L.push(['Observação', K.observacao]);
+  C.push({ table: { widths: [190, '*'], body: L.map(([a, b]) => [{ text: a, bold: true, fillColor: '#EEF2F5' }, { text: String(b) }]) },
+    layout: { hLineColor: () => '#C9D1D8', vLineColor: () => '#C9D1D8', paddingTop: () => 3, paddingBottom: () => 3 }, style: 'tab', margin: [0, 0, 0, 10] });
+  C.push({ text: [{ text: 'Item da NR-13: ', bold: true }, { text: D.item || '—' }], style: 'par' });
+  par(desenqMotivoTexto(d, X));
+  sec('V. CONCLUSÕES'); par(txt(X.conclusao, vars)); par(txt(X.manutencao, vars));
+  // as fotos com legenda (duas por linha)
+  const img = opc.imagens || {}, FT = (d.fotos || []).filter(f => /^desenq:/.test(f.item || f.item_ref || '') && ehImg(img[f.path || f.storage_path]));
+  if (FT.length) {
+    C.push({ text: txt(X.fotos || 'Registro fotográfico', vars).toUpperCase(), style: 'sec', pageBreak: FT.length > 2 ? 'before' : undefined });
+    const ROT = { 'desenq:geral': 'Vista geral com a identificação', 'desenq:detalhe': 'Detalhe', 'desenq:placa': 'Placa do fabricante' };
+    for (let k = 0; k < FT.length; k += 2) C.push({ columns: [0, 1].map(j => { const f = FT[k + j]; if (!f) return { width: '*', text: '' };
+      return { width: '*', stack: [{ image: img[f.path || f.storage_path], fit: [230, 170], alignment: 'center' },
+        { text: 'Foto ' + (k + j + 1) + ' · ' + (f.legenda || ROT[f.item || f.item_ref] || 'foto'), style: 'leg' }] }; }), columnGap: 14, margin: [0, 0, 0, 10], unbreakable: true });
+  }
+  assinaturaMao(C, plh);
+  const rodTxt = ['Nota Técnica ' + numero, vars.identificacao].filter(Boolean).join(' · ');
+  return {
+    pageSize: 'A4', pageMargins: [50, 46, 45, 90],
+    info: { title: 'Nota Técnica ' + numero + ' · ' + vars.identificacao, author: (M.empresa_emissora || {}).nome || 'Engetap', creator: 'TapFlow · TapDoc',
+      producer: 'TapFlow · TapDoc (pdfmake)', subject: 'NR-13 · desenquadramento · ' + vars.identificacao },
+    watermark: opc.marca ? { text: opc.marca, color: '#B42318', opacity: 0.12, bold: true, fontSize: opc.marca.length > 12 ? 38 : 70 } : undefined,
+    footer: (pag, total) => ({ margin: [50, 10, 45, 0], stack: [
+      { canvas: [{ type: 'line', x1: 0, y1: 0, x2: 500, y2: 0, lineWidth: 0.5, lineColor: '#9AA5AE' }], margin: [0, 0, 0, 5] },
+      { columns: [{ text: rodTxt + '\nPágina ' + pag + ' de ' + total, style: 'rod' },
+        CAR ? { width: 130, stack: [{ image: CAR.imagem, fit: [110, 30], alignment: 'right' }, { text: CAR.texto, style: 'rodCar', alignment: 'right', margin: [0, 2, 0, 0] }] }
+            : { width: 150, text: plh ? plh.nome + '\n' + (plh.registro || '') : '', style: 'rodCar', alignment: 'right' }] }] }),
+    content: C,
+    styles: {
+      num: { fontSize: 12, bold: true, color: AZUL }, cab: { fontSize: 9.5, color: CINZA, margin: [0, 2, 0, 0] },
+      titulo: { fontSize: 13.5, bold: true, alignment: 'center' }, sec: { fontSize: 11, bold: true, color: AZUL, margin: [0, 8, 0, 4] },
+      par: { fontSize: 10.5, lineHeight: 1.3, alignment: 'justify', margin: [0, 0, 0, 7] }, tab: { fontSize: 9.5 }, leg: { fontSize: 8.5, color: CINZA, alignment: 'center', margin: [0, 3, 0, 0] },
+      assin: { fontSize: 10, alignment: 'center', margin: [0, 3, 0, 0] }, assinReg: { fontSize: 9, alignment: 'center', color: CINZA },
+      rod: { fontSize: 8, color: CINZA }, rodCar: { fontSize: 7, color: CINZA }
+    },
+    defaultStyle: { font: 'Roboto', fontSize: 10.5, color: '#000000' }
+  };
+}
 /** A proposta de textos ainda não aprovada vira o bloco do Registro ou do Prontuário (para a minuta): [{ chave:'registro.x', depois }] → { x: … }. */
 function textosDaProposta(mudancas, bloco) {
   const out = {}, pre = (bloco || 'registro') + '.';   // D3: também "prontuario"
@@ -695,6 +818,7 @@ function lombadas(itens, opc) {
 }
 
 const DocumentosPDF = { resumo, registro, registroAfericao, registroTroca, proximaAfericao, fatosRegistro, textosDaProposta, dataExtenso, nome, limpo, tagNome, osRot, ROTULO,
+  notaTecnica, desenqMotivoTexto, desenqVars, ALINEAS_1322, TIPO_EQ,
   kit, divisorias, fichario, lombadaDe, lombadas, avisosLombada, logoSvg, DIVISORIAS, LARGURAS, examesDe, qrDeTexto, versao: VERSAO };
 if (typeof module !== 'undefined' && module.exports) module.exports = DocumentosPDF; else raiz.DocumentosPDF = DocumentosPDF;
 })(typeof window !== 'undefined' ? window : globalThis);
