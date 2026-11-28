@@ -207,7 +207,7 @@ tr[data-espver]{cursor:pointer} tr[data-espver]:hover{background:var(--surface-2
 
 <script>
 'use strict';
-const VERSAO = 'TapDoc E66';   // E66 (S242 · issue 272): o número da planilha digitado pelo escritório (M e V no quadro Aferições e na revisão; R e P no cartão "Número do laudo" da revisão). E65 (S241): o lacre colocado aparece em cada aferição da conferência. E64 (S240 · issue 270): na conferência da aferição (e no quadro Aferições da revisão), "Ver medidas" mostra a tabela do que foi medido em campo antes de liberar.
+const VERSAO = 'TapDoc E67';   // E67 (S246 · issue 245, parte 1a): o equipamento "Desenquadramento" na preparação da OS (um ou outro com o "só aferição", com o tipo do equipamento) e, em "A revisar", o que o celular coletou com o motivo sugerido; a conferência e o documento são a parte 1b. E66 (S242 · issue 272): o número da planilha digitado pelo escritório (M e V no quadro Aferições e na revisão; R e P no cartão "Número do laudo" da revisão). E65 (S241): o lacre colocado aparece em cada aferição da conferência. E64 (S240 · issue 270): na conferência da aferição (e no quadro Aferições da revisão), "Ver medidas" mostra a tabela do que foi medido em campo antes de liberar.
 // const VERSAO = 'TapDoc E63';   // E63 (S239): o certificado de aferição não traz mais a nota "Verificação por comparação com padrão rastreável; não é calibração acreditada…" (laudo-pdf R06a-S180).
 // const VERSAO = 'TapDoc E62';   // E62 (S238 · issues 266 e 267): no celular o PDF do laudo anterior, do certificado, da ART e da minuta abre num botão "Abrir o PDF" (o Chrome do celular não mostra PDF em quadro); o vaso já enviado ganha "Revisar" na aba Em campo e a marca "OS ainda em campo" em A revisar (a revisão já era vaso a vaso)
 // const VERSAO = 'TapDoc E61';   // E61 (S234 · issues 255 e 256): na preparação, o vaso "só aferição" ganha as caixas "Válvula" e "Manômetro" (o que ficar desmarcado o celular não cobra; tf_insp_afericao_escopo, 457) e a conferência mostra o escopo; na OS de contrato, a linha "Visita" mostra os dias de campo e a ART vem do contrato (tf_insp_os_contrato); saiu o texto do tempo do piloto (a T05 "pelo TapFlow")
@@ -1421,6 +1421,19 @@ async function telaOS(os){
       U.toast(c.checked ? 'Só aferição: o celular mostra só os acessórios; o escritório confere e o PLH prepara os certificados, sem laudo.' : 'Volta a ser inspeção do vaso (com laudo).', 'ok'); pintar(); }
     catch(e){ erro(e); c.checked = !c.checked; c.disabled = false; }
   }));
+  // E67 · issue 245 (P9): marcar ou desmarcar o desenquadramento (tira o "só aferição"; o banco só aceita com o vaso em preparo)
+  $('tela').querySelectorAll('[data-desenq]').forEach(c => c.addEventListener('change', async () => {
+    c.disabled = true;
+    try{ await rpc('tf_insp_desenquadramento', { p_id: c.dataset.desenq, p_sim: c.checked, p_tipo: null });
+      U.toast(c.checked ? 'Desenquadramento: o celular mostra uma tela só (tipo, identificação, pressão, volume, placa e fotos). Escolha o tipo do equipamento.' : 'Volta a ser inspeção do vaso (com laudo).', 'ok'); pintar(); }
+    catch(e){ erro(e); c.checked = !c.checked; c.disabled = false; }
+  }));
+  $('tela').querySelectorAll('[data-dqtipo]').forEach(c => c.addEventListener('change', async () => {
+    if (!c.value) return;
+    c.disabled = true;
+    try{ await rpc('tf_insp_desenquadramento', { p_id: c.dataset.dqtipo, p_sim: true, p_tipo: c.value }); U.toast('Tipo do equipamento gravado no cadastro.', 'ok'); pintar(); }
+    catch(e){ erro(e); c.disabled = false; }
+  }));
   // E61 · issue 255: o que aferir no vaso só de aferição (pelo menos um; o banco só aceita com o vaso em preparo)
   $('tela').querySelectorAll('[data-escopo]').forEach(cx => cx.querySelectorAll('[data-esc]').forEach(c => c.addEventListener('change', async () => {
     const val = k => cx.querySelector('[data-esc="' + k + '"]').checked, v = val('valvula'), m = val('manometro');
@@ -1491,9 +1504,17 @@ async function lerSoAfericao(ids){
   ids = (ids || []).filter(Boolean); if (!ids.length) return SO_AFER;
   await Promise.all([
     rpc('tf_insp_so_afericao_ver', { p_ids: ids }).then(r => { ids.forEach(i => SO_AFER.delete(i)); (r || []).forEach(i => SO_AFER.add(i)); }).catch(() => {}),
-    rpc('tf_insp_afericao_escopo_ver', { p_ids: ids }).then(r => { ids.forEach(i => AFER_ESC.delete(i)); (r || []).forEach(x => AFER_ESC.set(x.id, x)); }).catch(() => {})]);
+    rpc('tf_insp_afericao_escopo_ver', { p_ids: ids }).then(r => { ids.forEach(i => AFER_ESC.delete(i)); (r || []).forEach(x => AFER_ESC.set(x.id, x)); }).catch(() => {}),
+    // E67 · issue 245 (460): os desenquadramentos, com o que o celular coletou e a conta (banco sem a 460: nenhum)
+    rpc('tf_insp_desenq_ver', { p_ids: ids }).then(r => { ids.forEach(i => DESENQ.delete(i)); (r || []).forEach(x => DESENQ.set(x.id, x)); }).catch(() => {})]);
   return SO_AFER;
 }
+// ── E67 · issue 245, parte 1a (460; desenho processos/desenquadramento-desenho.md): o equipamento "Desenquadramento" ──
+// Na mesma OS, como o "só aferição" (um ou outro; troca só "em preparo"). A conta é só sugestão: quem decide é o PLH (parte 1b).
+const DESENQ = new Map();
+const desenqDe = id => !!id && DESENQ.has(id);
+const CHIP_DESENQ = '<span class="chip s-provisorio" data-chipdesenq="1" title="Desenquadramento da NR-13: o PLH confirma que o equipamento está fora do campo de aplicação">Desenquadramento</span>';
+const TIPO_EQUIP = { vaso:'vaso', veiculo:'veículo', aspirador:'aspirador/vácuo', outro:'outro' };
 const aferEsc = id => { const x = AFER_ESC.get(id); return { valvula: !x || x.valvula !== false, manometro: !x || x.manometro !== false }; };
 const aferEscTexto = id => { const e = aferEsc(id); return e.valvula && e.manometro ? 'válvula e manômetro' : e.valvula ? 'só a válvula (manômetro fora do escopo)' : 'só o manômetro (válvula fora do escopo)'; };
 const soAfer = id => !!id && SO_AFER.has(id);
@@ -1503,8 +1524,9 @@ function tabelaVasos(lista, marcados){
     + lista.map(v => {
       const ins = v.inspecao, emCampo = ins && ins.situacao !== 'em_preparo';
       return '<tr><td><input type="checkbox" class="ck" data-marca="' + esc(v.id) + '"' + (ins ? ' checked' : '') + (emCampo ? ' disabled title="Já começou em campo"' : '') + '></td>'
-        + '<td><b>' + esc(v.tag) + '</b>' + (ins && soAfer(ins.id) ? ' ' + CHIP_AFER : '') + (v.nome ? '<div class="muted">' + esc(v.nome) + '</div>' : '') + '</td>'
-        + '<td>' + (marcados ? (ins && soAfer(ins.id) && v.situacao === 'precisa_laudo' ? '<span class="chip s-pronto">sem laudo anterior (só aferição)</span>' : chipSit(v.situacao)) : '<span class="chip s-fora">fora desta OS</span>')
+        + '<td><b>' + esc(v.tag) + '</b>' + (ins && soAfer(ins.id) ? ' ' + CHIP_AFER : '') + (ins && desenqDe(ins.id) ? ' ' + CHIP_DESENQ : '') + (v.nome ? '<div class="muted">' + esc(v.nome) + '</div>' : '') + '</td>'
+        + '<td>' + (marcados ? (ins && soAfer(ins.id) && v.situacao === 'precisa_laudo' ? '<span class="chip s-pronto">sem laudo anterior (só aferição)</span>'
+          : ins && desenqDe(ins.id) && ['precisa_laudo','em_conferencia'].indexOf(v.situacao) >= 0 ? '<span class="chip s-pronto">sem laudo anterior (desenquadramento)</span>' : chipSit(v.situacao)) : '<span class="chip s-fora">fora desta OS</span>')
         + (emCampo ? '<div class="muted">em campo</div>' : '')
         + (!ins && v.coleta_anterior ? '<div class="muted" style="color:var(--warn)">tem coleta anterior nesta OS (' + (v.coleta_anterior.fotos || 0) + ' foto(s), ' + (v.coleta_anterior.leituras || 0) + ' leitura(s))</div>' : '')
         + (ins && ins.material_campo && !ins.material_campo.decisao ? '<div><span class="chip s-grave">material alterado em campo</span></div>' : '') + '</td>'
@@ -1520,6 +1542,12 @@ function tabelaVasos(lista, marcados){
                 + [['valvula', 'Válvula'], ['manometro', 'Manômetro']].map(([k, r]) => '<label style="display:flex;gap:5px;align-items:center"><input type="checkbox" data-esc="' + k + '"' + (aferEsc(ins.id)[k] ? ' checked' : '')
                     + (emCampo ? ' disabled title="Já foi a campo: só se escolhe antes da coleta"' : '') + '> ' + r + '</label>').join('')
                 + '<small>(o que ficar desmarcado não é cobrado no celular)</small></div>' : '')
+            // E67 · issue 245 (P9, DQ4): o desenquadramento (um ou outro com o "só aferição"; só "em preparo") e o tipo do equipamento
+            + '<label class="muted" style="display:flex;gap:6px;align-items:flex-start;margin-top:4px"><input type="checkbox" data-desenq="' + esc(ins.id) + '"' + (desenqDe(ins.id) ? ' checked' : '')
+            + (emCampo ? ' disabled title="Já foi a campo: só se troca antes da coleta"' : '') + '> <span>Desenquadramento <small>(mostrar que o equipamento está fora da NR-13; no celular, uma tela só)</small></span></label>'
+            + (desenqDe(ins.id) ? '<label class="muted" style="display:flex;gap:6px;align-items:center;margin:4px 0 0 22px">Tipo <select data-dqtipo="' + esc(ins.id) + '" style="padding:3px 6px;border:1px solid var(--rule);border-radius:4px"' + (emCampo ? ' disabled' : '') + '>'
+                + [['', '—']].concat(Object.keys(TIPO_EQUIP).map(k => [k, TIPO_EQUIP[k]])).map(([k, r]) => '<option value="' + k + '"' + (((DESENQ.get(ins.id) || {}).tipo_equip || '') === k ? ' selected' : '') + '>' + r + '</option>').join('')
+                + '</select> <small>(a identificação livre vai na TAG: ex., a placa do veículo)</small></label>' : '')
             + '</td>' : '')
         + '<td class="acoes" style="text-align:right;white-space:nowrap">' + (v.provisorio ? '<button class="btn mini sec" data-conf="' + esc(v.id) + '">Confirmar cadastro</button> ' : '')
         + (marcados && ins && ins.situacao === 'em_campo' ? '<button class="btn mini sec" data-tirar="' + esc(v.id) + '" data-tag="' + esc(v.tag) + '">Tirar da OS</button> ' : '')
@@ -2785,7 +2813,8 @@ async function abaRevisao(h){
     + (col(e).length ? col(e).map(x => '<div class="revitem' + (x.pode ? ' minha' : '') + '" data-rev="' + esc(x.id) + '"><b>' + esc(x.tag) + '</b> · ' + esc(x.cliente || '')
         + '<div class="muted">OS ' + esc(x.os || '—') + ' · há ' + diasDesde(x.desde) + ' dia(s) · equipe: ' + esc((x.equipe || []).join(', ') || '—') + '</div>'
         + (OS_EM_CAMPO[x.os] ? '<span class="chip s-em_conferencia">OS ainda em campo</span> ' : '')   // E62 · issue 267
-        + (soAfer(x.id) ? CHIP_AFER + ' <span class="chip s-pronto">conferência única (o escritório)</span>'
+        + (desenqDe(x.id) ? CHIP_DESENQ + ' <span class="chip s-em_conferencia">conferência na próxima versão</span>'   // E67 · issue 245 (parte 1a)
+          : soAfer(x.id) ? CHIP_AFER + ' <span class="chip s-pronto">conferência única (o escritório)</span>'
           : (x.vermelhos ? '<span class="chip s-precisa_laudo">' + x.vermelhos + ' pendência(s)</span> ' : '<span class="chip s-pronto">sem pendência</span> ')
           + (x.pode ? '<span class="chip s-provisorio">é sua</span>' : ''))
         + (x.devolvida && e < 3 ? '<div class="alerta falta" style="margin-top:6px">Devolvida: ' + esc(x.devolvida) + '</div>' : '') + '</div>').join('')
@@ -2838,6 +2867,7 @@ async function telaRevisao(id, manter){
   REV.afs = afs; REV.M = M;
   REV_TEXTOS = TX; REV_PRONTOS = TX.prontos || null;
   REV.pasta = pasta; REV.pront = pront; REV.qr = qr;
+  if (desenqDe(id)) return pintarDesenqVer();   // E67 · issue 245, parte 1a: só o que o celular coletou (a conferência é a parte 1b)
   if (soAfer(id)) return pintarAfericaoConf();   // E59 · issue 242 (AF3, P3)
   pintarRevisao();
 }
@@ -2885,6 +2915,50 @@ function pintarAfericaoConf(){
       [{ rotulo:'Cancelar' }, { rotulo:'Reabrir', classe:'pri', acao:async () => {
         if (!($('afcMot').value || '').trim()){ U.toast('Diga o motivo.', 'err'); return false; }
         try{ await rpc('tf_insp_reabrir', { p_id:id, p_para:'em_campo', p_motivo:$('afcMot').value }); U.toast('Reaberta para o campo.', 'ok'); location.hash = 'aba=rev'; }
+        catch(e){ erro(e); return false; } } }]);
+  });
+}
+// ── E67 · issue 245, parte 1a: o que o celular coletou no desenquadramento, com o motivo sugerido (só leitura) ──
+// A conferência, a confirmação do motivo pelo PLH, o documento e o "Para assinar" são a parte 1b: até lá o banco não deixa
+// o desenquadramento ir à Revisão 1/2 (460). "Reabrir para o campo" é o de sempre (tf_insp_reabrir).
+const DQ_RES = { fora:['s-pronto', 'Fora da NR-13 (sugestão)'], enquadrado:['s-precisa_laudo', 'Enquadrado na NR-13'], incompleto:['s-em_conferencia', 'Conta incompleta'] };
+function desenqDadosHtml(x){
+  const d = (x && x.dados) || {}, c = (x && x.conta) || {}, sim = b => b === true ? 'sim' : b === false ? 'não' : '—';
+  const pkpa = d.pressao_mpa != null ? Number(d.pressao_mpa) * 1000 : null;
+  const pres = pkpa == null ? '—' : (d.vacuo ? 'vácuo de ' : '') + fmt(pkpa, 1) + ' kPa' + (d.unidade === 'kgf/cm2' ? ' (' + fmt(Number(d.pressao_mpa) / 0.0980665, 3) + ' kgf/cm²)' : '');
+  const med = d.medidas || {}, medTx = d.volume_origem === 'medidas' ? (med.formato === 'caixa' ? 'caixa ' + fmt(med.largura_mm, 0) + ' × ' + fmt(med.altura_mm, 0) + ' × ' + fmt(med.comprimento_mm, 0) + ' mm'
+      : 'cilindro Ø ' + fmt(med.diametro_mm, 0) + ' × ' + fmt(med.comprimento_mm, 0) + ' mm') : 'da placa';
+  const L = [['Tipo do equipamento', TIPO_EQUIP[d.tipo || x.tipo_equip] || '—'], ['Identificação', d.identificacao || x.tag || '—'], ['Tem reservatório que guarde pressão ou vácuo?', sim(d.tem_reservatorio)]];
+  if (d.tem_reservatorio) L.push(['Fluido', [d.fluido, d.classe_fluido && 'classe ' + d.classe_fluido].filter(Boolean).join(' · ') || '—'], ['Pressão máxima de operação', pres],
+    ['Volume', d.volume_m3 != null ? fmt(d.volume_m3, 4) + ' m³ (' + fmt(Number(d.volume_m3) * 1000, 1) + ' L, ' + medTx + ')' : '—'], ['Placa do fabricante', d.sem_placa ? 'sem placa' : 'foto abaixo']);
+  if (d.observacao) L.push(['Observação', d.observacao]);
+  const r = DQ_RES[c.resultado] || DQ_RES.incompleto;
+  return '<table id="dqDados">' + L.map(([k, v]) => '<tr><th style="width:40%;text-align:left">' + esc(k) + '</th><td>' + esc(v) + '</td></tr>').join('') + '</table>'
+    + '<div class="alerta' + (c.resultado === 'enquadrado' ? ' falta' : '') + '" id="dqConta" style="margin-top:8px"><b><span class="chip ' + r[0] + '">' + esc(r[1]) + '</span>' + (c.item ? ' · ' + esc(c.item) : '') + '</b> '
+    + esc(c.texto || '') + (c.resultado === 'enquadrado' ? ' Não sai documento de desenquadramento: troque para inspeção (antes da coleta) ou registre para orçar à parte.' : '')
+    + '<div class="muted" style="margin-top:4px">É só a sugestão da conta: quem decide o enquadramento é o PLH (NR-13, itens 13.2.1 e 13.2.2 e o glossário).</div></div>';
+}
+function pintarDesenqVer(){
+  const { R, v } = REV, I = R.inspecao, id = REV.id, sit = I.situacao, x = DESENQ.get(id) || {};
+  titulo('Desenquadramento · ' + (v.tag || ''), (R.cliente || (REV.P.os || {}).cliente || '') + ' · OS ' + ((REV.P.os || {}).numero || '—'));
+  const fotos = (((v.inspecao || {}).fotos) || []).filter(f => /^desenq:/.test(f.item_ref || ''));   // as do pacote da OS (a tf_insp_revisao_ver não traz o item_ref)
+  const ROT_F = { 'desenq:geral':'Vista geral com a identificação', 'desenq:detalhe':'Detalhe', 'desenq:placa':'Placa do fabricante' };
+  let h = '<div class="card"><div class="linha" style="justify-content:space-between"><div><b style="font-size:17px">' + esc(v.tag || '') + '</b> ' + CHIP_DESENQ
+    + '<div class="muted">O que o celular coletou para mostrar que o equipamento está fora do campo de aplicação da NR-13. A conferência, a confirmação do motivo pelo PLH e a Nota Técnica chegam na próxima versão do TapDoc.</div></div>'
+    + '<span class="chip s-em_conferencia" id="dqSit">' + esc(({ enviada:'enviado', em_campo:'em campo' })[sit] || sit) + '</span></div></div>';
+  h += '<div class="card"><h3 style="margin-top:0">O que foi coletado</h3>' + desenqDadosHtml(x) + '</div>';
+  h += '<div class="card"><h3 style="margin-top:0">Fotos</h3>' + (fotos.length ? '<div class="linha" style="flex-wrap:wrap;gap:8px">' + fotos.map(f => '<div style="width:150px"><div class="mini" data-dqmini="' + esc(f.storage_path) + '" style="height:110px;display:flex;align-items:center;justify-content:center;background:#F2F4F5;border-radius:6px;overflow:hidden"><span class="muted">…</span></div>'
+      + '<div class="muted" style="font-size:12px">' + esc(f.legenda || ROT_F[f.item_ref] || 'foto') + '</div></div>').join('') + '</div>' : '<p class="muted">Nenhuma foto.</p>') + '</div>';
+  h += '<div class="card linha acoesrev">' + (['enviada','em_revisao'].indexOf(sit) >= 0 ? '<button class="btn" id="dqCampo">Reabrir para o campo</button>' : '') + '<span class="muted">A conferência chega na próxima versão (parte 1b).</span></div>';
+  $('tela').innerHTML = h;
+  $('tela').querySelectorAll('[data-dqmini]').forEach(b => miniEm(b, b.dataset.dqmini));
+  const bc = $('dqCampo'); if (bc) bc.addEventListener('click', () => {
+    janela('Reabrir para o campo', '<p>A equipe volta a poder alterar o que coletou.</p>'
+      + '<label class="f">Motivo<textarea class="t" id="dqMot" rows="3" placeholder="o que o inspetor deve corrigir"></textarea></label>',
+      [{ rotulo:'Cancelar' }, { rotulo:'Reabrir', classe:'pri', acao:async () => {
+        const mot = ($('dqMot').value || '').trim();
+        if (!mot){ U.toast('Diga o motivo.', 'err'); return false; }
+        try{ await rpc('tf_insp_reabrir', { p_id:id, p_para:'em_campo', p_motivo:mot }); U.toast('Reaberto para o campo.', 'ok'); location.hash = 'aba=rev'; }
         catch(e){ erro(e); return false; } } }]);
   });
 }

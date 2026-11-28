@@ -194,7 +194,8 @@ input.t.suspeita{border-color:var(--crit);background:var(--crit-soft);color:var(
 
 <script>
 'use strict';
-const VERSAO = 'TapDoc 37';   // S235: o aviso do escopo com o gênero certo ("A válvula … não é pedida"); o envio do vaso só de aferição sem os avisos da inspeção (placa, PMTA, GPS, costado); issue 258: as 3 fotos da aferição opcionais no vaso só de aferição (458)
+const VERSAO = 'TapDoc 38';   // S246 · issue 245, parte 1a (460): o equipamento "Desenquadramento" com o selo na lista e uma tela só (tipo, identificação, reservatório, fluido, pressão ou vácuo, volume da placa ou pelas medidas, placa do fabricante, fotos e observação), a conta que sugere o motivo e o envio que cobra só isso
+// const VERSAO = 'TapDoc 37';   // S235: o aviso do escopo com o gênero certo ("A válvula … não é pedida"); o envio do vaso só de aferição sem os avisos da inspeção (placa, PMTA, GPS, costado); issue 258: as 3 fotos da aferição opcionais no vaso só de aferição (458)
 // const VERSAO = 'TapDoc 36';   // S234 · issue 255: no vaso "só aferição", o que o escritório deixou fora do escopo (válvula ou manômetro) não é cobrado no envio e aparece como "fora do escopo desta visita" (457)
 // const VERSAO = 'TapDoc 35';   // S224 · issues 242 (parte 2) e 243: o vaso "só aferição" (o selo, o cartão sem a posição, só Acessórios e o envio; 454 e 455) e a bancada perguntada em cada aferição, com a última usada no mesmo tipo
 // const VERSAO = 'TapDoc 34';   // S220 · issue 240: o assentamento maior que a abertura vira falta ("confira a digitação"), não reprova mais a válvula (motor R00.7, 451)
@@ -526,7 +527,8 @@ function mesclar(p, t0, auto){
     if (!vasos.some(x => x.id === v.id) && manter(v)) vasos.push(v);
   });
   E = { os:p.os, vasos, fabricantes:p.fabricantes || [], materiais:p.materiais || [], medidores:p.medidores || [], padroes:p.padroes || [], bancadas:p.bancadas || [], baixado_em:p.gerado_em || new Date().toISOString(),
-        so_afer:(E && E.so_afer) || [], afer_esc:(E && E.afer_esc) || {} };   // TapDoc 35 · issue 242: os vasos só de aferição (pedido à parte, lerSoAfer)
+        so_afer:(E && E.so_afer) || [], afer_esc:(E && E.afer_esc) || {},   // TapDoc 35 · issue 242: os vasos só de aferição (pedido à parte, lerSoAfer)
+        dq:(E && E.dq) || {}, dq_local:(E && E.dq_local) || {} };   // TapDoc 38 · issue 245: os desenquadramentos (do servidor e o que este aparelho gravou)
   salvar();
 }
 /** S171 · issue 36: no vaso que fica com a versão do aparelho, entra o que só o escritório muda (não é editado em campo). */
@@ -795,6 +797,179 @@ async function lerSoAfer(){
   try{ const r = await N.api.rpc('tf_insp_so_afericao_ver', { p_ids: ids }); E.so_afer = Array.isArray(r) ? r : []; salvar(); }catch(e){}
   // TapDoc 36 · issue 255 (457): o que aferir em cada vaso só de aferição (banco sem a 457: os dois, como antes)
   try{ const r = await N.api.rpc('tf_insp_afericao_escopo_ver', { p_ids: ids }); const m = {}; (Array.isArray(r) ? r : []).forEach(x => { m[x.id] = { valvula: x.valvula !== false, manometro: x.manometro !== false }; }); E.afer_esc = m; salvar(); }catch(e){}
+  // TapDoc 38 · issue 245 (460): os desenquadramentos, com o que já foi gravado. O que este aparelho gravou fica enquanto
+  // está na fila; depois vale o do servidor. Banco sem a 460: nenhum.
+  try{ const r = await N.api.rpc('tf_insp_desenq_ver', { p_ids: ids }); const m = {};
+    (Array.isArray(r) ? r : []).forEach(x => { m[x.id] = x; });
+    E.dq = m; E.dq_local = E.dq_local || {};
+    const pend = new Set(N.fila.listar({ tipo:'insp' }).filter(e => e.id.indexOf('desenq~') === 0 || e.id === 'desenq').map(e => e.grupo));
+    (E.vasos || []).forEach(v => { if (v.inspecao && E.dq_local[v.inspecao.id] && !pend.has('insp|' + v.id)) delete E.dq_local[v.inspecao.id]; });
+    salvar(); }catch(e){}
+}
+// ── TapDoc 38 · issue 245, parte 1a (desenho processos/desenquadramento-desenho.md, P1 e P2): o equipamento "Desenquadramento" ──
+// O escritório marca na preparação (um ou outro com o "só aferição"). Uma tela só; a conta sugere o motivo e quem decide é o PLH.
+const desenqV = v => !!(v && v.inspecao && E && E.dq && E.dq[v.inspecao.id]);
+const TIPO_EQUIP = [['vaso','Vaso'], ['veiculo','Veículo'], ['aspirador','Aspirador / vácuo'], ['outro','Outro']];
+const DQ_UNID = { 'kPa':0.001, 'kgf/cm2':0.0980665 };
+function dqDados(v){
+  const id = v.inspecao.id, x = E.dq[id] || {}, loc = E.dq_local && E.dq_local[id];
+  const d = Object.assign({}, loc || x.dados || {});
+  if (!d.tipo && x.tipo_equip) d.tipo = x.tipo_equip;
+  if (d.identificacao == null && !loc && !x.dados) d.identificacao = v.tag || null;
+  return d;
+}
+/** O volume pelas medidas: a mesma conta da tf__desenq_volume (460). Cilindro: π·(D/2)²·L; caixa: L × A × C (mm → m³). */
+function volDesenq(m){
+  if (!m) return null;
+  const c = Number(m.comprimento_mm);
+  if (m.formato === 'caixa'){ const l = Number(m.largura_mm), a = Number(m.altura_mm); return l > 0 && a > 0 && c > 0 ? Math.round(l * a * c / 1e9 * 1e6) / 1e6 : null; }
+  const dd = Number(m.diametro_mm); return dd > 0 && c > 0 ? Math.round(Math.PI * Math.pow(dd / 2000, 2) * (c / 1000) * 1e6) / 1e6 : null;
+}
+/** A sugestão do motivo: a mesma conta da tf__desenq_conta (460). Mudou uma, mude a outra. */
+function contaDesenq(d){
+  const movel = d.tipo === 'veiculo', cls = d.classe_fluido || null;
+  if (d.tem_reservatorio !== true && d.tem_reservatorio !== false) return { resultado:'incompleto', texto:'Diga se tem reservatório que guarde pressão ou vácuo.' };
+  if (!d.tem_reservatorio) return { resultado:'fora', motivo:'nao_vaso', item:'glossário da NR-13 (vaso de pressão)', texto:'Não é vaso de pressão: não tem reservatório que guarde pressão ou vácuo.' };
+  const it = movel ? '13.2.1 "d"' : '13.2.1 "b"';
+  if (!cls) return { resultado:'incompleto', texto:'Falta a classe do fluido.' };
+  if (cls === 'A') return { resultado:'enquadrado', motivo:'classe_a', item:movel ? '13.2.1 "d"' : '13.2.1 "c"', texto:'Enquadrado na NR-13: fluido classe A, qualquer que seja o P.V.' };
+  if (d.pressao_mpa == null) return { resultado:'incompleto', texto:'Falta a pressão máxima de operação (ou o vácuo).' };
+  const pk = Number(d.pressao_mpa) * 1000;
+  if (d.vacuo && pk <= 5) return { resultado:'fora', motivo:'vacuo_s', item:'13.2.2 "s"', texto:'Vácuo de até 5 kPa, sem fluido classe A.' };
+  if (d.volume_m3 == null) return { resultado:'incompleto', texto:'Falta o volume.' };
+  const pv = Math.round(pk * Number(d.volume_m3) * 1000) / 1000, t = String(pv).replace('.', ',');
+  return pv <= 8 ? { resultado:'fora', motivo:movel ? 'pv_d' : 'pv_b', item:it, pv, texto:'P.V = ' + t + ', até 8 (P em kPa, V em m³).' }
+    : { resultado:'enquadrado', motivo:'pv', item:it, pv, texto:'Enquadrado na NR-13: P.V = ' + t + ', acima de 8 (P em kPa, V em m³).' };
+}
+/** O que falta para enviar: a mesma lista, ordem e texto da tf__insp_faltas_desenq (460). Mudou uma, mude a outra. */
+function faltasEnvioDesenq(v){
+  const f = [], d = dqDados(v), tem = k => fotosDe(v, k === 'desenq:placa' ? 'plaqueta' : 'geral', k).length > 0;
+  if (!d.tipo) f.push('Desenquadramento: escolha o tipo do equipamento.');
+  if (!String(d.identificacao || '').trim()) f.push('Desenquadramento: informe a identificação (placa do veículo ou TAG).');
+  if (d.tem_reservatorio !== true && d.tem_reservatorio !== false) f.push('Desenquadramento: diga se tem reservatório que guarde pressão ou vácuo.');
+  else if (d.tem_reservatorio){
+    if (!String(d.fluido || '').trim() || !d.classe_fluido) f.push('Desenquadramento: informe o fluido e a classe.');
+    if (d.pressao_mpa == null) f.push('Desenquadramento: informe a pressão máxima de operação (ou o vácuo).');
+    if (d.volume_m3 == null) f.push('Desenquadramento: informe o volume (da placa ou pelas medidas).');
+    if (!d.sem_placa && !tem('desenq:placa')) f.push('Desenquadramento: foto da placa do fabricante ou "sem placa".');
+  }
+  if (!tem('desenq:geral')) f.push('Desenquadramento: foto geral com a identificação.');
+  if (!tem('desenq:detalhe')) f.push('Desenquadramento: pelo menos uma foto de detalhe.');
+  return f;
+}
+// (a ordem importa: "foto geral com a identificação" é a foto, não o campo da identificação)
+const DQ_SEL = [[/foto geral/, '#dqFGeral'], [/foto de detalhe/, '#dqFDet'], [/placa do fabricante/, '#dqPlaca'], [/tipo do equipamento/, '#dqTipo'], [/identificação/, '#dqId'],
+  [/reservatório/, '#dqRes'], [/fluido/, '#dqFluido'], [/pressão/, '#dqPres'], [/volume/, '#dqVol']];
+function gravarDesenq(v, d, repintar){
+  if (d.volume_origem === 'medidas') d.volume_m3 = volDesenq(d.medidas);
+  E.dq_local = E.dq_local || {}; E.dq_local[v.inspecao.id] = d; salvar(); mostrarSalvo();
+  enfileirar(v, 'desenq', 'desenquadramento', { funcao:'tf_insp_desenq_gravar', payload:{ p_id:v.inspecao.id, p_dados:d } });
+  if (repintar) pintar(); else pintarContaDesenq(v);
+}
+function contaDesenqHtml(d){
+  const c = contaDesenq(d), cor = c.resultado === 'fora' ? 'background:var(--ok-soft);color:var(--ok)' : c.resultado === 'enquadrado' ? '' : 'background:var(--accent-soft);color:var(--accent-ink)';
+  return '<div class="alerta' + (c.resultado === 'enquadrado' ? ' crit' : '') + '" style="' + cor + '"><b>' + (c.resultado === 'fora' ? 'Fora da NR-13 (sugestão)' : c.resultado === 'enquadrado' ? 'Enquadrado na NR-13' : 'Conta')
+    + (c.item ? ' · ' + esc(c.item) : '') + '</b>' + esc(c.texto) + (c.resultado === 'enquadrado' ? ' Não sai documento de desenquadramento: avise o escritório.' : '')
+    + '<div style="margin-top:4px;opacity:.85">Só sugestão: quem decide é o PLH.</div></div>';
+}
+function pintarContaDesenq(v){ const el = $('dqConta'); if (el) el.innerHTML = contaDesenqHtml(dqDados(v)); const fx = $('dqEnviar'); if (fx) fx.classList.toggle('bloq', faltasEnvioDesenq(v).length > 0); }
+function telaDesenq(v){
+  titulo(v.tag, 'Desenquadramento');
+  const i = v.inspecao, pode = ed(v), d = dqDados(v), med = d.medidas || {};
+  let h = alertaRecusa(v);
+  if (!pode){
+    h += '<div class="card"><b>' + (i.situacao === 'enviada' ? 'Desenquadramento enviado' : 'Desenquadramento ' + esc(String(i.situacao).replace('_', ' '))) + '</b><p class="info" style="margin:4px 0 0">'
+      + (i.situacao === 'enviada' ? 'O escritório ainda não começou a conferência: você pode reabrir para corrigir.' : 'O campo não grava mais neste equipamento.') + '</p></div>'
+      + '<div class="card" id="dqConta">' + contaDesenqHtml(d) + '</div>' + (i.situacao === 'enviada' ? cartaoReabrir(v) : '');
+    $('tela').innerHTML = h; ligarRecusa(v); if (i.situacao === 'enviada') ligarReabrir(v); return;
+  }
+  if (i.instrucoes_campo) h += '<div class="alerta" style="background:var(--accent-soft);color:var(--accent-ink)"><b>Instruções do escritório</b>' + esc(i.instrucoes_campo) + '</div>';
+  h += '<div class="alerta" style="background:var(--accent-soft);color:var(--accent-ink)" id="dqAviso"><b>Desenquadramento</b>Os dados para mostrar que o equipamento está fora da NR-13. Uma tela só: preencha, tire as fotos e envie.</div>';
+  const seg = (id, L, val) => '<div class="seg" id="' + id + '">' + L.map(([k, r]) => '<button data-k="' + esc(String(k)) + '" class="' + (val === k ? 'on' : '') + '">' + esc(r) + '</button>').join('') + '</div>';
+  h += '<div class="card"><label class="f">Tipo do equipamento' + seg('dqTipo', TIPO_EQUIP, d.tipo || null) + '</label>'
+    + '<label class="f">Identificação<small>A placa do veículo ou a TAG (o cliente costuma pedir no documento e na ART).</small><input class="t" id="dqId" autocapitalize="characters" value="' + esc(d.identificacao || '') + '"' + SEM_AUTO + '></label>'
+    + '<label class="f">Tem reservatório que guarde pressão ou vácuo?' + seg('dqRes', [[true, 'Sim'], [false, 'Não']], d.tem_reservatorio) + '</label></div>';
+  if (d.tem_reservatorio){
+    const conhecido = FLUIDOS.some(f => f[0] === d.fluido), u = d.unidade || 'kPa';
+    h += '<div class="card" id="dqFluido"><label class="f">Fluido<select class="t" id="dqFlSel"><option value="">—</option>' + FLUIDOS.map(f => '<option' + (f[0] === d.fluido ? ' selected' : '') + '>' + esc(f[0]) + '</option>').join('')
+      + '<option value="+"' + (d.fluido && !conhecido ? ' selected' : '') + '>Outro…</option></select></label>'
+      + (d.fluido && !conhecido || d._outro ? '<label class="f">Qual fluido<input class="t" id="dqFlTx" value="' + esc(conhecido ? '' : d.fluido || '') + '"' + SEM_AUTO + '></label>' : '')
+      + '<label class="f">Classe do fluido' + seg('dqCls', ['A','B','C','D'].map(k => [k, k]), d.classe_fluido || null) + '</label>'
+      + '<div class="classe">' + (d.classe_fluido ? esc(CLASSES[d.classe_fluido]) : 'Escolha o fluido: a classe é sugerida, você confirma.') + '</div></div>';
+    h += '<div class="card" id="dqPres"><label class="f">Pressão máxima de operação' + seg('dqVac', [[false, 'Pressão'], [true, 'Vácuo']], !!d.vacuo) + '</label>'
+      + '<label class="f">Unidade' + seg('dqUn', [['kPa', 'kPa'], ['kgf/cm2', 'kgf/cm²']], u) + '</label>'
+      + '<label class="f">' + (d.vacuo ? 'Vácuo' : 'Pressão') + ' (' + (u === 'kPa' ? 'kPa' : 'kgf/cm²') + ')<input class="t" id="dqPv" inputmode="decimal" value="' + esc(d.pressao_mpa == null ? '' : fmt(d.pressao_mpa / DQ_UNID[u], u === 'kPa' ? 3 : 4)) + '"' + SEM_AUTO + '></label>'
+      + '<div class="conv">' + (d.pressao_mpa != null ? '= ' + fmt(d.pressao_mpa * 1000, 3) + ' kPa' : '') + '</div></div>';
+    h += '<div class="card" id="dqVol"><label class="f">Volume' + seg('dqVo', [['placa', 'Da placa'], ['medidas', 'Pelas medidas']], d.volume_origem || null) + '</label>';
+    if (d.volume_origem === 'placa') h += '<label class="f">Volume da placa (litros)<input class="t" id="dqVl" inputmode="decimal" value="' + esc(d.volume_m3 == null ? '' : fmt(d.volume_m3 * 1000, 3)) + '"' + SEM_AUTO + '></label>';
+    if (d.volume_origem === 'medidas'){
+      h += '<label class="f">Formato' + seg('dqFmt', [['cilindro', 'Cilindro'], ['caixa', 'Caixa']], med.formato || 'cilindro') + '</label>';
+      const campo = (k, r) => '<label class="f">' + r + ' (mm)<input class="t" data-dqm="' + k + '" inputmode="decimal" value="' + esc(med[k] == null ? '' : fmt(med[k], 1)) + '"' + SEM_AUTO + '></label>';
+      h += (med.formato === 'caixa' ? campo('largura_mm', 'Largura') + campo('altura_mm', 'Altura') : campo('diametro_mm', 'Diâmetro interno')) + campo('comprimento_mm', 'Comprimento');
+      h += '<div class="conv" id="dqVcalc">' + (d.volume_m3 != null ? '= ' + fmt(d.volume_m3 * 1000, 1) + ' litros (' + fmt(d.volume_m3, 4) + ' m³)' : 'O sistema calcula o volume.') + '</div>';
+    }
+    h += '</div>';
+    h += '<div class="card" id="dqPlaca"><b>Placa do fabricante</b>' + (d.sem_placa ? '<p class="muted" style="margin:4px 0 0">Sem placa.</p><button class="btn peq" id="dqComPlaca">Tem placa: tirar a foto</button>'
+      : gradeFotos(v, 'plaqueta', 2, null, 'desenq:placa') + (fotosDe(v, 'plaqueta', 'desenq:placa').length ? '' : '<button class="btn peq" id="dqSemPlaca">Sem placa</button>')) + '</div>';
+  }
+  h += '<div class="card" id="dqConta">' + contaDesenqHtml(d) + '</div>';
+  h += '<div class="card"><b>Fotos</b><p class="muted" style="margin:2px 0 6px">No mínimo a vista geral com a identificação e um detalhe.</p>'
+    + '<div id="dqFGeral"><p style="margin:6px 0 2px;font-weight:600">Vista geral com a identificação</p>' + gradeFotos(v, 'geral', 1, null, 'desenq:geral') + '</div>'
+    + '<div id="dqFDet"><p style="margin:10px 0 2px;font-weight:600">Detalhes</p><label class="f">Legenda da próxima foto<input class="t" id="dqLeg" placeholder="Ex.: tanque de combustível"' + SEM_AUTO + '></label>'
+    + gradeFotos(v, 'geral', 6, null, 'desenq:detalhe') + '</div></div>';
+  h += '<div class="card"><label class="f">Observação<small>O que o escritório e o PLH precisam saber.</small><textarea class="t" id="dqObs">' + esc(d.observacao || '') + '</textarea></label></div>';
+  const f = faltasEnvioDesenq(v);
+  h += f.length ? '<div class="alerta crit" id="fFaltas"><b>Falta para enviar</b><ul>' + f.map((x, k) => '<li>' + esc(x) + ' <button class="ir" data-falta="' + k + '">ir ›</button></li>').join('') + '</ul></div>'
+    : '<div class="alerta" style="background:var(--ok-soft);color:var(--ok)"><b>Pronto para enviar</b>Tudo o que é obrigatório foi preenchido.</div>';
+  h += '<button class="btn pri' + (f.length ? ' bloq' : '') + '" id="dqEnviar">Enviar o desenquadramento</button>';
+  h += '<p class="muted" style="text-align:center;margin-top:6px">Depois de enviar, você ainda pode reabrir para corrigir, até o escritório começar a conferência. Sem sinal, vai quando o sinal voltar.</p>';
+  $('tela').innerHTML = h;
+  const novo = () => Object.assign({}, dqDados(v));
+  const segL = (id, fn) => { const el = $(id); if (el) el.querySelectorAll('[data-k]').forEach(b => b.addEventListener('click', () => fn(b.dataset.k))); };
+  const bool = k => k === 'true';
+  segL('dqTipo', k => { const x = novo(); x.tipo = k; gravarDesenq(v, x, true); });
+  segL('dqRes', k => { const x = novo(); x.tem_reservatorio = bool(k); gravarDesenq(v, x, true); });
+  segL('dqCls', k => { const x = novo(); x.classe_fluido = k; gravarDesenq(v, x, true); });
+  segL('dqVac', k => { const x = novo(); x.vacuo = bool(k); gravarDesenq(v, x, true); });
+  segL('dqUn', k => { const x = novo(); x.unidade = k; gravarDesenq(v, x, true); });
+  segL('dqVo', k => { const x = novo(); x.volume_origem = k; if (k === 'medidas'){ x.medidas = x.medidas || { formato:'cilindro' }; } else x.medidas = null; x.volume_m3 = k === 'medidas' ? volDesenq(x.medidas) : null; gravarDesenq(v, x, true); });
+  segL('dqFmt', k => { const x = novo(); x.medidas = { formato:k, comprimento_mm:(x.medidas || {}).comprimento_mm }; gravarDesenq(v, x, true); });
+  ligar('dqId', el => { const x = novo(); x.identificacao = el.value.trim() || null; gravarDesenq(v, x); });
+  ligar('dqFlSel', el => { const x = novo();
+    if (el.value === '+'){ x.fluido = null; x._outro = true; gravarDesenq(v, x, true); return; }
+    x.fluido = el.value || null; delete x._outro; const fl = FLUIDOS.find(y => y[0] === el.value); if (fl) x.classe_fluido = fl[1]; gravarDesenq(v, x, true); });
+  ligar('dqFlTx', el => { const x = novo(); x.fluido = el.value.trim() || null; gravarDesenq(v, x); });
+  ligar('dqPv', el => { const n = numOuAviso(el, 0, null, 'Pressão'); if (n === undefined) return; const x = novo(), u = x.unidade || 'kPa';
+    x.unidade = u; x.pressao_mpa = n == null ? null : Math.round(n * DQ_UNID[u] * 1e6) / 1e6;
+    if (x.pressao_mpa != null && x.pressao_mpa > 100){ U.toast('Pressão acima de 100 MPa: confira a unidade. Não foi gravado.', 'err'); return; }
+    gravarDesenq(v, x, true); });
+  ligar('dqVl', el => { const n = numOuAviso(el, 0, null, 'Volume'); if (n === undefined) return; const x = novo(); x.volume_m3 = n ? Math.round(n / 1000 * 1e6) / 1e6 : null; gravarDesenq(v, x, true); });
+  $('tela').querySelectorAll('[data-dqm]').forEach(el => el.addEventListener('change', () => { const n = numOuAviso(el, 0, null, 'Medida'); if (n === undefined) return;
+    const x = novo(); x.medidas = Object.assign({ formato:'cilindro' }, x.medidas || {}); x.medidas[el.dataset.dqm] = n; gravarDesenq(v, x, true); }));
+  ligar('dqSemPlaca', () => { const x = novo(); x.sem_placa = true; gravarDesenq(v, x, true); }, 'click');
+  ligar('dqComPlaca', () => { const x = novo(); x.sem_placa = false; gravarDesenq(v, x, true); }, 'click');
+  ligar('dqObs', el => { const x = novo(); x.observacao = el.value.trim() || null; gravarDesenq(v, x); });
+  ligarFotos(v, 'plaqueta', () => 'Placa do fabricante', 'desenq:placa');
+  ligarFotos(v, 'geral', () => 'Vista geral com a identificação', 'desenq:geral');
+  ligarFotos(v, 'geral', () => (($('dqLeg') || {}).value || '').trim() || 'Detalhe', 'desenq:detalhe');
+  $('tela').querySelectorAll('[data-falta]').forEach(b => b.addEventListener('click', () => irFalta(v, f[Number(b.dataset.falta)])));
+  ligarRecusa(v);
+  ligar('dqEnviar', () => {
+    despejar();
+    if (recusasDe(v).length){ U.toast('Antes de enviar, corrija o envio recusado (em vermelho no alto).', 'err'); return; }
+    if (SEM_ESPACO){ U.toast(MSG_ESPACO, 'err'); return; }
+    const fx = faltasEnvioDesenq(v);
+    if (fx.length){ const cx = $('fFaltas'); if (cx){ cx.classList.add('problema'); cx.scrollIntoView({ behavior:'smooth', block:'center' }); }
+      U.toast('Falta para enviar: ' + fx.length + ' item(ns). Toque em "ir" para chegar ao que falta.', 'err'); return; }
+    N.janela.confirmar('Enviar o desenquadramento do ' + v.tag + '?', '<p>Depois de enviar, você ainda pode reabrir para corrigir, até o escritório começar a conferência.</p>', 'Enviar').then(sim => {
+      if (!sim) return;
+      despejar(); v._recusaEnvio = null;
+      if (!enfileirar(v, 'enviar-' + i.id, 'enviar', { funcao:'tf_insp_enviar', payload:{ p_id:i.id } }, null, true)) return;
+      i.situacao = 'enviada'; i.pode_editar = false; salvar();
+      U.toast(navigator.onLine === false ? 'Guardado: vai quando o sinal voltar.' : 'Enviando…');
+      ir({ nome:'lista' });
+    });
+  }, 'click');
 }
 const soAferV = v => !!(v && v.inspecao && E && (E.so_afer || []).indexOf(v.inspecao.id) >= 0);
 // TapDoc 36 · issue 255: o acessório fora do escopo da visita (o escritório desmarcou "Válvula" ou "Manômetro" na preparação). É a mesma conta da tf__insp_afer_no_escopo (457).
@@ -841,10 +1016,12 @@ function pintar(){
   if (telaAtual.nome !== 'lista' && !v){ telaAtual = { nome:'lista' }; }
   if (telaAtual.nome === 'lista') return telaLista();
   // S77: o vaso preparado pelo escritório (em preparo) mostra o cartão com as instruções até "Começar"
+  // TapDoc 38 · issue 245: o desenquadramento começado abre na tela única
+  if (telaAtual.nome === 'vaso' && desenqV(v) && v.inspecao.situacao !== 'em_preparo') telaAtual = { nome:'desenq', vaso:v.id };
   if (telaAtual.nome === 'vaso') return (v.inspecao && v.inspecao.situacao !== 'em_preparo') ? telaPainel(v) : telaCartao(v);
   const f = { plaqueta:telaPlaqueta, operacao:telaOperacao, componentes:telaComponentes, localizacao:telaLocal, laudo:telaLaudo,
              visual:telaVisual, acessorios:telaAcessorios, ultrassom:telaUltrassom, boroscopia:telaBoroscopia, teste:telaTeste,
-             fechamento:telaFechamento, previa:telaPrevia, afericao:telaAfericao }[telaAtual.nome];
+             fechamento:telaFechamento, previa:telaPrevia, afericao:telaAfericao, desenq:telaDesenq }[telaAtual.nome];
   if (f){ const r = f(v); aplicarMarca(v); return r; }   // S162 · issue 15
 }
 
@@ -966,9 +1143,11 @@ function telaLista(){
     const pend = pendDoVaso(v);
     const chips = [];
     if (soAferV(v)) chips.push('<span class="chip prov" data-selo="afer">Aferição</span>');   // TapDoc 35 · issue 242 (P2)
+    if (desenqV(v)) chips.push('<span class="chip prov" data-selo="desenq">Desenquadramento</span>');   // TapDoc 38 · issue 245 (P1)
     if (v.inspecao){
       const sit = v.inspecao.situacao;
-      chips.push(sit === 'em_campo' && soAferV(v) ? '<span class="chip ' + (faltasEnvio(v).length ? 'inc' : 'ok') + '">' + (faltasEnvio(v).length ? 'acessórios a completar' : 'pronta para enviar') + '</span>'
+      chips.push(sit === 'em_campo' && desenqV(v) ? '<span class="chip ' + (faltasEnvio(v).length ? 'inc' : 'ok') + '">' + (faltasEnvio(v).length ? 'a completar' : 'pronta para enviar') + '</span>'
+        : sit === 'em_campo' && soAferV(v) ? '<span class="chip ' + (faltasEnvio(v).length ? 'inc' : 'ok') + '">' + (faltasEnvio(v).length ? 'acessórios a completar' : 'pronta para enviar') + '</span>'
         : sit === 'em_campo' ? '<span class="chip ' + (secoesOk(v) === N_SECOES ? 'ok' : 'inc') + '">' + secoesOk(v) + ' de ' + N_SECOES + ' seções</span>'
         : v.inspecao.nao_inspecionado_motivo ? '<span class="chip inc">não inspecionado</span>'
         : sit === 'enviada' ? '<span class="chip ok">enviada</span>'
@@ -992,7 +1171,8 @@ function telaLista(){
   $('tela').innerHTML = h;
   // TapDoc 35 · issue 242 (P2): o vaso só de aferição já começado abre direto em Acessórios
   $('tela').querySelectorAll('[data-v]').forEach(b => b.addEventListener('click', () => { const v = vaso(b.dataset.v);
-    ir(soAferV(v) && v.inspecao.situacao === 'em_campo' && ed(v) ? { nome:'acessorios', vaso:v.id } : { nome:'vaso', vaso:b.dataset.v }); }));
+    ir(desenqV(v) && v.inspecao.situacao !== 'em_preparo' ? { nome:'desenq', vaso:v.id }   // TapDoc 38 · issue 245: a tela única
+      : soAferV(v) && v.inspecao.situacao === 'em_campo' && ed(v) ? { nome:'acessorios', vaso:v.id } : { nome:'vaso', vaso:b.dataset.v }); }));
   $('novoVaso').addEventListener('click', novoVaso);
   const bu = $('busca'); if (bu) bu.addEventListener('input', () => { filtro = bu.value; const p = bu.selectionStart; telaLista(); const n = $('busca'); n.focus(); n.setSelectionRange(p, p); });
   const at = $('atual'); if (at) at.addEventListener('click', ev => { ev.preventDefault(); baixar(); });
@@ -1040,6 +1220,16 @@ function telaCartao(v){
          la.data_laudo && la.data_laudo.split('-').reverse().join('/')].filter(Boolean).join(' · ')) + (la.pmta_mpa != null ? '<br>PMTA vigente: ' + fmt(la.pmta_mpa, 3) + ' MPa' : '') + '</p></div>';
   else if (la && la.situacao === 'pendente_cliente')
     h += '<div class="alerta"><b>Laudo anterior: pegar no cliente</b>Fotografe o laudo impresso na seção "Laudo anterior".</div>';
+  // TapDoc 38 · issue 245 (P1): desenquadramento — uma tela só, sem a posição do vaso
+  if (desenqV(v)){
+    h += '<div class="alerta" style="background:var(--accent-soft);color:var(--accent-ink)" id="cDesenq"><b>Desenquadramento</b>Mostrar que o equipamento está fora da NR-13: '
+      + 'sem exames e sem laudo. Uma tela só com o tipo, a identificação, a pressão, o volume, a placa e as fotos.</div>';
+    h += '<button class="btn pri" id="comecar">Começar o desenquadramento</button>';
+    h += '<p class="muted" style="text-align:center;margin-top:8px">Funciona sem sinal. Tudo vai para o servidor quando houver conexão.</p>';
+    $('tela').innerHTML = h;
+    $('comecar').addEventListener('click', () => { comecar(v); ir({ nome:'desenq', vaso:v.id }, true); });
+    return;
+  }
   // TapDoc 35 · issue 242 (AF1, P2): só aferição — sem exames nem laudo; começa direto, sem a posição do vaso
   if (soAferV(v)){
     h += '<div class="alerta" style="background:var(--accent-soft);color:var(--accent-ink)" id="cAfer"><b>Só aferição</b>Neste vaso a equipe só afere as válvulas e os manômetros: '
@@ -1135,7 +1325,7 @@ function comecar(v){
   salvar();
   enfileirar(v, 'abrir-' + iid, 'abrir a inspeção', { funcao:'tf_insp_abrir',
     payload:{ p_os_id:E.os.id, p_equip:v.id, p_tipo:'periodica', p_os_item_id:null, p_id:iid, p_motivo_extraordinaria:null } }, null, true);
-  if (soAferV(v)){ salvar(); return; }   // TapDoc 35 · issue 242: só aferição — sem câmara, componentes e regiões novos (não há exames)
+  if (soAferV(v) || desenqV(v)){ salvar(); return; }   // TapDoc 35 · issue 242: só aferição — sem câmara, componentes e regiões novos (não há exames); TapDoc 38 · issue 245: o desenquadramento também
   if (!ativas(v).length){
     const c = { id:uid(), tipo:'unica', nome:'Única', ordem:1, ativo:true, volume_desconhecido:false, pressao_externa:false };
     v.camaras.push(c); gravarCamara(v, c);
@@ -2299,6 +2489,7 @@ function estFech(v){
 /** O que impede o envio: a mesma lista do servidor (tf__insp_faltas_envio). */
 function faltasEnvio(v){
   if (soAferV(v)) return faltasEnvioAfer(v);   // TapDoc 35 · issue 242 (P2)
+  if (desenqV(v)) return faltasEnvioDesenq(v);   // TapDoc 38 · issue 245 (P1)
   const f = [], i = v.inspecao || {};
   // S140 · item 49 (416): cada lugar de foto tem a foto ou o motivo; primeiro as placas
   const lugs = lugaresDe(v), faltaLugar = l => f.push('Foto "' + l.rotulo + '": tire a foto ou diga por que não.');
@@ -2350,6 +2541,7 @@ function faltasEnvioAfer(v){
 const ROT_TELA = { plaqueta:'Plaqueta', operacao:'Operação e câmaras', componentes:'Componentes', localizacao:'Localização', visual:'Exame visual', acessorios:'Acessórios',
                    ultrassom:'Ultrassom', boroscopia:'Inspeção interna (boroscopia)', teste:'Teste de pressão', fechamento:'Fechamento e envio', laudo:'Laudo anterior' };
 function alvoFalta(v, t){
+  if (/^Desenquadramento:/.test(t)){ const x = DQ_SEL.find(y => y[0].test(t)); return { tela:'desenq', sel:x ? x[1] : null }; }   // TapDoc 38 · issue 245
   const acPor = (nome, fn) => acessDe(v).find(a => fn(a) === nome);
   let m = t.match(/^Foto "(.+?)"/);
   if (m){ const l = lugaresDe(v).find(x => x.rotulo === m[1]);
