@@ -194,7 +194,8 @@ input.t.suspeita{border-color:var(--crit);background:var(--crit-soft);color:var(
 
 <script>
 'use strict';
-const VERSAO = 'TapDoc 38';   // S246 · issue 245, parte 1a (460): o equipamento "Desenquadramento" com o selo na lista e uma tela só (tipo, identificação, reservatório, fluido, pressão ou vácuo, volume da placa ou pelas medidas, placa do fabricante, fotos e observação), a conta que sugere o motivo e o envio que cobra só isso
+const VERSAO = 'TapDoc 39';   // S252 · issue 269, parte 1 (463): no manômetro ou na válvula com a aferição reprovada, "Calibrar o novo no lugar deste" cria o acessório novo ligado ao reprovado (a mesma posição: a calibração a mais vai sozinha para a medição da OS)
+// const VERSAO = 'TapDoc 38';   // S246 · issue 245, parte 1a (460): o equipamento "Desenquadramento" com o selo na lista e uma tela só (tipo, identificação, reservatório, fluido, pressão ou vácuo, volume da placa ou pelas medidas, placa do fabricante, fotos e observação), a conta que sugere o motivo e o envio que cobra só isso
 // const VERSAO = 'TapDoc 37';   // S235: o aviso do escopo com o gênero certo ("A válvula … não é pedida"); o envio do vaso só de aferição sem os avisos da inspeção (placa, PMTA, GPS, costado); issue 258: as 3 fotos da aferição opcionais no vaso só de aferição (458)
 // const VERSAO = 'TapDoc 36';   // S234 · issue 255: no vaso "só aferição", o que o escritório deixou fora do escopo (válvula ou manômetro) não é cobrado no envio e aparece como "fora do escopo desta visita" (457)
 // const VERSAO = 'TapDoc 35';   // S224 · issues 242 (parte 2) e 243: o vaso "só aferição" (o selo, o cartão sem a posição, só Acessórios e o envio; 454 e 455) e a bancada perguntada em cada aferição, com a última usada no mesmo tipo
@@ -2852,6 +2853,7 @@ function blocoAfericao(v, a, pode){
     const r = resultadoAf(v, a, af);
     h += '<div style="display:flex;gap:8px;align-items:center"><b style="flex:1">Aferição</b>' + chipAf(r.resultado) + '</div>'
       + '<p class="muted" style="margin:4px 0 0">' + (af.codigo ? esc(af.codigo) : 'Número ao enviar (o servidor numera).') + '</p>'
+      + (r.resultado === 'reprovado' ? htmlNoLugar(v, a, pode) : '')   // TapDoc 39 · issue 269
       + (r.grave ? '<p class="alerta" style="margin:6px 0 0">Abertura acima da PMTA vigente: grave.</p>' : '')
       + '<button class="btn sec" data-afabre="' + esc(a.id) + '" style="margin-top:6px">' + (pode ? 'Abrir a aferição' : 'Ver') + '</button>'
       + (pode ? '<button class="btn sec" data-afcanc="' + esc(a.id) + '" style="margin-top:6px;margin-left:6px">Cancelar esta aferição</button>' : '')   // S173 · issue 44
@@ -2876,7 +2878,28 @@ function blocoAfericao(v, a, pode){
   }
   return h + '</div>';
 }
+// TapDoc 39 · issue 269, parte 1 (463, decisão do Bruno de 29/11): a mesma posição. O novo calibrado no lugar do reprovado
+// aponta para o 1º reprovado da posição (substitui_id); o banco cobra uma calibração a mais por posição, por mais tentativas.
+const raizPos = a => a.substitui_id || a.id;
+const depoisNoLugar = (v, a) => acessDe(v).filter(x => x.id !== a.id && x.substitui_id && x.substitui_id === raizPos(a) && (x.ordem || 0) > (a.ordem || 0));
+function htmlNoLugar(v, a, pode){
+  const seg = depoisNoLugar(v, a);
+  if (seg.length) return '<p class="muted" data-nolugarja="' + esc(a.id) + '" style="margin:6px 0 0">Já há um novo calibrado no lugar deste (logo abaixo).</p>';
+  return pode ? '<button class="btn pri" data-afnolugar="' + esc(a.id) + '" style="margin-top:6px">Calibrar o novo no lugar deste</button>'
+    + '<p class="muted" style="margin:4px 0 0">A calibração a mais entra sozinha na medição da OS (uma por posição).</p>' : '';
+}
+function calibrarNoLugar(v, a){
+  const n = novoAcess(v, { tipo:a.tipo, situacao:'ok', camara_id:a.camara_id || null, conexao:a.conexao || null,
+    unidade_campo:a.unidade_campo || unidadeDe(v), substitui_id:raizPos(a) });
+  enfileirar(v, 'nolugar-' + n.id, 'no lugar do reprovado', { funcao:'tf_insp_acessorio_no_lugar', payload:{ p_acessorio:n.id, p_reprovado:a.id } });
+  novaAfericao(v, n);
+  return n;
+}
 function ligarBlocoAfericao(v, l, mudou){
+  $('tela').querySelectorAll('[data-afnolugar]').forEach(b => b.addEventListener('click', () => {   // TapDoc 39 · issue 269
+    const a = l.find(x => x.id === b.dataset.afnolugar); if (!a) return;
+    const n = calibrarNoLugar(v, a); ir({ nome:'afericao', vaso:v.id, ac:n.id });
+  }));
   $('tela').querySelectorAll('[data-afabre]').forEach(b => b.addEventListener('click', () => ir({ nome:'afericao', vaso:v.id, ac:b.dataset.afabre })));
   $('tela').querySelectorAll('[data-afcanc]').forEach(b => b.addEventListener('click', () => {   // S173 · issue 44
     const a = l.find(x => x.id === b.dataset.afcanc), af = a && afDe(v, a); if (af) janelaCancelarAf(v, a, af, ok => { if (ok) pintar(); });
@@ -3191,7 +3214,7 @@ function telaAcessorios(v){
   l.forEach(a => {
     const u = a.unidade_campo || unidadeDe(v);
     h += '<div class="card" data-ac="' + esc(a.id) + '"><div style="display:flex;gap:8px;align-items:center"><b style="flex:1">' + esc(TIPOS_ACESS[a.tipo] || a.tipo) +
-      (a.origem_id ? ' <span class="chip">da anterior</span>' : '') + '</b>' +
+      (a.origem_id ? ' <span class="chip">da anterior</span>' : '') + (a.substitui_id ? ' <span class="chip" data-nolugar="' + esc(a.id) + '">no lugar do reprovado</span>' : '') + '</b>' +   // TapDoc 39 · issue 269
       (pode && !a.origem_id ? '<button class="btn peq perigo" data-acrm="' + esc(a.id) + '">Tirar</button>' : '') + '</div>';
     h += '<label class="f">Tipo<select class="t" data-k="tipo">' + Object.keys(TIPOS_ACESS).map(t => '<option value="' + t + '"' + (t === a.tipo ? ' selected' : '') + '>' + TIPOS_ACESS[t] + '</option>').join('') + '</select></label>';
     const ctr = contradicaoAc(v, a);   // S162 · issue 19: marca os dois lugares
