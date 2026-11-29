@@ -512,6 +512,19 @@ function espessuras(d) {
   });
 }
 
+/** S251 · issue 260 (LP10): os campos mínimos do laudo, para o leitor do laudo anterior (doc/leitor-laudo.js, LeitorLaudo.ler). */
+function dadosEscondidos(x) {
+  const k = (x.cams.length <= 1 ? x.cams[0] : null) || {}, dia = v => v ? String(v).slice(0, 10) : null;
+  const num = v => v == null || v === '' || !Number.isFinite(Number(v)) ? null : Number(v);
+  const o = { v: 1, emissor: x.empresa || 'Engetap', plh: x.plh ? x.plh.nome || null : null, crea: x.plh ? x.plh.registro || null : null,
+    numero: x.numero, data: x.fim || null, tipo: x.I.tipo || null,
+    pmta_mpa: x.cams.length <= 1 ? num(x.pmtaVaso) : null, categoria: x.R.categoria || null,
+    proxima_externa: dia(x.R.proxima_externa), proxima_interna: dia(x.R.proxima_interna), interna_nao_se_aplica: x.R.proxima_externa && !x.R.proxima_interna ? true : false,
+    fluido: x.cams.length <= 1 ? k.fluido || null : null, classe_fluido: x.cams.length <= 1 ? k.classe_fluido || null : null,
+    p_operacao_mpa: x.cams.length <= 1 ? num(k.p_operacao_max_mpa) : null, volume_m3: num(x.volume),
+    tem_memoria_calculo: true, tag: x.V.tag || null, numero_tap: x.numeroTap || null };
+  return 'TAPDOC-LAUDO:' + JSON.stringify(o);
+}
 function montar(d, opc) {
   opc = opc || {};
   const M = (d.modelo && d.modelo.blocos) || {}, T = M.titulos || {};
@@ -1279,7 +1292,10 @@ function montar(d, opc) {
     // para o rascunho quebrar as páginas como o laudo emitido
     pageSize: 'A4', pageMargins: [50, 98, 45, 100],
     info: { title: (PRT ? 'Prontuário (Reconstituído) ' + numeroP : 'Relatório de inspeção ' + numero) + ' · ' + (V.tag || ''), author: empresaM.nome || 'Engetap', creator: 'TapFlow · TapDoc', producer: 'TapFlow · TapDoc (pdfmake)',
-      subject: 'NR-13 · ' + (PRT ? 'Prontuário (Reconstituído) · ' : '') + (V.tag || '') + ' · modelo ' + ((d.modelo || {}).versao || '—') },
+      subject: 'NR-13 · ' + (PRT ? 'Prontuário (Reconstituído) · ' : '') + (V.tag || '') + ' · modelo ' + ((d.modelo || {}).versao || '—'),
+      // S251 · issue 260 (LP10): o relatório com número leva os campos mínimos do laudo anterior escondidos nas palavras-chave do PDF;
+      // na próxima inspeção, o leitor do TapDoc (leitor-laudo.js) os lê com certeza. Nada muda no que se vê.
+      keywords: opc.numero && !PRT ? dadosEscondidos({ d, V, R, I, cams, numero, pmtaVaso, volume, plh, numeroTap, fim, empresa: empresaM.nome }) : undefined },
     watermark: opc.marca ? { text: opc.marca, color: '#B42318', opacity: 0.12, bold: true, fontSize: opc.marca.length > 12 ? 38 : 70 } : undefined,
     header: (pag, total) => pag === 1 ? null : {
       margin: [50, 20, 45, 0],
@@ -1338,6 +1354,6 @@ function montar(d, opc) {
   };
 }
 
-const LaudoPDF = { montar, fotosDoLaudo, anexosDoLaudo, documentosAfericao, espessuras, memoria, geoDe, fmt, dimsImg, grade1mais2, indicadoMedio, logoEngetap: LOGO_ENGETAP, cidadeLaudo, prazoReduzido, prazosNorma, prazoRotulo, prazosRedTxt, pressaoAbaixo, tipoRec, semFrase, pressaoVars, dataAfericao, versao: 'R06a-S180-2026-11-27' };
+const LaudoPDF = { montar, fotosDoLaudo, anexosDoLaudo, documentosAfericao, espessuras, memoria, geoDe, fmt, dimsImg, grade1mais2, indicadoMedio, logoEngetap: LOGO_ENGETAP, cidadeLaudo, prazoReduzido, prazosNorma, prazoRotulo, prazosRedTxt, pressaoAbaixo, tipoRec, semFrase, pressaoVars, dataAfericao, versao: 'R06a-S181-2026-11-29', dadosEscondidos };
 if (typeof module !== 'undefined' && module.exports) module.exports = LaudoPDF; else raiz.LaudoPDF = LaudoPDF;
 })(typeof window !== 'undefined' ? window : globalThis);

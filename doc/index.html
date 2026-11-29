@@ -65,6 +65,13 @@ td{padding:9px 8px;border-bottom:1px solid var(--rule-2);vertical-align:top}
 tr.lin{cursor:pointer}
 tr.lin:hover td{background:var(--surface-2)}
 .chip{display:inline-block;font-size:11.5px;font-weight:700;padding:3px 8px;border-radius:3px;white-space:nowrap}
+/* S251 · issue 260: as etiquetas do laudo anterior lido do PDF e o aviso "o PDF diz" */
+.lidoPdf{display:inline-block;margin-left:6px;font-size:10.5px;font-weight:700;padding:1px 6px;border-radius:3px;background:var(--ok-soft);color:var(--ok);vertical-align:middle}
+.lidoPdf.cad{background:var(--warn-soft);color:var(--warn)}
+.pdfDiz{display:block;margin-top:4px;font-size:12px;font-weight:400;color:var(--ink-2)}
+.pdfDiz .btn{margin-left:6px}
+#cxLeitura:empty{display:none}
+#cxLeitura{margin:0 0 8px}
 .s-pronto{background:var(--ok-soft);color:var(--ok)}
 .s-precisa_laudo{background:var(--crit-soft);color:var(--crit)}
 .s-em_conferencia{background:var(--warn-soft);color:var(--warn)}
@@ -207,7 +214,8 @@ tr[data-espver]{cursor:pointer} tr[data-espver]:hover{background:var(--surface-2
 
 <script>
 'use strict';
-const VERSAO = 'TapDoc E68';   // E68 (S248 · issue 245, parte 1b): o desenquadramento conferido pelo escritório ("Conferir e liberar", ou "Registrar como enquadrado" para orçar à parte), o PLH confirma o motivo e prepara a Nota Técnica (número R, no mesmo pacote "Para assinar"), a Nota Técnica nos documentos, a lista das identificações para a ART, o selo "Fora da NR-13" e "A condição mudou"; documentos-pdf.js D12; 461
+const VERSAO = 'TapDoc E69';   // E69 (S251 · issue 260, parte 1): anexar o PDF de um laudo do TapDoc (antigo ou novo) preenche "O que o laudo declara" com o que o leitor achou com certeza (leitor-laudo.js L1, pdf.js do TapFin, no navegador): a etiqueta "lido do PDF" (ou "do cadastro" no PLH e no CREA), o quadro "Li X de Y", "o PDF diz X" no campo já digitado e o aviso do PDF de outro vaso; laudo-pdf.js S181 (os dados escondidos no laudo novo); 462
+// const VERSAO = 'TapDoc E68';   // E68 (S248 · issue 245, parte 1b): o desenquadramento conferido pelo escritório ("Conferir e liberar", ou "Registrar como enquadrado" para orçar à parte), o PLH confirma o motivo e prepara a Nota Técnica (número R, no mesmo pacote "Para assinar"), a Nota Técnica nos documentos, a lista das identificações para a ART, o selo "Fora da NR-13" e "A condição mudou"; documentos-pdf.js D12; 461
 // const VERSAO = 'TapDoc E67';   // E67 (S246 · issue 245, parte 1a): o equipamento "Desenquadramento" na preparação da OS (um ou outro com o "só aferição", com o tipo do equipamento) e, em "A revisar", o que o celular coletou com o motivo sugerido; a conferência e o documento são a parte 1b. E66 (S242 · issue 272): o número da planilha digitado pelo escritório (M e V no quadro Aferições e na revisão; R e P no cartão "Número do laudo" da revisão). E65 (S241): o lacre colocado aparece em cada aferição da conferência. E64 (S240 · issue 270): na conferência da aferição (e no quadro Aferições da revisão), "Ver medidas" mostra a tabela do que foi medido em campo antes de liberar.
 // const VERSAO = 'TapDoc E63';   // E63 (S239): o certificado de aferição não traz mais a nota "Verificação por comparação com padrão rastreável; não é calibração acreditada…" (laudo-pdf R06a-S180).
 // const VERSAO = 'TapDoc E62';   // E62 (S238 · issues 266 e 267): no celular o PDF do laudo anterior, do certificado, da ART e da minuta abre num botão "Abrir o PDF" (o Chrome do celular não mostra PDF em quadro); o vaso já enviado ganha "Revisar" na aba Em campo e a marca "OS ainda em campo" em A revisar (a revisão já era vaso a vaso)
@@ -2210,6 +2218,7 @@ async function telaVaso(os, vid){
   h += '<div class="dois"><div class="visor card"><h3>O laudo</h3>'
     + (VASO.inspecao ? '<div class="linha" style="margin-bottom:8px"><button class="btn sec" id="anexar">Anexar PDF ou foto</button>'
        + '<span class="muted">' + (arqs.length ? arqs.length + ' arquivo(s)' : 'nenhum arquivo ainda') + '</span></div>'
+       + '<div id="cxLeitura"></div>'   // S251 · issue 260: "Li X de Y campos…"
        : '<p class="alerta falta">Marque o vaso na OS para anexar o laudo.</p>')
     + '<div class="arqs" id="arqs">' + arqs.map((a, i) => '<button data-arq="' + i + '">' + esc(a.legenda || ('arquivo ' + (i + 1))) + '</button>').join('') + '</div>'
     + '<div id="visor">' + (arqs.length ? '<p class="muted">Escolha um arquivo acima.</p>'
@@ -2297,6 +2306,7 @@ async function telaVaso(os, vid){
   $('s_mpa').addEventListener('input', pintaFaixa); pintaFaixa();
   (D.componentes || []).forEach(c => linhaComp(c));
   (D.valvulas || []).forEach(x => linhaValv(x));
+  lpDoGravado(D);   // S251 · issue 260: as etiquetas "lido do PDF" que vieram do banco (LP9)
   $('maisComp').addEventListener('click', () => linhaComp({ tipo:'costado', nome:'' }));
   $('maisValv').addEventListener('click', () => linhaValv({}));
   // arquivos
@@ -2359,7 +2369,8 @@ function fotoVaso(){
   const linhas = sel => [...document.querySelectorAll(sel)].map(tr => { const o = {}; tr.querySelectorAll('[data-k]').forEach(i => { o[i.dataset.k] = i.value; }); return o; });
   const det = document.querySelector('details.op');
   guardarMotivos();
-  return { vaso: VASO.id, un: UN, campos, comps: linhas('#comps tr.lc'), valvs: linhas('#valvs tr.lv'), aberto: !!(det && det.open) };
+  return { vaso: VASO.id, un: UN, campos, comps: linhas('#comps tr.lc'), valvs: linhas('#valvs tr.lv'), aberto: !!(det && det.open),
+    lido: LIDO.vaso === VASO.id ? JSON.parse(JSON.stringify(LIDO)) : null };   // S251 · issue 260: as etiquetas do PDF lido
 }
 function restaurarVaso(f){
   if (!f || !VASO || VASO.id !== f.vaso || !$('gravar') || f.un !== UN) return;
@@ -2372,6 +2383,8 @@ function restaurarVaso(f){
   const det = document.querySelector('details.op'); if (det && f.aberto) det.open = true;
   if ($('volume') && $('vol_desc')) $('volume').disabled = $('vol_desc').checked;
   if ($('s_mpa')) $('s_mpa').dispatchEvent(new Event('input'));
+  if (f.lido && f.lido.vaso === VASO.id) LIDO = f.lido;
+  lpPintar();   // S251 · issue 260: as etiquetas e os avisos do PDF lido voltam depois de refazer a tela
 }
 async function repintarVaso(){
   const f = fotoVaso();
@@ -2412,6 +2425,175 @@ async function mostrarArquivo(a){
     vis.firstChild.src = u;
   }catch(e){ vis.innerHTML = '<p class="alerta crit"></p>'; vis.firstChild.textContent = e.message; }
 }
+// ════════════════════════════════════════════════════════════════════════════
+// S251 · issue 260, parte 1 (R02b2): ler o PDF do laudo anterior e preencher "O que o laudo declara".
+// Desenho: processos/leitura-laudo-anterior-desenho.md (LP1–LP12). O leitor é o doc/leitor-laudo.js (puro);
+// o pdf.js é o mesmo do TapFin (LP12), baixado na hora. Só preenche o que achou com certeza; campo já digitado
+// com outro valor não é trocado (LP2: "o PDF diz X"); o PDF de outro vaso não preenche nada (LP8).
+// ════════════════════════════════════════════════════════════════════════════
+let _pdfjs = null;
+function carregarPdfJs(){
+  if (_pdfjs) return _pdfjs;
+  _pdfjs = new Promise((ok, err) => {
+    if (window.pdfjsLib) return ok(window.pdfjsLib);
+    const s = document.createElement('script');
+    s.src = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js';
+    s.onload = () => { try{ window.pdfjsLib.GlobalWorkerOptions.workerSrc =
+      'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js'; ok(window.pdfjsLib); }
+      catch(e){ err(new Error('A leitura de PDF não inicializou.')); } };
+    s.onerror = () => { _pdfjs = null; err(new Error('sem o leitor de PDF')); };
+    document.head.appendChild(s);
+  });
+  return _pdfjs;
+}
+// o campo do banco · o id na tela · o nome · o tipo
+const LP_CAMPOS = [['emissor','emissor','Empresa emissora','txt'], ['plh','plh','PLH','txt'], ['crea','crea','CREA','txt'], ['numero','numero','Nº do laudo','txt'],
+  ['data_laudo','data_laudo','Data','txt'], ['tipo','tipo','Tipo','txt'], ['pmta_mpa','pmta','PMTA atribuída','mpa'], ['categoria','categoria','Categoria','txt'],
+  ['proxima_externa','prox_ext','Próxima externa','txt'], ['proxima_interna','prox_int','Próxima interna','txt'], ['interna_nao_se_aplica','int_na','Interna não se aplica','chk'],
+  ['fluido','fluido','Fluido','txt'], ['classe_fluido','classe','Classe','txt'], ['p_operacao_mpa','p_op','Pressão de operação','mpa'], ['volume_m3','volume','Volume','m3'],
+  ['tem_memoria_calculo','memoria','Memória de cálculo','mem']];
+const LP_TIPO = { periodica:'Periódica', inicial:'Inicial', extraordinaria:'Extraordinária' };
+// o estado da leitura deste vaso: { vaso, campos:{k:'pdf'|'cadastro'}, conflitos:{k:valor}, leitor, formato, quadro }
+let LIDO = { vaso:null, campos:{}, conflitos:{}, leitor:null, formato:null, quadro:'' };
+/** Lê o arquivo escolhido (na memória do navegador). Devolve { r, semTexto, erro }; nunca lança. */
+async function lpLerArquivo(file){
+  try{
+    const lib = await carregarPdfJs();
+    if (!window.LeitorLaudo) await carregarScript('leitor-laudo.js?v=L1');
+    const doc = await lib.getDocument({ data: await file.arrayBuffer() }).promise;
+    let info = {}; try{ info = ((await doc.getMetadata()) || {}).info || {}; }catch(e){}
+    const paginas = []; let letras = 0;
+    for (let i = 1; i <= Math.min(doc.numPages, 60); i++){
+      const c = await (await doc.getPage(i)).getTextContent();
+      paginas.push(c.items.filter(x => x.str != null).map(x => { letras += x.str.trim().length; return { s: x.str, x: x.transform[4], y: x.transform[5] }; }));
+    }
+    return { r: LeitorLaudo.ler({ info, paginas }), semTexto: letras < 40 };
+  }catch(e){ return { erro: (e && e.message) || String(e) }; }
+}
+function lpEl(k){ const c = LP_CAMPOS.find(x => x[0] === k); return c ? $(c[1]) : null; }
+function lpTela(tipo, v){ return tipo === 'mpa' ? fmtUn(v) : tipo === 'm3' ? fmt(v) : tipo === 'mem' ? (v ? 'true' : 'false') : String(v); }
+function lpVazio(el, tipo){ return tipo === 'chk' ? !el.checked : String(el.value || '').trim() === ''; }
+function lpIgual(el, tipo, v){
+  if (tipo === 'chk') return el.checked === !!v;
+  if (tipo === 'mpa'){ const x = num(el.value); return x != null && !Number.isNaN(x) && Math.abs(paraMPa(x) - v) <= Math.max(1e-6, Math.abs(v) * 1e-4); }
+  if (tipo === 'm3'){ const x = num(el.value); return x != null && !Number.isNaN(x) && Math.abs(x - v) <= Math.max(1e-9, Math.abs(v) * 1e-6); }
+  return String(el.value || '').trim().toLowerCase() === lpTela(tipo, v).trim().toLowerCase();
+}
+function lpPor(el, tipo, v){
+  if (tipo === 'chk'){ el.checked = !!v; if (el.id === 'int_na' && v) $('prox_int').value = ''; return; }
+  el.value = lpTela(tipo, v);
+}
+function lpRotulo(tipo, k, v){
+  if (k === 'tipo') return LP_TIPO[v] || v;
+  if (k === 'interna_nao_se_aplica') return v ? 'não se aplica' : 'se aplica';
+  if (k === 'tem_memoria_calculo') return v ? 'tem' : 'não tem';
+  if (/^(data_laudo|proxima_)/.test(k)) return dataBR(v);
+  if (tipo === 'mpa') return fmtUn(v) + ' ' + UNID_ROT[UN];
+  if (tipo === 'm3') return fmt(v) + ' m³';
+  return String(v);
+}
+/** As etiquetas, os avisos "o PDF diz" e o quadro, do estado LIDO (depois de refazer a tela também). */
+function lpPintar(){
+  if (!VASO || LIDO.vaso !== VASO.id || !$('gravar')) return;
+  document.querySelectorAll('.lidoPdf, .pdfDiz').forEach(x => x.remove());
+  LP_CAMPOS.forEach(([k, id, nome, tipo]) => {
+    const el = $(id); if (!el) return;
+    const lab = el.closest('label'); if (!lab) return;
+    if (LIDO.campos[k]){
+      const sp = document.createElement('span'); sp.className = 'lidoPdf' + (LIDO.campos[k] === 'cadastro' ? ' cad' : ''); sp.dataset.lp = k;
+      sp.textContent = LIDO.campos[k] === 'cadastro' ? 'do cadastro' : 'lido do PDF';
+      sp.title = LIDO.campos[k] === 'cadastro' ? 'Sugerido do cadastro do emissor: confirme antes de gravar.' : 'Preenchido pela leitura do PDF: confira.';
+      lab.appendChild(sp);
+    }
+    if (k in LIDO.conflitos){
+      const v = LIDO.conflitos[k], d = document.createElement('span'); d.className = 'pdfDiz'; d.dataset.lpdiz = k;
+      d.innerHTML = 'o PDF diz <b></b><button type="button" class="btn mini" data-lpusar="' + esc(k) + '">usar o do PDF</button><button type="button" class="btn mini" data-lpmanter="' + esc(k) + '">manter o digitado</button>';
+      d.querySelector('b').textContent = lpRotulo(tipo, k, v);
+      lab.appendChild(d);
+    }
+  });
+  const cx = $('cxLeitura'); if (cx) cx.innerHTML = LIDO.quadro || '';
+  document.querySelectorAll('[data-lpusar]').forEach(b => b.addEventListener('click', ev => { ev.preventDefault();
+    const k = b.dataset.lpusar, c = LP_CAMPOS.find(x => x[0] === k), el = $(c[1]);
+    if (k === 'volume_m3' && $('vol_desc').checked){ $('vol_desc').checked = false; el.disabled = false; }
+    lpPor(el, c[3], LIDO.conflitos[k]); LIDO.campos[k] = 'pdf'; delete LIDO.conflitos[k]; lpPintar(); }));
+  document.querySelectorAll('[data-lpmanter]').forEach(b => b.addEventListener('click', ev => { ev.preventDefault(); delete LIDO.conflitos[b.dataset.lpmanter]; lpPintar(); }));
+}
+/** Corrigir um campo lido tira a etiqueta dele (o valor passa a ser digitado). Ligado uma vez por tela. */
+function lpVigiar(){
+  LP_CAMPOS.forEach(([k, id]) => { const el = $(id); if (!el || el.dataset.lpv) return; el.dataset.lpv = '1';
+    const tirar = () => { if (LIDO.vaso === (VASO && VASO.id) && LIDO.campos[k]){ delete LIDO.campos[k]; const sp = document.querySelector('.lidoPdf[data-lp="' + k + '"]'); if (sp) sp.remove(); } };
+    el.addEventListener('input', tirar); el.addEventListener('change', tirar); });
+}
+/** As etiquetas gravadas no banco (LP9): valem enquanto ninguém corrigir o campo. */
+function lpDoGravado(D){
+  const g = D && D.lido_pdf;
+  LIDO = { vaso: VASO ? VASO.id : null, campos:{}, conflitos:{}, leitor: g ? g.leitor || null : null, formato: g ? g.formato || null : null, quadro:'' };
+  if (g){ (g.campos || []).forEach(k => { LIDO.campos[k] = 'pdf'; }); (g.cadastro || []).forEach(k => { LIDO.campos[k] = 'cadastro'; }); }
+  lpVigiar(); lpPintar();
+}
+/** O que vai para o banco no declarado (lerForm). */
+function lpParaGravar(){
+  if (!VASO || LIDO.vaso !== VASO.id) return null;
+  const ks = Object.keys(LIDO.campos);
+  if (!ks.length) return null;
+  return { campos: ks.filter(k => LIDO.campos[k] === 'pdf'), cadastro: ks.filter(k => LIDO.campos[k] === 'cadastro'), leitor: LIDO.leitor || 'L1', formato: LIDO.formato || null };
+}
+function lpQuadro(cls, html){ return '<div class="alerta ' + cls + '" id="lpQuadro">' + html + '</div>'; }
+/** Aplica a leitura na tela do vaso (o mesmo vaso de quando o PDF foi escolhido). */
+async function lpAplicar(L, vasoId, confirmouTag){
+  if (!VASO || VASO.id !== vasoId || !$('gravar') || !L) return;
+  LIDO = { vaso: VASO.id, campos: LIDO.vaso === VASO.id ? LIDO.campos : {}, conflitos:{}, leitor:null, formato:null, quadro:'' };
+  if (L.erro){ LIDO.quadro = lpQuadro('falta', 'Não consegui ler o PDF agora (' + esc(L.erro) + '; sem internet?). Digite os campos.'); lpPintar(); return; }
+  const r = L.r || {};
+  if (!r.formato){
+    LIDO.quadro = lpQuadro('falta', L.semTexto ? 'Este PDF não tem texto (é escaneado ou foto): digite os campos.' : 'Não reconheci este laudo: digite os campos.');
+    lpPintar(); return;
+  }
+  // LP8: o PDF de outro vaso não preenche nada
+  if (r.tag && !LeitorLaudo.mesmaTag(r.tag, VASO.tag) && !confirmouTag){
+    LIDO.quadro = lpQuadro('falta', 'Este PDF é do <b>' + esc(r.tag) + '</b> e o vaso é o <b>' + esc(VASO.tag) + '</b>: nada foi preenchido. '
+      + 'Se é este vaso mesmo (TAG trocada), confirme; senão, anexe o PDF certo.'
+      + '<div class="linha" style="margin-top:6px"><button type="button" class="btn mini" id="lpTagOk">É este vaso: preencher</button></div>');
+    lpPintar();
+    const b = $('lpTagOk'); if (b) b.addEventListener('click', () => lpAplicar(L, vasoId, true));
+    return;
+  }
+  LIDO.leitor = r.versao; LIDO.formato = r.formato;
+  const c = Object.assign({}, r.campos);
+  // o emissor: o nome que o cadastro já usa (senão cria outro); PLH e CREA do cadastro quando a ART não veio como texto (LP7)
+  let cad = null;
+  if (c.emissor){ try{ cad = await rpc('tf_insp_laudo_emissor_ver', { p_equip: VASO.id, p_busca: c.emissor }); }catch(e){ cad = null; } }
+  if (!VASO || VASO.id !== vasoId || !$('gravar')) return;
+  if (c.emissor && cad && cad.nome) c.emissor = cad.nome; else if (c.emissor === 'Engetap') c.emissor = 'Engetap Engenharia';
+  const doCad = {};
+  if (cad){ ['plh', 'crea'].forEach(k => { if (c[k] == null && cad[k]){ c[k] = cad[k]; doCad[k] = true; } }); }
+  if (document.querySelector('.pmtaCam')) delete c.pmta_mpa;   // vaso de várias câmaras: a PMTA de cada câmara se digita
+  let lidos = 0, conflitos = 0;
+  LP_CAMPOS.forEach(([k, id, nome, tipo]) => {
+    if (c[k] == null) return;
+    const el = $(id); if (!el) return;
+    const travado = k === 'volume_m3' && $('vol_desc').checked;
+    if (!travado && (lpVazio(el, tipo) || lpIgual(el, tipo, c[k]))){
+      if (lpVazio(el, tipo)) lpPor(el, tipo, c[k]);
+      LIDO.campos[k] = doCad[k] ? 'cadastro' : 'pdf';
+      if (!doCad[k]) lidos++;
+    } else if (!lpIgual(el, tipo, c[k])){ LIDO.conflitos[k] = c[k]; conflitos++; }
+  });
+  // "Li X de Y": a próxima interna e o "não se aplica" contam como um campo só
+  const contam = LP_CAMPOS.filter(x => x[0] !== 'interna_nao_se_aplica');
+  const achou = k => c[k] != null && !doCad[k];
+  const faltam = contam.filter(([k]) => !(achou(k) || (k === 'proxima_interna' && achou('interna_nao_se_aplica')))).map(x => x[2]);
+  const lidosN = contam.length - faltam.length;
+  LIDO.quadro = lpQuadro(faltam.length || conflitos ? 'falta' : 'ok', 'Li <b>' + lidosN + ' de ' + contam.length + '</b> campos do PDF.'
+    + (faltam.length ? ' Faltam: ' + faltam.map(esc).join(', ') + '.' : '')
+    + (Object.keys(doCad).length ? ' PLH e CREA vieram do cadastro do emissor: confirme.' : '')
+    + (conflitos ? ' ' + conflitos + ' campo(s) já digitado(s) diferente(s) do PDF: escolha ao lado de cada um.' : '')
+    + (!r.tag ? ' Não achei a TAG no PDF: confira se o laudo é deste vaso.' : '')
+    + ' Confira e grave.');
+  if ($('vol_desc') && $('volume')) $('volume').disabled = $('vol_desc').checked;
+  lpVigiar(); lpPintar();
+}
 $('arqPdf').addEventListener('change', async () => {
   const f = $('arqPdf').files && $('arqPdf').files[0]; if (!f || !VASO || !VASO.inspecao) return;
   if (f.size > ARQ_MAX_MB * 1048576){ U.toast('O arquivo tem ' + mbDe(f) + ' MB; o máximo é ' + ARQ_MAX_MB + ' MB.', 'err'); return; }
@@ -2419,12 +2601,16 @@ $('arqPdf').addEventListener('change', async () => {
   let blob = f;
   try{ if (!pdf) blob = await N.foto.reduzir(f, { lado:1600, qualidade:0.85 }); }catch(e){ erro(e); return; }
   const fid = uid(), caminho = VASO.inspecao.id + '/' + fid + (pdf ? '.pdf' : '.jpg');
+  // S251 · issue 260: o PDF é lido aqui, no navegador (LP3), antes de subir; o arquivo vai para o armazenamento como veio
+  const vasoLido = VASO.id;
+  const leitura = pdf ? lpLerArquivo(f) : null;
   try{
     U.toast('Enviando…');
     await enviarArq(caminho, pdf ? new Blob([blob], { type:'application/pdf' }) : blob, pdf ? 'O PDF' : 'A foto');
     await rpc('tf_insp_foto_registrar', { p_id: fid, p_dados:{ inspecao_id: VASO.inspecao.id, storage_path: caminho, secao: 'laudo_anterior',
       legenda: pdf ? 'PDF do laudo' : 'Página do laudo', bytes: blob.size } });
     U.toast('Anexado.', 'ok'); await carregarOS(PREP.os.id); await repintarVaso();   // S177 · issue 63: sem perder o que estava digitado
+    if (leitura) await lpAplicar(await leitura, vasoLido);
   }catch(e){ erro(e); }
 });
 async function situacaoRapida(sit, motivo){
@@ -2467,7 +2653,8 @@ function lerForm(){
     inspecao_id: VASO.inspecao ? VASO.inspecao.id : null,
     declarado: { fluido: $('fluido').value.trim() || null, classe_fluido: $('classe').value || null, p_operacao_mpa: n('p_op', true),
       volume_m3: $('vol_desc').checked ? null : n('volume'), volume_desconhecido: $('vol_desc').checked, interna_nao_se_aplica: $('int_na').checked,
-      pmtas, pmta_plaqueta_mpa: n('pmta_plaq', true), material_id: $('material').value || null, s_mpa: n('s_mpa'), componentes: comps, valvulas: valvs }
+      pmtas, pmta_plaqueta_mpa: n('pmta_plaq', true), material_id: $('material').value || null, s_mpa: n('s_mpa'), componentes: comps, valvulas: valvs,
+      lido_pdf: lpParaGravar() }   // S251 · issue 260 (LP9): os campos que o leitor preencheu e ninguém corrigiu
   };
 }
 /** PMTA recalculada com os dados do próprio laudo (motor da R00): a menor entre
@@ -4822,7 +5009,7 @@ function libsLaudo(){
     if (!window.pdfMake) await carregarScript('vendor/pdfmake.min.js?v=0.2.20');
     if (!window.pdfMake.vfs || !Object.keys(window.pdfMake.vfs).length) await carregarScript('vendor/vfs_fonts.js?v=0.2.20');
     if (!window.PDFLib) await carregarScript('vendor/pdf-lib.min.js?v=1.17.1');
-    if (!window.LaudoPDF) await carregarScript('laudo-pdf.js?v=S180');
+    if (!window.LaudoPDF) await carregarScript('laudo-pdf.js?v=S181');
     if (!window.DocumentosPDF) await carregarScript('documentos-pdf.js?v=D12');   // E35 · issue 30: o Resumo e os nomes dos arquivos
     if (!window.AssinaturaPDF) await carregarScript('assinatura-pdf.js?v=S221');
     return true;
@@ -4936,6 +5123,7 @@ async function gerarLaudo(d, opc, aviso){
   if (opc.exigirAnexos && semAnexo.indexOf('a ART') >= 0) throw new Error('Falta a ART para emitir.');
   if (opc.numero) await carimbarPaginas(out, nBase, opc.carimbo);   // o carimbo também nas páginas da ART
   out.setTitle(def.info.title); out.setAuthor(def.info.author); out.setCreator(def.info.creator); out.setProducer(def.info.producer); out.setSubject(def.info.subject);
+  if (def.info.keywords) out.setKeywords([def.info.keywords]);   // S251 · issue 260 (LP10): os dados escondidos para o leitor do laudo anterior
   const bytes = await out.save();
   return { bytes, paginas: out.getPageCount(), sha: hexDe(await crypto.subtle.digest('SHA-256', bytes)), semFoto, semAnexo, imagens };   // E37: as fotos já baixadas servem ao Prontuário
 }
