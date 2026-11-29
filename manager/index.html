@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>TapFlow · S230</title>
+<title>TapFlow · S249</title>
 <meta name="theme-color" content="#1B6FA9">
 <!-- ── favicon ────────────────────────────────────────────────────────────────────────
      O "E" da Engetap DENTRO do arquivo, como data-URI. Por que embutido e não
@@ -1677,7 +1677,8 @@ const SUPABASE_ANON_KEY = 'sb_publishable_W987XKBK3Oo2aQ7FJyq9_w_qWrSg_E4';   //
 // ordenação, listras/faixas, grupos por mês e menu "⋯"; Editar no Contas a
 // Receber e depois da baixa no Contas a Pagar; Relatórios com o mesmo
 // componente de período — precisa do 103_ajustes_s48.sql no banco.
-const APP_VERSION = 'S230';   // S230: contratos — o "Fiscal – Fornecedor" do boletim passa a ser uma pessoa da Engetap, como o gestor do fornecedor (banco 321). S229: Rodada R31 — issue 237 parte 4 (o painel "Fornecimento em andamento", só para o escritório: as encomendas da medição à nota pela etapa, as paradas em vermelho, "Próximo · com · desde"; a aba "Prazos dos avisos" muda o prazo de cada etapa; os avisos pelo menu e pelo celular; banco 320)
+const APP_VERSION = 'S249';   // S249 (issues 250 e 259): contratos — "Subir planilha de itens" na ficha (aba "Códigos Engetap": código Engetap, código do cliente, descrição, preço), com prévia; o serviço e "como se conta" sugeridos pela descrição (a inspeção periódica como inspecao_vaso) e corrigidos na prévia; o preço que muda vira aditivo com a data e o motivo; a coluna "Cód. Engetap"; "Incluir vasos" só com os ativos e numa chamada só (banco 322).
+// const APP_VERSION = 'S230';   // S230: contratos — o "Fiscal – Fornecedor" do boletim passa a ser uma pessoa da Engetap, como o gestor do fornecedor (banco 321). S229: Rodada R31 — issue 237 parte 4 (o painel "Fornecimento em andamento", só para o escritório: as encomendas da medição à nota pela etapa, as paradas em vermelho, "Próximo · com · desde"; a aba "Prazos dos avisos" muda o prazo de cada etapa; os avisos pelo menu e pelo celular; banco 320)
 // const APP_VERSION = 'S226';   // S226: Rodada R28 — issue 237 parte 2 (o fornecimento enxuto: o aceite do negócio dos itens a orçar abre a OS; o pedido "em nome da Engetap/da Proper" com a confirmação anexada; "Material chegou" (manômetro calibra, válvula pergunta o certificado do fabricante); a nota da Proper; trocar a forma de faturar com motivo; "Próximo · com · desde", o negócio e a inspeção de origem no card; banco 317)
 // const APP_VERSION = 'S222';   // S222: issue 239 parte 1 — na OS de inspeção nova, as tarefas que concluem sozinhas pelo TapDoc (T06, T07, T09, T10, T12 e T15) mostram "Abrir no TapDoc" e, só para o admin, "Concluir à mão" com o motivo (banco 453)
 // const APP_VERSION = 'S218';   // S218: Rodada R21 — issue 115 parte 1 (a aba Custos só de leitura com o real: peças, contas do TapFin com a OS, diárias sem nomes e o deslocamento por dia de campo com o veículo; o fornecedor da aba Itens do cadastro, com "+ Novo fornecedor"; o Relatório Financeiro pelo custo real; banco 530 e 315)
@@ -11879,7 +11880,9 @@ async function ctrAbrirFicha(id, aba){
   CTR.id = id; CTR.aba = aba || CTR.aba || 'resumo';
   const board = document.getElementById('board');
   if (!CTR.painel || CTR.painel.contrato.id !== id) board.innerHTML = '<div class="tela"><p class="nota">Carregando o contrato…</p></div>';
-  try{ CTR.painel = await rpc('tf_contrato_painel', { p_id: id }); }
+  // S249 (issue 259): o código Engetap de cada item vem junto (a consulta da abertura vai junta, S215)
+  try{ [CTR.painel, CTR.codEng] = await Promise.all([rpc('tf_contrato_painel', { p_id: id }),
+         rpc('tf_contrato_itens_codigos', { p_contrato: id }).catch(() => ({}))]); }
   catch(e){ CTR.id = null; toast(e.message, 'err'); return pintarContratos(); }
   CTR.cliAtual = await ctrClienteInfo(CTR.painel.contrato.cliente_id);   // cidade/UF/fantasia: o mesmo cliente tem várias unidades
   document.getElementById('crumbAtual').textContent = 'Contratos › ' + CTR.painel.contrato.numero;
@@ -11970,11 +11973,14 @@ function ctrAbaResumo(el){
 function ctrAbaItens(el){
   const P = CTR.painel, c = P.contrato, vivos = P.itens.filter(i => i.vivo), velhos = P.itens.filter(i => !i.vivo);
   const edita = ctrPodeEsc() && c.situacao !== 'encerrado' && c.situacao !== 'cancelado';
-  el.innerHTML = (edita ? '<div class="ctrAcoes"><button class="btn pri" type="button" id="itNovo">+ Item</button></div>' : '')
+  const ce = CTR.codEng || {};
+  el.innerHTML = (edita ? '<div class="ctrAcoes"><button class="btn pri" type="button" id="itNovo">+ Item</button>'
+      + '<button class="btn" type="button" id="itPlan">Subir planilha de itens</button>'
+      + '<input type="file" id="itPlanArq" accept=".xlsx,.csv,text/csv" hidden></div>' : '')
     + '<p class="nota" style="margin-top:0">O preço não se edita: um preço novo é uma linha nova (aditivo), com data e motivo. A faixa vale em (mín, máx]: o valor exato fica na faixa de baixo. '
     + '«Na medição»: o TapWeb e os itens por visita/dia marcados «sozinho» entram na montagem da medição; desmarcados, só por «Linha à mão» (ex.: um contrato em que só o Sistema de Gestão Completo entra sozinho).</p>'
-    + (vivos.length ? '<div style="overflow-x:auto"><table class="tbl"><thead><tr><th>Código</th><th>Item</th><th>Serviço</th><th>Faixa</th><th>Conta</th><th>Un.</th><th class="num">Preço</th><th class="num">Previsto</th><th title="Entra sozinho na montagem da medição (TapWeb e itens por visita/dia)">Na medição</th><th></th></tr></thead><tbody>'
-      + vivos.map(i => '<tr><td class="mono">' + esc(i.codigo_cliente || '—') + '</td><td>' + esc(i.descricao) + (i.bitola ? ' <small>(' + esc(i.bitola) + ')</small>' : '') + '</td>'
+    + (vivos.length ? '<div style="overflow-x:auto"><table class="tbl"><thead><tr><th>Código</th><th>Cód. Engetap</th><th>Item</th><th>Serviço</th><th>Faixa</th><th>Conta</th><th>Un.</th><th class="num">Preço</th><th class="num">Previsto</th><th title="Entra sozinho na montagem da medição (TapWeb e itens por visita/dia)">Na medição</th><th></th></tr></thead><tbody>'
+      + vivos.map(i => '<tr><td class="mono">' + esc(i.codigo_cliente || '—') + '</td><td class="mono">' + esc(ce[i.id] || '—') + '</td><td>' + esc(i.descricao) + (i.bitola ? ' <small>(' + esc(i.bitola) + ')</small>' : '') + '</td>'
         + '<td>' + esc(ctrServ(i.servico)) + '</td><td>' + esc(i.faixa || '—') + '</td><td>' + esc(ctrConta(i.como_conta)) + '</td><td>' + esc(i.unidade || '') + '</td>'
         + '<td class="num">' + (i.preco == null ? '<span class="mini warn">sem preço</span>' : esc(BRL(i.preco))) + '</td>'
         + '<td class="num">' + esc(ctrQtd(i.qtd_prevista)) + '</td>'
@@ -11990,6 +11996,9 @@ function ctrAbaItens(el){
         + '</td><td>' + esc(dataBR(i.vigente_desde)) + '</td><td>' + esc((P.itens.find(x => x.substitui_id === i.id) || {}).motivo || '') + '</td></tr>').join('') + '</tbody></table></details>' : '');
   const on = (id, f) => { const b = document.getElementById(id); if (b) b.addEventListener('click', f); };
   on('itNovo', () => modalItemContrato(c, null));
+  on('itPlan', () => document.getElementById('itPlanArq').click());
+  const arq = document.getElementById('itPlanArq');
+  if (arq) arq.addEventListener('change', () => { const f = arq.files && arq.files[0]; arq.value = ''; if (f) ctrPlanilhaItens(c, f); });
   el.querySelectorAll('[data-ad]').forEach(b => b.addEventListener('click', () => modalAditivo(c, P.itens.find(i => i.id === b.dataset.ad))));
   el.querySelectorAll('[data-pr]').forEach(b => b.addEventListener('click', () => modalPrecoItem(P.itens.find(i => i.id === b.dataset.pr))));
   el.querySelectorAll('[data-pv]').forEach(b => b.addEventListener('click', () => modalPrevisto(P.itens.find(i => i.id === b.dataset.pv))));
@@ -12053,6 +12062,161 @@ function modalPrevisto(it){
         catch(e){ toast(e.message, 'err'); } } }]);
 }
 
+// ── S249 (issue 259): os itens e preços por planilha, com prévia ─────────────
+// Formato da aba "Códigos Engetap": código Engetap, código do cliente, descrição, preço (unidade, serviço e
+// "como se conta" são opcionais). A tela sugere o serviço e como se conta pela descrição; corrige-se na prévia.
+// O banco (tf_contrato_itens_planilha, 322) responde a prévia e grava pelo mesmo código.
+const CTR_PL_COLUNAS = {
+  codigo_engetap: ['codigo engetap', 'cod engetap', 'codigo da engetap', 'engetap'],
+  codigo_cliente: ['codigo do cliente', 'codigo cliente', 'cod cliente', 'cod do cliente', 'codigo'],
+  descricao: ['descricao', 'descricao do item', 'item', 'servico descricao'],
+  preco: ['preco', 'preco unitario', 'valor', 'valor unitario', 'preco r', 'valor r'],
+  unidade: ['unidade', 'un', 'und'],
+  servico: ['tipo', 'servico'],
+  como_conta: ['como se conta', 'conta']
+};
+const ctrPlNorm = t => norm(t).replace(/[^a-z0-9]+/g, ' ').trim();
+/** A sugestão do serviço, de como se conta e da faixa pela descrição (a pessoa corrige na prévia). */
+function ctrSugerirItem(desc){
+  const d = ctrPlNorm(desc), tem = (...w) => w.every(x => d.includes(x));
+  let servico = 'outro', como = 'unidade';
+  if (tem('tapweb') && (tem('completo') || tem('sistema de gestao'))) { servico = 'tapweb_completo'; como = 'vaso_atendido'; }
+  else if (tem('tapweb') || tem('modulo')) { servico = 'tapweb_modulo'; como = 'vaso_atendido'; }
+  else if (tem('hidrostatic')) { servico = 'teste_hidrostatico'; como = 'vaso'; }
+  else if (tem('caldeira')) { servico = 'caldeira'; como = 'unidade'; }
+  else if (tem('exame', 'externo')) { servico = 'exame_externo'; como = 'vaso'; }
+  else if (tem('exame', 'interno')) { servico = 'exame_interno'; como = 'vaso'; }
+  else if (tem('substitui', 'valvula')) { servico = 'substituicao_valvula'; }
+  else if (tem('instala', 'valvula')) { servico = 'instalacao_valvula'; }
+  else if (tem('instala', 'manometro')) { servico = 'instalacao_manometro'; }
+  else if ((tem('calibra') || tem('aferi')) && tem('valvula')) { servico = 'calib_valvula'; }
+  else if ((tem('calibra') || tem('aferi')) && tem('manometro')) { servico = 'calib_manometro'; }
+  else if (tem('inspe')) { servico = 'inspecao_vaso'; como = 'vaso'; }   // a periódica: o tipo que a medição usa para o TapDoc
+  else if (tem('planta baixa')) { servico = 'planta_baixa'; }
+  else if (tem('mobiliza')) { servico = 'mobilizacao'; como = 'visita'; }
+  else if (tem('deslocamento') || /\bkm\b/.test(d)) { servico = 'deslocamento'; }
+  else if (tem('levantamento')) { servico = 'levantamento_campo'; como = 'dia'; }
+  else if (tem('diaria') && (tem('auxiliar') || tem('ajudante'))) { servico = 'diaria_auxiliar'; como = 'pessoa_dia'; }
+  else if (tem('diaria')) { servico = 'diaria_inspetor'; como = 'pessoa_dia'; }
+  // a faixa de volume: "até 1 m³", "acima de 1 até 5 m³", "de 1 a 5 m³", "acima de 5 m³" (litros viram m³)
+  let fmin = null, fmax = null;
+  const t = String(desc || '').toLowerCase().replace(/m\s*[³3]|metros? c[uú]bicos?/g, ' m3');
+  const num = x => { const n = Nucleo.util.lerValor(x); return Number.isFinite(n) ? n : null; };
+  const fat = /litros?|\bl\b/.test(t) && !/m3/.test(t) ? 0.001 : 1;
+  let m = t.match(/(?:acima de|de|>)\s*([\d.,]+)\s*(?:m3|l|litros?)?\s*(?:até|a|ate|-)\s*([\d.,]+)/);
+  if (m){ fmin = num(m[1]); fmax = num(m[2]); }
+  else if ((m = t.match(/(?:até|ate|<=?)\s*([\d.,]+)/))) fmax = num(m[1]);
+  else if ((m = t.match(/(?:acima de|maior que|>|superior a)\s*([\d.,]+)/))) fmin = num(m[1]);
+  if (!['inspecao_vaso','teste_hidrostatico','calib_valvula','instalacao_valvula','exame_externo','exame_interno'].includes(servico)) { fmin = null; fmax = null; }
+  if (fmin != null) fmin = Math.round(fmin * fat * 10000) / 10000;
+  if (fmax != null) fmax = Math.round(fmax * fat * 10000) / 10000;
+  return { servico, como_conta: como, faixa_min: fmin, faixa_max: fmax, unidade: como === 'pessoa_dia' || como === 'dia' ? 'DIA' : 'UN.' };
+}
+async function ctrLerPlanilhaItens(file){
+  const nome = (file.name || '').toLowerCase();
+  let linhas;
+  if (nome.endsWith('.xlsx')) linhas = await Nucleo.planilha.lerXLSX(file, await carregarJSZip());
+  else if (nome.endsWith('.csv') || nome.endsWith('.txt')){
+    const t = (await file.text()).replace(/^﻿/, ''), sep = (t.split('\n')[0].split(';').length > t.split('\n')[0].split(',').length) ? ';' : ',';
+    linhas = t.split(/\r?\n/).map(l => l.split(sep).map(c => c.replace(/^"|"$/g, '')));
+  } else throw new Error('Use a planilha em .xlsx (ou .csv). Se for .xls antigo, abra no Excel e salve como .xlsx.');
+  let iCab = -1, mapa = null;
+  for (let i = 0; i < Math.min(linhas.length, 30); i++){
+    const m = {};
+    (linhas[i] || []).forEach((cel, j) => { const n = ctrPlNorm(cel); if (!n) return;
+      for (const k of Object.keys(CTR_PL_COLUNAS)) if (m[k] == null && CTR_PL_COLUNAS[k].includes(n)) m[k] = j; });
+    if (m.descricao != null && (m.codigo_cliente != null || m.codigo_engetap != null)){ iCab = i; mapa = m; break; }
+  }
+  if (iCab < 0) throw new Error('Não achei as colunas "Descrição" e "Código do cliente" (ou "Código Engetap"). É a aba "Códigos Engetap"?');
+  const out = [], problemas = [];
+  const cel = (l, k) => mapa[k] == null ? '' : String(l[mapa[k]] == null ? '' : l[mapa[k]]).trim();
+  for (let i = iCab + 1; i < linhas.length; i++){
+    const l = linhas[i] || [];
+    const d = { codigo_engetap: cel(l, 'codigo_engetap'), codigo_cliente: cel(l, 'codigo_cliente'), descricao: cel(l, 'descricao') };
+    if (!d.codigo_engetap && !d.codigo_cliente && !d.descricao) continue;
+    const pr = cel(l, 'preco');
+    if (pr){ const n = Nucleo.util.lerValor(pr); if (Number.isFinite(n)) d.preco = n; else problemas.push('Linha ' + (i + 1) + ': não entendi o preço "' + pr + '" (fica sem preço).'); }
+    const sug = ctrSugerirItem(d.descricao);
+    const sv = ctrPlNorm(cel(l, 'servico')), cc = ctrPlNorm(cel(l, 'como_conta'));
+    const svOk = CTR_SERV.find(([k, r]) => ctrPlNorm(k) === sv || ctrPlNorm(r) === sv);
+    const ccOk = CTR_CONTA.find(([k, r]) => ctrPlNorm(k) === cc || ctrPlNorm(r) === cc);
+    out.push(Object.assign(d, sug, { servico: svOk ? svOk[0] : sug.servico, como_conta: ccOk ? ccOk[0] : sug.como_conta,
+      unidade: cel(l, 'unidade') || sug.unidade, linha: i + 1 }));
+  }
+  if (!out.length) throw new Error('A planilha foi lida, mas não tem nenhum item embaixo do cabeçalho.');
+  return { itens: out, problemas };
+}
+const CTR_PL_ACAO = { novo: ['novo', 'ok'], preco: ['preço novo no item sem preço', 'ok'], aditivo: ['aditivo (preço novo)', 'warn'], igual: ['já está igual', ''], erro: ['com problema', 'crit'] };
+async function ctrPlanilhaItens(c, file){
+  let lido;
+  toast('Lendo a planilha…');
+  try{ lido = await ctrLerPlanilhaItens(file); }catch(e){ return toast(e.message, 'err'); }
+  const PL = { itens: lido.itens, vigente: isoHoje(), motivo: '', r: null };
+  const enviar = () => PL.itens.map(x => ({ codigo_engetap: x.codigo_engetap, codigo_cliente: x.codigo_cliente, descricao: x.descricao,
+    preco: x.preco == null ? null : x.preco, servico: x.servico, como_conta: x.como_conta, unidade: x.unidade, faixa_min: x.faixa_min, faixa_max: x.faixa_max }));
+  const previa = async () => { PL.r = await rpc('tf_contrato_itens_planilha', { p_contrato: c.id, p_linhas: enviar(),
+    p_vigente: PL.vigente || null, p_motivo: PL.motivo || null, p_confirmado: false }); };
+  try{ await previa(); }catch(e){ return toast(e.message, 'err'); }
+  const corpo = () => {
+    const r = PL.r, L = r.linhas || [];
+    return '<p class="nota" style="margin-top:0">Confira antes de gravar. O serviço e «como se conta» vieram da descrição: corrija o que precisar (vale para os itens novos). '
+      + 'Preço que muda vira <b>aditivo</b>: uma linha nova, com a data e o motivo; o preço antigo fica guardado.</p>'
+      + '<div class="blocoLocal ctrGrade">' + ctrCampo('Itens novos', r.novos) + ctrCampo('Preço preenchido (estava sem)', r.precos)
+      + ctrCampo('Aditivos (preço novo)', r.aditivos) + ctrCampo('Já iguais', r.iguais) + ctrCampo('Com problema', r.erros) + '</div>'
+      + (r.aditivos || L.some(x => x.erro && /motivo/.test(x.erro))
+          ? '<div class="dupla"><div class="campo"><label for="plDe">Os preços novos valem a partir de</label><input id="plDe" type="date" value="' + esc(PL.vigente) + '"></div>'
+            + '<div class="campo"><label for="plMot">Motivo do aditivo</label><input id="plMot" type="text" autocomplete="off" placeholder="ex.: reajuste anual, aditivo 02" value="' + esc(PL.motivo) + '"></div></div>'
+            + '<div style="margin-bottom:8px"><button class="btn" type="button" id="plRever">Conferir de novo com a data e o motivo</button></div>' : '')
+      + (lido.problemas.length ? '<div class="aviso">' + lido.problemas.slice(0, 10).map(t => '• ' + esc(t)).join('<br>') + '</div>' : '')
+      + '<div style="overflow-x:auto"><table class="tbl"><thead><tr><th>Linha</th><th>Cód. Engetap</th><th>Cód. cliente</th><th>Descrição</th><th class="num">Preço</th><th>Serviço</th><th>Como se conta</th><th>Faixa</th><th>O que acontece</th></tr></thead><tbody>'
+      + PL.itens.map((x, k) => { const a = L[k] || {}, ac = CTR_PL_ACAO[a.acao] || [a.acao || '', ''], novo = a.acao === 'novo' || (a.acao === 'erro' && !a.item_id);
+          return '<tr><td>' + x.linha + '</td><td class="mono">' + esc(x.codigo_engetap || '—') + '</td><td class="mono">' + esc(x.codigo_cliente || '—') + '</td><td>' + esc(x.descricao || '') + '</td>'
+            + '<td class="num">' + (x.preco == null ? '<span class="mini warn">sem preço</span>' : esc(BRL(x.preco))) + (a.acao === 'aditivo' ? '<br><small>era ' + esc(BRL(a.preco_atual)) + '</small>' : '') + '</td>'
+            + '<td>' + (novo ? '<select data-plsv="' + k + '">' + CTR_SERV.map(([v, rt]) => '<option value="' + v + '"' + (v === x.servico ? ' selected' : '') + '>' + esc(rt) + '</option>').join('') + '</select>' : esc(ctrServ(a.servico_atual || x.servico))) + '</td>'
+            + '<td>' + (novo ? '<select data-plcc="' + k + '">' + CTR_CONTA.map(([v, rt]) => '<option value="' + v + '"' + (v === x.como_conta ? ' selected' : '') + '>' + esc(rt) + '</option>').join('') + '</select>' : '—') + '</td>'
+            + '<td>' + esc(ctrFaixaTxt(x.faixa_min, x.faixa_max) || '—') + '</td>'
+            + '<td><span class="mini ' + ac[1] + '">' + esc(ac[0]) + '</span>' + (a.erro ? '<br><small>' + esc(a.erro) + '</small>' : '') + '</td></tr>'; }).join('')
+      + '</tbody></table></div>';
+  };
+  const pintar = () => {
+    const b = document.getElementById('mBody'); if (!b) return;
+    b.innerHTML = corpo();
+    b.querySelectorAll('[data-plsv]').forEach(el => el.addEventListener('change', () => { PL.itens[+el.dataset.plsv].servico = el.value; rever(); }));
+    b.querySelectorAll('[data-plcc]').forEach(el => el.addEventListener('change', () => { PL.itens[+el.dataset.plcc].como_conta = el.value; rever(); }));
+    const rv = document.getElementById('plRever'); if (rv) rv.addEventListener('click', rever);
+  };
+  // ler os campos ANTES de chamar o banco (N13); só a resposta mais nova pinta
+  let vez = 0;
+  const rever = async () => {
+    const de = document.getElementById('plDe'), mo = document.getElementById('plMot');
+    if (de) PL.vigente = de.value; if (mo) PL.motivo = mo.value.trim();
+    const minha = ++vez;
+    try{ await previa(); if (minha === vez) pintar(); }catch(e){ toast(e.message, 'err'); }
+  };
+  abrirModal('Planilha de itens — contrato ' + c.numero, corpo(),
+    [{ label: 'Cancelar', onClick: fecharModal },
+     { label: 'Gravar os itens', pri: true, onClick: async () => {
+        const de = document.getElementById('plDe'), mo = document.getElementById('plMot');
+        if (de) PL.vigente = de.value; if (mo) PL.motivo = mo.value.trim();
+        try{
+          const g = await rpc('tf_contrato_itens_planilha', { p_contrato: c.id, p_linhas: enviar(), p_vigente: PL.vigente || null,
+                                                               p_motivo: PL.motivo || null, p_confirmado: true });
+          fecharModal();
+          toast(g.novos + ' item(ns) novo(s), ' + g.precos + ' preço(s) preenchido(s), ' + g.aditivos + ' aditivo(s).', 'ok');
+          await ctrRecarregar();
+        }catch(e){ toast(e.message, 'err'); await rever(); }
+     }}]);
+  pintar();
+}
+/** A faixa como o banco escreve (tf__ctr_faixa_texto): (mín, máx]. */
+function ctrFaixaTxt(a, b){
+  const f = v => Number(v).toLocaleString('pt-BR', { maximumFractionDigits: 4 });
+  if (a == null && b == null) return '';
+  if (a == null) return 'até ' + f(b) + ' m³';
+  if (b == null) return 'acima de ' + f(a) + ' m³';
+  return 'acima de ' + f(a) + ' até ' + f(b) + ' m³';
+}
+
 // ── VASOS ───────────────────────────────────────────────────────────────────
 function ctrAbaVasos(el){
   const P = CTR.painel, c = P.contrato, vivos = P.vasos.filter(v => !v.removido_em), fora = P.vasos.filter(v => v.removido_em);
@@ -12081,7 +12245,7 @@ function ctrAbaVasos(el){
   }));
 }
 async function ctrEquipamentosCliente(clienteId){
-  if (!CTR.equip[clienteId]) CTR.equip[clienteId] = await get('equipamentos?select=id,tag,nome,tipo,volume_m3&cliente_id=eq.' + clienteId + '&order=tag&limit=1000');
+  if (!CTR.equip[clienteId]) CTR.equip[clienteId] = await get('equipamentos?select=id,tag,nome,tipo,volume_m3&cliente_id=eq.' + clienteId + '&ativo=eq.true&order=tag&limit=1000');
   return CTR.equip[clienteId];
 }
 async function modalVasoContrato(c){
@@ -12101,8 +12265,9 @@ async function modalVasoContrato(c){
     [{ label: 'Cancelar', onClick: fecharModal }, { label: 'Incluir', pri: true, onClick: async () => {
       const ids = [...document.querySelectorAll('#mBody .ctrMarcas input:checked')].map(i => i.value);
       if (!ids.length) return toast('Marque ao menos um vaso.', 'err');
-      try{ for (const id of ids) await rpc('tf_contrato_vaso_incluir', { p_contrato: c.id, p_equipamento: id, p_servicos: [] });
-           fecharModal(); toast(ids.length + ' vaso(s) incluído(s).', 'ok'); await ctrRecarregar(); }
+      // S249 (issue 259, item 3): uma chamada só (o contrato piloto tem mais de 100 vasos), só os ativos do cliente
+      try{ const r = await rpc('tf_contrato_vasos_incluir', { p_contrato: c.id, p_equipamentos: ids });
+           fecharModal(); toast((r && r.incluidos != null ? r.incluidos : ids.length) + ' vaso(s) incluído(s).', 'ok'); await ctrRecarregar(); }
       catch(e){ toast(e.message, 'err'); } } }]);
   const conta = () => { const n = document.querySelectorAll('#mBody .ctrMarcas input:checked').length;
     document.getElementById('vsConta').textContent = n ? n + ' marcado(s)' : ''; };
