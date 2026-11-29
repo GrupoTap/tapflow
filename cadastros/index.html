@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>TapHub Cadastros 11 · Cadastros e Configurações</title>
+<title>TapHub Cadastros 12 · Cadastros e Configurações</title>
 <meta name="theme-color" content="#1B6FA9">
 <!-- ── favicon ────────────────────────────────────────────────────────────────────────
      O "E" da Engetap DENTRO do arquivo, como data-URI. Por que embutido e não
@@ -1134,7 +1134,8 @@ const _CFG = window.TF_CONFIG || {};
 const SUPABASE_URL      = _CFG.SUPABASE_URL || '';
 const SUPABASE_ANON_KEY = _CFG.SUPABASE_ANON_KEY || '';
 const DEMO = !SUPABASE_URL || !SUPABASE_ANON_KEY;
-const APP_VERSION = 'CAD11';   // TapHub Cadastros 11 (S215): Rodada R24 (issue 231) — o número dos duplicados pergunta junto com a tela
+const APP_VERSION = 'CAD12';   // TapHub Cadastros 12 (S249, issue 250): a importação do TapWeb preenche em branco volume, PMTA (bar), local, categoria, fluido e observação; o nome sem a observação; TAG "-" ignorada; unidade desconhecida rejeita a linha; desativado entra arquivado (banco 217)
+// const APP_VERSION = 'CAD11';   // TapHub Cadastros 11 (S215): Rodada R24 (issue 231) — o número dos duplicados pergunta junto com a tela
 // const APP_VERSION = 'CAD10';   // TapHub Cadastros 10 (S206): Rodada R12 da auditoria (TapHub), parte 2 — issues 145 (o feriado numa gravação só; mensagens sem recado técnico), 147 (a ficha do cliente não perde o digitado: contato, logomarca, importação e equipamento atualizam só a parte deles; trocar de cliente pergunta; o clique só abre a ficha, uma vez), 148 (editar e arquivar o equipamento; contato inativado volta), 157 (o cliente numa gravação só, o catálogo guarda o digitado, a foto pelo núcleo, os recusados com o motivo, "Cancelar | ação", as conferências, "Lendo a planilha…", a chave do Drive escondida) e 158 (limpeza); banco 216 (do S205)
 // const APP_VERSION = 'CAD9';   // TapHub Cadastros 9 (S205): Rodada R12 da auditoria (TapHub) — issues 149 (trocar o perfil, desativar, arquivar cliente e item, tirar a logomarca pedem confirmação), 150 (Usuários: a senha é sempre provisória, sorteada pelo servidor; ninguém define a própria) e 156 (o "Sair" do núcleo); núcleo N15 (banco 216)
 // const APP_VERSION = 'CAD8';   // TapHub Cadastros 8 (S196): Rodada R5 da auditoria (padrões de todas as telas) — issue 144 (o CONFIRMO do Importar do TapWeb passa), 155 (textos sem nomes fixos e sem recado de programador) e 109 (foto, catálogo, duplicado e Sair pela janela); núcleo N13
@@ -3650,7 +3651,7 @@ function lerContatos(id){
 function lerEquips(id){
   return get('equipamentos?select=id,tag,tipo,localizacao,pmta,nome,ativo,venc_insp_interna,'
     + 'venc_insp_externa,venc_calib_manometro,venc_calib_valvula,tapweb_em,'
-    + 'tapweb_desativado_em&cliente_id=eq.' + id + (_eqArquivados ? '' : '&ativo=eq.true') + '&order=ativo.desc,tag');
+    + 'tapweb_desativado_em,volume_m3,categoria_nr13,fluido,observacoes&cliente_id=eq.' + id + (_eqArquivados ? '' : '&ativo=eq.true') + '&order=ativo.desc,tag');
 }
 async function recarregarContatos(cli){
   try{ pintarContatos(cli, DEMO ? demoContatos(cli.id) : await lerContatos(cli.id)); }catch(e){ toast(e.message,'err'); }
@@ -3984,8 +3985,51 @@ const TW_COLUNAS = {
   manometro:  ['calibracao manometro', 'calib manometro', 'calibracao de manometro'],
   valvula:    ['calibracao valvula', 'calib valvula', 'calibracao de valvula',
                'calibracao valvula de seguranca'],
-  desativado: ['data desativacao', 'desativacao', 'data de desativacao']
+  desativado: ['data desativacao', 'desativacao', 'data de desativacao'],
+  // S249 (issue 250): o mesmo relatório traz o resto do vaso
+  obs:        ['observacao', 'observacoes', 'obs'],
+  local:      ['local', 'localizacao', 'local de instalacao'],
+  setor:      ['setor'],
+  categoria:  ['categoria', 'categoria nr 13', 'categoria nr13'],
+  fluido:     ['tipo fluido', 'tipo de fluido', 'fluido'],
+  volume:     ['volume'],
+  volume_un:  ['unidade medida', 'unidade de medida', 'unidade volume', 'unidade medida volume', 'unidade de medida volume'],
+  pmta:       ['pmta'],
+  pmta_un:    ['unidade medida pmta', 'unidade de medida pmta', 'unidade pmta']
 };
+
+/* S249 (issue 250, decisão 2 do Bruno): volume em litros e PMTA em bar. Unidade conhecida se converte; outra
+   rejeita a linha (aviso na prévia). Em branco = litros / bar. O volume vai ao cadastro em m³ (volume_m3). */
+const TW_UN_VOL = { '': 0.001, 'l': 0.001, 'lt': 0.001, 'lts': 0.001, 'litro': 0.001, 'litros': 0.001, 'dm3': 0.001,
+  'm3': 1, 'm': 1, 'metro cubico': 1, 'metros cubicos': 1, 'mc': 1 };
+const TW_UN_PMTA = { '': 1, 'bar': 1, 'bars': 1, 'kgf cm2': 0.980665, 'kgf cm': 0.980665, 'kg cm2': 0.980665, 'kg cm': 0.980665,
+  'kgf': 0.980665, 'mpa': 10, 'kpa': 0.01, 'psi': 0.0689476, 'lbf in2': 0.0689476, 'atm': 1.01325 };
+const TW_ROMANO = { 'i':'I', 'ii':'II', 'iii':'III', 'iv':'IV', 'v':'V', '1':'I', '2':'II', '3':'III', '4':'IV', '5':'V' };
+/** TAG de verdade: ao menos uma letra ou algarismo ("-" ou "—" não é TAG; a mesma regra do banco, tf__tag_valida). */
+const _twTagValida = t => /[A-Za-z0-9À-ÿ]/.test(String(t || ''));
+const _twTexto = v => String(v == null ? '' : v).replace(/\u00a0/g, ' ').trim();
+function _twNum(v){
+  if (v == null || v === '') return null;
+  const n = typeof v === 'number' ? v : Nucleo.util.lerValor(String(v));
+  return n == null ? null : (Number.isFinite(n) ? n : NaN);
+}
+/** O nome sem a observação colada (S249, acréscimo do Bruno de 25/11). Tira a observação que a planilha traz na
+ *  própria coluna; o que vem depois da 1ª quebra de linha também é observação; e o texto que começa com cara de
+ *  observação ("vaso localizado…", "ausência…", "obs:") não é nome. */
+const TW_OBS_INICIO = /(^|\s)(vaso localizado|localizado|aus[eê]ncia|obs\.?:|observa[cç][aã]o:?)/i;
+function _twSepararNome(bruto, obsCol){
+  let nome = _twTexto(bruto), obs = _twTexto(obsCol);
+  if (!nome) return { nome: null, obs: obs || null };
+  if (obs && nome.includes(obs)) nome = nome.replace(obs, ' ').replace(/\s+/g, ' ').trim();
+  const partes = nome.split(/\r?\n/).map(x => x.trim()).filter(Boolean);
+  nome = partes.shift() || '';
+  let resto = partes.join(' ');
+  const m = nome.match(TW_OBS_INICIO);
+  if (m){ const i = m.index + m[1].length; resto = (nome.slice(i) + (resto ? ' ' + resto : '')).trim(); nome = nome.slice(0, i).replace(/[\s\-–—:;,.]+$/, '').trim(); }
+  if (resto && !obs) obs = resto;
+  else if (resto && obs && !obs.includes(resto)) obs = (obs + ' ' + resto).trim();
+  return { nome: nome || null, obs: obs || null };
+}
 
 const TW_DATAS = ['interna', 'externa', 'manometro', 'valvula', 'desativado'];
 
@@ -4089,16 +4133,18 @@ async function lerPlanilhaTapWeb(file){
                   + 'Calibração Válvula). É outro relatório do TapWeb?');
   }
 
-  const itens = [], problemas = [];
+  const itens = [], problemas = [], ignoradas = [], rejeitadas = [];
+  const cel = (l, k) => mapa[k] == null ? '' : l[mapa[k]];
   for (let i = iCab + 1; i < linhas.length; i++){
     const l = linhas[i] || [];
-    const tag = String(l[mapa.tag] == null ? '' : l[mapa.tag]).trim();
-    if (!tag) continue;
+    const tag = _twTexto(l[mapa.tag]);
+    if (!tag && !l.some(c => _twTexto(c))) continue;                 // linha toda vazia
+    // S249 (issue 250): TAG "-" (ou em branco numa linha com dados) não vira equipamento
+    if (!_twTagValida(tag)){ ignoradas.push('Linha ' + (i + 1) + (tag ? ' (TAG "' + tag + '")' : ' (sem TAG)')); continue; }
     const it = { tag };
-    if (mapa.nome != null){
-      const nm = String(l[mapa.nome] == null ? '' : l[mapa.nome]).trim();
-      if (nm) it.nome = nm;
-    }
+    const nb = _twTexto(cel(l, 'nome')), sep = _twSepararNome(nb, cel(l, 'obs'));
+    if (nb){ it.nome_bruto = nb; if (sep.nome) it.nome = sep.nome; }
+    if (sep.obs) it.obs = sep.obs;
     TW_DATAS.forEach(k => {
       if (mapa[k] == null) return;
       const d = _twData(l[mapa[k]]);
@@ -4107,12 +4153,42 @@ async function lerPlanilhaTapWeb(file){
                      + l[mapa[k]] + '".');
       } else if (d) it[k] = d;
     });
+    const loc = _twTexto(cel(l, 'local')) || _twTexto(cel(l, 'setor'));
+    if (loc) it.local = loc;
+    const fl = _twTexto(cel(l, 'fluido')); if (fl) it.fluido = fl;
+    const ct = _twTexto(cel(l, 'categoria'));
+    if (ct){
+      const k = _twNorm(ct).replace(/^categoria\s*/, '');
+      if (TW_ROMANO[k]) it.categoria = TW_ROMANO[k];
+      else problemas.push('Linha ' + (i + 1) + ' (' + tag + '): não entendi a categoria "' + ct + '" (fica em branco).');
+    }
+    // volume e PMTA: unidade conhecida converte; outra rejeita a linha inteira (decisão 2)
+    const motivos = [];
+    const vol = _twNum(cel(l, 'volume'));
+    if (vol != null){
+      const un = _twNorm(cel(l, 'volume_un')), f = TW_UN_VOL[un];
+      if (f == null) motivos.push('unidade do volume "' + _twTexto(cel(l, 'volume_un')) + '"');
+      else if (!Number.isFinite(vol) || vol <= 0) problemas.push('Linha ' + (i + 1) + ' (' + tag + '): não entendi o volume "' + cel(l, 'volume') + '" (fica em branco).');
+      else it.volume_m3 = Math.round(vol * f * 10000) / 10000;
+    }
+    const pm = _twNum(cel(l, 'pmta'));
+    if (pm != null){
+      const un = _twNorm(cel(l, 'pmta_un')), f = TW_UN_PMTA[un];
+      if (f == null) motivos.push('unidade da PMTA "' + _twTexto(cel(l, 'pmta_un')) + '"');
+      else if (!Number.isFinite(pm) || pm <= 0) problemas.push('Linha ' + (i + 1) + ' (' + tag + '): não entendi a PMTA "' + cel(l, 'pmta') + '" (fica em branco).');
+      else it.pmta_bar = Math.round(pm * f * 100) / 100;
+    }
+    if (motivos.length){
+      rejeitadas.push('Linha ' + (i + 1) + ' (' + tag + '): ' + motivos.join(' e ') + ' — use litros ou m³ e bar, kgf/cm², MPa, kPa ou psi.');
+      itens.push({ tag, rejeitada: true });
+      continue;
+    }
     itens.push(it);
   }
   if (!itens.length){
-    throw new Error('A planilha foi lida, mas nenhuma linha tem TAG preenchida.');
+    throw new Error('A planilha foi lida, mas nenhuma linha tem TAG válida (TAG "-" ou em branco não vira equipamento).');
   }
-  return { itens, problemas, faltando };
+  return { itens, problemas, faltando, ignoradas, rejeitadas };
 }
 
 async function importarTapWeb(cli, file, botao){
@@ -4139,6 +4215,15 @@ async function importarTapWeb(cli, file, botao){
   const lista = (p.sem_planilha || []).map(x =>
     '<div class="lin"><span>' + esc(x.tag) + (x.nome ? ' · ' + esc(x.nome) : '') + '</span></div>').join('');
 
+  const pre = p.preenche || {}, preRot = [['volume','volume'], ['pmta','PMTA'], ['local','local'], ['categoria','categoria'],
+    ['fluido','fluido'], ['observacao','observação']].filter(([k]) => Number(pre[k]) > 0).map(([k, r]) => r + ' em ' + pre[k]);
+  const listaTxt = (tit, nota, L) => L && L.length ? '<div class="secTit">' + tit + '</div>' + (nota ? '<p class="nota">' + nota + '</p>' : '')
+    + '<div class="listaItens">' + L.slice(0, 20).map(t => '<div class="lin"><span>' + esc(t) + '</span></div>').join('')
+    + (L.length > 20 ? '<div class="lin"><span>… e mais ' + (L.length - 20) + '</span></div>' : '') + '</div>' : '';
+  const presos = (p.nao_arquivados || []).map(x => x.tag + ': ' + x.inspecoes + ' inspeção(ões) em andamento no TapDoc — fica ativo, só sem as datas');
+  const divs = (p.divergentes || []).map(x => x.tag + ' · ' + x.campo + ': no cadastro "' + x.cadastro + '", na planilha "' + x.planilha + '"');
+  const seps = (p.nomes_lista || []).map(x => x.tag + ': nome "' + (x.para || '(em branco)') + '" (era "' + String(x.de || '').slice(0, 90) + (String(x.de || '').length > 90 ? '…' : '') + '")');
+
   const corpo =
       '<p style="margin-top:0">Planilha lida para <b>' + esc(p.cliente) + '</b>.</p>'
     + (forte
@@ -4156,13 +4241,23 @@ async function importarTapWeb(cli, file, botao){
     +   '<div class="lin"><span class="rot">Equipamentos novos</span><span>' + p.novos + '</span></div>'
     +   '<div class="lin"><span class="rot">Já existem, vão ser atualizados</span><span>' + p.atualizados + '</span></div>'
     +   '<div class="lin"><span class="rot">Desativados no TapWeb</span><span>' + p.desativados + '</span></div>'
+    +   '<div class="lin"><span class="rot">Vão ser arquivados (desativados)</span><span>' + (p.arquivados || 0) + '</span></div>'
     +   '<div class="lin"><span class="rot">Somem da planilha e perdem as datas</span><span>' + p.zerados + '</span></div>'
+    +   '<div class="lin"><span class="rot">Rejeitadas (unidade desconhecida)</span><span>' + (p.rejeitadas || 0) + '</span></div>'
+    +   '<div class="lin"><span class="rot">Nomes separados da observação</span><span>' + (p.nomes || 0) + '</span></div>'
     + '</div>'
+    + '<p class="nota"><b>Preenche só o que está em branco</b> no cadastro: ' + (preRot.length ? esc(preRot.join(', ')) : 'nada em branco a preencher')
+    + '. O que já foi digitado no TapHub não muda. Volume em litros (vai ao cadastro em m³) e PMTA em bar.</p>'
+    + listaTxt('Rejeitadas', 'Estas linhas não gravam nada e <b>não perdem</b> as datas que já têm. Corrija a unidade no TapWeb e suba de novo.', lido.rejeitadas)
+    + listaTxt('Ficam ativos', 'Desativados no TapWeb, mas com inspeção aberta no TapDoc: termine a inspeção e arquive na ficha.', presos)
+    + listaTxt('Diferente do cadastro (fica o do cadastro)' + (p.divergentes_total > 30 ? ' — ' + p.divergentes_total + ', os 30 primeiros' : ''), '', divs)
+    + listaTxt('Nome e observação', 'O nome que vai ficar sem a observação colada (a observação vai para o campo próprio).', seps)
+    + listaTxt('Linhas ignoradas', 'Sem TAG válida: não viram equipamento.', lido.ignoradas)
     + (lista
         ? '<div class="secTit">Não vieram nesta planilha</div>'
           + '<p class="nota">Estes perdem as quatro datas e <b>deixam de aparecer como '
           + 'pendência</b> na montagem da proposta. O registro continua ativo, com todo o '
-          + 'histórico — o importador não arquiva nem exclui ninguém. Arquivar continua '
+          + 'histórico — o importador não arquiva nem exclui ninguém por sumir da planilha. Arquivar continua '
           + 'sendo decisão sua, aqui na ficha.</p>'
           + '<div class="listaItens">' + lista + '</div>'
         : '')
@@ -4170,12 +4265,7 @@ async function importarTapWeb(cli, file, botao){
         ? '<p class="dica aviso">A planilha não traz a(s) coluna(s): '
           + esc(lido.faltando.join(', ')) + '. Esse(s) vencimento(s) ficam em branco.</p>'
         : '')
-    + (lido.problemas.length
-        ? '<div class="secTit">Datas que não entendi</div>'
-          + '<p class="nota">Estas ficam em branco; o resto da linha entra normalmente.</p>'
-          + '<div class="listaItens">' + lido.problemas.slice(0, 20).map(t =>
-              '<div class="lin"><span>' + esc(t) + '</span></div>').join('') + '</div>'
-        : '')
+    + listaTxt('O que não entendi', 'Estes campos ficam em branco; o resto da linha entra normalmente.', lido.problemas)
     + '<p class="nota">A coluna <b>Status</b> (Vencido/Em dia) da planilha é ignorada: '
     + 'ela existe no TapWeb para o cliente ver. Aqui vencido e em dia saem das datas.</p>'
     + (forte
@@ -4194,7 +4284,7 @@ async function importarTapWeb(cli, file, botao){
     const g = await rpc('tf_importar_equipamentos_tapweb',
       { p_cliente_id: cli.id, p_itens: lido.itens, p_confirmado: true });
     toast(g.novos + ' novo(s), ' + g.atualizados + ' atualizado(s), '
-        + g.zerados + ' sem data.', 'ok');
+        + (g.arquivados ? g.arquivados + ' arquivado(s), ' : '') + g.zerados + ' sem data.', 'ok');
     recarregarEquips(cli);
   }catch(e){ toast(e.message, 'err'); }
 }
@@ -4214,8 +4304,11 @@ function pintarEquipamentos(cli, equips){
       + (x.ativo === false ? ' <span class="mini">arquivado</span>' : '')
       + (x.nome ? ' <span class="nota">' + esc(x.nome) + '</span>' : '')
       + '<small style="display:block;color:var(--ink-3);font-size:12px">'
-      + esc([x.tipo, x.localizacao, x.pmta ? 'PMTA ' + x.pmta : ''].filter(Boolean).join(' · '))
+      + esc([x.tipo, x.localizacao, x.pmta ? 'PMTA ' + String(x.pmta).replace('.', ',') + ' bar' : '',
+             x.volume_m3 ? Number(x.volume_m3).toLocaleString('pt-BR', { maximumFractionDigits: 4 }) + ' m³' : '',
+             x.categoria_nr13 ? 'categoria ' + x.categoria_nr13 : '', x.fluido].filter(Boolean).join(' · '))
       + '</small>'
+      + (x.observacoes ? '<small style="display:block;color:var(--ink-3);font-size:11.5px">Obs.: ' + esc(x.observacoes) + '</small>' : '')
       + (x.tapweb_desativado_em
           ? '<small style="display:block;font-size:12px;color:var(--warn)">Desativado no TapWeb em '
             + esc(dataBR(x.tapweb_desativado_em)) + '</small>'
@@ -4245,9 +4338,10 @@ function pintarEquipamentos(cli, equips){
   // que impede subir a do cliente errado.
   h += '<div class="secTit">Vencimentos (TapWeb)</div>'
     +  '<p class="nota">Suba aqui o relatório de equipamentos que o TapWeb gera para '
-    +  '<b>' + esc(nomeCliente(cli)) + '</b>. Ele atualiza o nome e as quatro datas de '
-    +  'vencimento — o resto (categoria, local, fluido, volume, PMTA) continua só no '
-    +  'TapWeb, que é a fonte de verdade dos vasos. Nada é gravado antes de uma prévia.</p>'
+    +  '<b>' + esc(nomeCliente(cli)) + '</b>. Ele atualiza as quatro datas de '
+    +  'vencimento e <b>preenche só o que está em branco</b> no cadastro: nome, volume (litros), PMTA (bar), local, '
+    +  'categoria, fluido e observação. O que já foi digitado aqui não muda. Desativado no TapWeb entra arquivado. '
+    +  'Nada é gravado antes de uma prévia.</p>'
     +  (comTapWeb
         ? '<p class="nota"><b>' + comTapWeb + '</b> de ' + equips.length
           + ' equipamento(s) já vieram de uma planilha do TapWeb.</p>' : '')
@@ -4274,7 +4368,7 @@ function pintarEquipamentos(cli, equips){
     +  '<option value="outro">Outro</option></select></div></div>'
     +  '<div class="dupla"><div class="campo"><label for="eqL">Local</label>'
     +  '<input id="eqL" type="text"></div>'
-    +  '<div class="campo"><label for="eqP">PMTA</label>'
+    +  '<div class="campo"><label for="eqP">PMTA (bar)</label>'
     +  '<input id="eqP" type="number" step="0.01" inputmode="decimal"></div></div>'
     +  '<button class="btn" id="eqAdd" style="width:100%;padding:9px">Adicionar equipamento</button>';
   el.innerHTML = h;
@@ -4341,7 +4435,7 @@ function modalEquipamento(cli, x){
     + (x.tipo && !TIPOS.some(t => t[0] === x.tipo) ? '<option value="' + esc(x.tipo) + '" selected>' + esc(x.tipo) + '</option>' : '') + '</select></div></div>'
     + '<div class="campo"><label for="emN">Nome (opcional)</label><input id="emN" type="text" value="' + esc(x.nome || '') + '"></div>'
     + '<div class="dupla"><div class="campo"><label for="emL">Local</label><input id="emL" type="text" value="' + esc(x.localizacao || '') + '"></div>'
-    + '<div class="campo"><label for="emP">PMTA</label><input id="emP" type="text" inputmode="decimal" data-valor="num" value="' + esc(x.pmta == null ? '' : String(x.pmta).replace('.', ',')) + '"></div></div>'
+    + '<div class="campo"><label for="emP">PMTA (bar)</label><input id="emP" type="text" inputmode="decimal" data-valor="num" value="' + esc(x.pmta == null ? '' : String(x.pmta).replace('.', ',')) + '"></div></div>'
     + '<p class="nota">A TAG é como o vaso aparece em tudo (OS, TapDoc, laudo). Os laudos já emitidos ficam como estão.</p>',
     [{ label:'Cancelar', onClick: fecharModal },
      { label:'Salvar', pri:true, onClick: async () => {
