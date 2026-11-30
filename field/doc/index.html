@@ -222,7 +222,8 @@ input.t.suspeita{border-color:var(--crit);background:var(--crit-soft);color:var(
 
 <script>
 'use strict';
-const VERSAO = 'TapDoc 42';   // S259 · issue 283: sem internet, os campos de leitura da aferição abrem o teclado de letras (o microfone do teclado funciona sem internet; no de números ele fica cinza) e o número ditado pelo teclado ("oito vírgula dois", "8,2.") vira 8,2
+const VERSAO = 'TapDoc 43';   // S260 · issue 284: sem internet, o campo de leitura da aferição passa sozinho para o próximo 1,5 s depois do último número (o microfone do teclado não precisa de toque no próximo campo)
+// const VERSAO = 'TapDoc 42';   // S259 · issue 283: sem internet, os campos de leitura da aferição abrem o teclado de letras (o microfone do teclado funciona sem internet; no de números ele fica cinza) e o número ditado pelo teclado ("oito vírgula dois", "8,2.") vira 8,2
 // const VERSAO = 'TapDoc 41';   // S258 · issue 282: "Ditar leituras" na aferição do manômetro e da válvula (VZ1–VZ11): o número falado entra no campo e o app passa para o próximo, sem confirmar; o número estranho para; "voltar" e "parar"; sem internet, digita (o áudio não é guardado)
 // const VERSAO = 'TapDoc 40';   // S255 · issues 278 e 279 (464): na aferição do manômetro, cada carga e cada descarga num quadro recolhível (aberto só o que se está preenchendo, com a linha de resumo); a válvula com 1 ciclo de abertura e assentamento e o botão "Repetir teste" (até 3), a 1ª abertura fora do esperado obriga a repetir (motor R00.8)
 // const VERSAO = 'TapDoc 39';   // S252 · issue 269, parte 1 (463): no manômetro ou na válvula com a aferição reprovada, "Calibrar o novo no lugar deste" cria o acessório novo ligado ao reprovado (a mesma posição: a calibração a mais vai sozinha para a medição da OS)
@@ -3399,6 +3400,25 @@ document.addEventListener('input', ev => {
   const x = vozNumero(v);
   if (typeof x === 'number' && isFinite(x)) el.value = fmt(x);
 }, true);
+// TapDoc 43 · issue 284 (Bruno, 30/11, opção B): sem internet, 1,5 s depois do último número num campo de leitura,
+// o cursor passa sozinho para o próximo, na ordem do "Próximo" (ditCampos), abrindo o quadro recolhido dele. Com
+// internet nada muda (o "Ditar leituras" já pula). Número ambíguo ("1.250", que pergunta) não pula.
+const PULO_MS = 1500;
+let PULO_T = null;
+document.addEventListener('input', ev => {
+  const el = ev.target;
+  clearTimeout(PULO_T);
+  if (navigator.onLine !== false || !el || el.tagName !== 'INPUT' || !el.matches || !el.matches(LEITURA_SEL)) return;
+  const v = String(el.value || '').trim(), r = lerNum(v);
+  if (!v || r.v == null || Number.isNaN(r.v) || r.ambiguo) return;
+  PULO_T = setTimeout(() => {
+    if (document.activeElement !== el || String(el.value || '').trim() !== v || navigator.onLine !== false) return;
+    const l = ditCampos(), k = l.indexOf(el), prox = k >= 0 ? l[k + 1] : null;
+    if (!prox){ el.blur(); return; }
+    const q = prox.closest && prox.closest('.rc.fechado'); if (q) q.classList.remove('fechado');
+    prox.focus(); if (prox.scrollIntoView) prox.scrollIntoView({ block:'center' });
+  }, PULO_MS);
+});
 // o botão (VZ1: só aparece no aparelho que tem o recurso; VZ9: sem internet, cinza)
 const DIT_MIC = '<svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"></rect><path d="M5 11a7 7 0 0 0 14 0"></path><path d="M12 18v3"></path></svg>';
 function htmlDitar(){
