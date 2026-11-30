@@ -10,7 +10,7 @@
 <script src="../nucleo/config.js?v=N18"></script>
 <script src="../nucleo/nucleo.js?v=N18"></script>
 <script src="../nucleo/modulos.js?v=M4"></script>
-<script src="motor-calculo-nr13.js?v=R00.7"></script>
+<script src="motor-calculo-nr13.js?v=R00.8"></script>
 <script src="recomendacoes.js?v=RC1"></script>
 <!--
   TapDoc (escritório) · R02b1 — preparar a inspeção
@@ -214,7 +214,8 @@ tr[data-espver]{cursor:pointer} tr[data-espver]:hover{background:var(--surface-2
 
 <script>
 'use strict';
-const VERSAO = 'TapDoc E69';   // E69 (S251 · issue 260, parte 1): anexar o PDF de um laudo do TapDoc (antigo ou novo) preenche "O que o laudo declara" com o que o leitor achou com certeza (leitor-laudo.js L1, pdf.js do TapFin, no navegador): a etiqueta "lido do PDF" (ou "do cadastro" no PLH e no CREA), o quadro "Li X de Y", "o PDF diz X" no campo já digitado e o aviso do PDF de outro vaso; laudo-pdf.js S181 (os dados escondidos no laudo novo); 462
+const VERSAO = 'TapDoc E70';   // E70 (S255 · issue 279, 464): a válvula com 1 a 3 ciclos — "Ver medidas" mostra só os ciclos feitos; motor R00.8; laudo-pdf.js S182 (o certificado e o laudo com o número de ciclos feitos)
+// const VERSAO = 'TapDoc E69';   // E69 (S251 · issue 260, parte 1): anexar o PDF de um laudo do TapDoc (antigo ou novo) preenche "O que o laudo declara" com o que o leitor achou com certeza (leitor-laudo.js L1, pdf.js do TapFin, no navegador): a etiqueta "lido do PDF" (ou "do cadastro" no PLH e no CREA), o quadro "Li X de Y", "o PDF diz X" no campo já digitado e o aviso do PDF de outro vaso; laudo-pdf.js S181 (os dados escondidos no laudo novo); 462
 // const VERSAO = 'TapDoc E68';   // E68 (S248 · issue 245, parte 1b): o desenquadramento conferido pelo escritório ("Conferir e liberar", ou "Registrar como enquadrado" para orçar à parte), o PLH confirma o motivo e prepara a Nota Técnica (número R, no mesmo pacote "Para assinar"), a Nota Técnica nos documentos, a lista das identificações para a ART, o selo "Fora da NR-13" e "A condição mudou"; documentos-pdf.js D12; 461
 // const VERSAO = 'TapDoc E67';   // E67 (S246 · issue 245, parte 1a): o equipamento "Desenquadramento" na preparação da OS (um ou outro com o "só aferição", com o tipo do equipamento) e, em "A revisar", o que o celular coletou com o motivo sugerido; a conferência e o documento são a parte 1b. E66 (S242 · issue 272): o número da planilha digitado pelo escritório (M e V no quadro Aferições e na revisão; R e P no cartão "Número do laudo" da revisão). E65 (S241): o lacre colocado aparece em cada aferição da conferência. E64 (S240 · issue 270): na conferência da aferição (e no quadro Aferições da revisão), "Ver medidas" mostra a tabela do que foi medido em campo antes de liberar.
 // const VERSAO = 'TapDoc E63';   // E63 (S239): o certificado de aferição não traz mais a nota "Verificação por comparação com padrão rastreável; não é calibração acreditada…" (laudo-pdf R06a-S180).
@@ -1148,7 +1149,7 @@ async function cartaoNumeracao(){
 // S86 · R04a: as aferições da inspeção (no vaso)
 // E64 · issue 270: as medidas de uma aferição para o escritório conferir antes de liberar (a mesma conta e as mesmas colunas do certificado).
 // Manômetro: etapa 1 (inspeção) e, por ponto, indicado em carga, em descarga e a média, o erro médio, a tolerância, a incerteza e se está dentro.
-// Válvula: o ajuste, as 3 aberturas e os 3 assentamentos. O ponto fora da tolerância sai em vermelho.
+// Válvula: o ajuste, as aberturas e os assentamentos dos ciclos feitos (1 a 3; E70 · issue 279). O ponto fora da tolerância sai em vermelho.
 function afMedidasHtml(x){
   const L = x.leituras || {}, c = x.calculo || {}, un = x.unidade || '', num = v => Number(String(v).replace(',', '.'));
   const sentido = (p, s) => {
@@ -1158,10 +1159,13 @@ function afMedidasHtml(x){
   };
   const td = (t, st) => '<td style="text-align:center' + (st || '') + '">' + t + '</td>';
   if (x.tipo === 'valvula'){
-    const ab = (L.aberturas || []).map(num).filter(isFinite), as = (L.assentamentos || []).map(num).filter(isFinite);
-    if (!ab.length && !as.length) return '<p class="muted">Sem medidas gravadas.</p>';
+    // E70 · issue 279: um ciclo por linha, até o último com algum número (cada ciclo na sua posição)
+    const vale = v => v != null && v !== '' && isFinite(num(v)), lAb = L.aberturas || [], lAs = L.assentamentos || [];
+    let nc = 0; for (let k = 0; k < Math.max(lAb.length, lAs.length); k++) if (vale(lAb[k]) || vale(lAs[k])) nc = k + 1;
+    const ab = lAb.map(v => vale(v) ? num(v) : null), as = lAs.map(v => vale(v) ? num(v) : null);
+    if (!nc) return '<p class="muted">Sem medidas gravadas.</p>';
     return '<div class="muted" id="afmedValv">Ajuste: ' + (x.ajuste != null ? esc(fmt(x.ajuste, 2)) + ' ' + esc(un) : '—') + ' · valores em ' + esc(un) + '</div>'
-      + '<table><tr><th>Ciclo</th><th>Abertura</th><th>Assentamento</th></tr>' + [0, 1, 2].map(k => '<tr>' + td(k + 1) + td(esc(fmt(ab[k], 2))) + td(esc(fmt(as[k], 2))) + '</tr>').join('') + '</table>';
+      + '<table><tr><th>Ciclo</th><th>Abertura</th><th>Assentamento</th></tr>' + Array.from({ length:nc }, (x, k) => k).map(k => '<tr>' + td(k + 1) + td(esc(fmt(ab[k], 2))) + td(esc(fmt(as[k], 2))) + '</tr>').join('') + '</table>';
   }
   const e1 = L.etapa1 || {}, pts = c.pontos || [];
   let h = '<div class="muted">Etapa 1 · inspeção visual e funcional: <b>' + (e1.ok === false ? 'reprovado' : e1.ok === true ? 'aprovado' : '—') + '</b>'
@@ -5009,7 +5013,7 @@ function libsLaudo(){
     if (!window.pdfMake) await carregarScript('vendor/pdfmake.min.js?v=0.2.20');
     if (!window.pdfMake.vfs || !Object.keys(window.pdfMake.vfs).length) await carregarScript('vendor/vfs_fonts.js?v=0.2.20');
     if (!window.PDFLib) await carregarScript('vendor/pdf-lib.min.js?v=1.17.1');
-    if (!window.LaudoPDF) await carregarScript('laudo-pdf.js?v=S181');
+    if (!window.LaudoPDF) await carregarScript('laudo-pdf.js?v=S182');
     if (!window.DocumentosPDF) await carregarScript('documentos-pdf.js?v=D12');   // E35 · issue 30: o Resumo e os nomes dos arquivos
     if (!window.AssinaturaPDF) await carregarScript('assinatura-pdf.js?v=S221');
     return true;

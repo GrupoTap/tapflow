@@ -305,10 +305,24 @@ const MESMA_FOTO = /^Mesma foto da placa de TAG/;   // S149 · item 82
  * S150 · item 81 (desenho 09, 4ª e 5ª rodadas de 11/11): o documento de cada aferição, separado, no pacote do laudo.
  *  Manômetro: "Relatório de Aferição de Manômetro" — conforme; não conforme pelas leituras (o ponto fora destacado);
  *  não conforme na etapa 1 (sem leituras: "etapa 2 não aplicável"). Válvula: "Certificado de Inspeção e Teste de
- *  Válvula de Segurança", com a frase "adequada para vasos com PMTA ≥ X" (X = a maior das 3 aberturas, V5; a PMTA não vai
+ *  Válvula de Segurança", com a frase "adequada para vasos com PMTA ≥ X" (X = a maior das aberturas, V5; a PMTA não vai
  *  no certificado, decisão 10). Sem "Rede Brasileira de Calibração", "17025", "IT.INM033" nem "mínimo 5 ciclos" (decisão 6).
  *  Devolve a lista de { codigo, resultado, def } (uma definição do pdfmake por documento), na ordem dos acessórios.
  */
+/** S182 · issue 279: quantos ciclos a válvula teve (até o último com abertura ou assentamento; mínimo 1). */
+function ciclosFeitos(L) {
+  const vale = v => v != null && v !== '' && isFinite(Number(String(v).replace(',', '.')));
+  const ab = (L && L.aberturas) || [], as = (L && L.assentamentos) || [];
+  let n = 0; for (let k = 0; k < Math.max(ab.length, as.length); k++) if (vale(ab[k]) || vale(as[k])) n = k + 1;
+  return Math.max(1, n);
+}
+/** S182 · issue 279: o texto da válvula com 1 ciclo só, no singular ("Nos 1 ciclos…" não). Só troca a frase de sempre;
+ *  se o PLH tiver mudado a redação, o texto fica como ele aprovou. */
+function textoUmCiclo(t) {
+  return String(t || '').replace('Nos {{ciclos}} ciclos de teste, as pressões de abertura foram de {{aberturas}}, e as de assentamento, de {{assentamentos}}.',
+    'No teste, a pressão de abertura foi de {{aberturas}}, e a de assentamento, de {{assentamentos}}.')
+    .replace('A maior pressão de abertura ({{maior}})', 'A pressão de abertura ({{maior}})');
+}
 function documentosAfericao(d, opc) {
   opc = opc || {};
   const AZ = '#1B6FA9', CZ = '#515252', VERM = '#A62D18', VERDE = '#1E6B3A';
@@ -360,10 +374,11 @@ function documentosAfericao(d, opc) {
              { text: 'Valores em ' + un + '. Incerteza pela EA-4/02: raiz da soma dos quadrados da repetição, da resolução e do padrão, vezes k = 2.', style: 'nota' });
     }
     if (!e1 && vv) {
-      C.push({ text: 'Etapa 2 · teste na bancada (3 ciclos)', style: 'h2' });
-      const ab = L.aberturas || [], as = L.assentamentos || [];
+      // S182 · issue 279: os ciclos feitos (1 a 3; até o último com algum número)
+      const ab = L.aberturas || [], as = L.assentamentos || [], nCic = ciclosFeitos(L);
+      C.push({ text: 'Etapa 2 · teste na bancada (' + nCic + (nCic === 1 ? ' ciclo)' : ' ciclos)'), style: 'h2' });
       C.push({ table: { headerRows: 1, widths: ['*', '*', '*'], body: [['Ciclo', 'Abertura (' + un + ')', 'Assentamento (' + un + ')'].map(t => ({ text: t, style: 'th' }))]
-        .concat([0, 1, 2].map(k => [String(k + 1), fmt(ab[k], 2), fmt(as[k], 2)].map(t => ({ text: t, style: 'td', alignment: 'center' })))) }, layout: 'lightHorizontalLines', margin: [0, 2, 0, 4] });
+        .concat(Array.from({ length: nCic }, (x, k) => k).map(k => [String(k + 1), fmt(ab[k], 2), fmt(as[k], 2)].map(t => ({ text: t, style: 'td', alignment: 'center' })))) }, layout: 'lightHorizontalLines', margin: [0, 2, 0, 4] });
       const enc = L.reajustada ? L.encontrada : ab[0];
       if (enc != null) C.push({ text: L.reajustada ? 'Encontrada abrindo a ' + fmt(enc, 2) + ' ' + un + '; foi reajustada.' : 'Encontrada abrindo a ' + fmt(enc, 2) + ' ' + un + ' (sem ajuste).', style: 'par' });
       const mx = ab.filter(x => x != null).length ? Math.max(...ab.filter(x => x != null).map(Number)) : null;
@@ -981,8 +996,8 @@ function montar(d, opc) {
       fotoAfer(a, 'Aferição da ' + tipoNome);
       conc.valv.push(K.valv_nc);
     } else if (f && (f.resultado === 'aprovado' || f.resultado === 'reprovado')) {
-      const pz = f.padrao || {}, bz = f.bancada || {}, ab = ((f.leituras || {}).aberturas || []).map(Number).filter(x => isFinite(x)),
-        asv = ((f.leituras || {}).assentamentos || []).map(Number).filter(x => isFinite(x));
+      const pz = f.padrao || {}, bz = f.bancada || {}, ab = ((f.leituras || {}).aberturas || []).filter(x => x != null && x !== '').map(Number).filter(x => isFinite(x)),   // S182: o ciclo vazio não vira 0
+        asv = ((f.leituras || {}).assentamentos || []).filter(x => x != null && x !== '').map(Number).filter(x => isFinite(x));
       const pmtaBar = kc.pmta_adotada_mpa != null ? Number(kc.pmta_adotada_mpa) * 10 : null, maior = ab.length ? Math.max(...ab) : null;
       // S176 · issue 69: a conta do banco (tf__afericao_adotada, com a folga do arredondamento) vale quando veio; senão, a de sempre
       const acima = f.acima_adotada === true || (maior != null && pmtaBar != null && emBar(maior, f.unidade) > pmtaBar + 1e-6);
@@ -991,10 +1006,11 @@ function montar(d, opc) {
       const ident = [!vazio(a.marca) ? 'da marca ' + a.marca : null, !vazio(a.numero_serie) ? 'nº de série ' + a.numero_serie : null, a.conexao ? 'com conexão ' + a.conexao : null].filter(Boolean);   // S178 · issue 216
       const vars = Object.assign({ tipo: tipoNome, ident: ident.length ? ', ' + ident.join(', ') + ',' : '',
         bancada: bancadaTxt(bz), ajuste: unidadeTxt(f.ajuste, f.unidade), aberturas: ab.length ? numsTxt(ab, f.unidade) : '—', assentamentos: asv.length ? numsTxt(asv, f.unidade) : '—',
-        ciclos: ab.length || 3, maior: maior != null ? unidadeTxt(maior, f.unidade) : '—', pmta: pmtaBar != null ? bar(kc.pmta_adotada_mpa) : '—',
+        ciclos: ab.length || 1, maior: maior != null ? unidadeTxt(maior, f.unidade) : '—', pmta: pmtaBar != null ? bar(kc.pmta_adotada_mpa) : '—',
         lacre: lacre ? txt(M.valvula_lacre, { lacre }) : '', codigo: f.codigo || 'a numerar' }, padraoVars(pz));
-      if (f.resultado === 'aprovado') par(comResultado(comAj(M.valvula_feita), vars, 'ok'));
-      else par(comResultado(comAj(M.valvula_reprovada), Object.assign(vars, { motivo: acima ? txt(M.valvula_motivo_pmta, vars) : M.valvula_motivo_tolerancia }), 'nc'));
+      const um = t => ab.length === 1 ? textoUmCiclo(t) : t;   // S182 · issue 279
+      if (f.resultado === 'aprovado') par(comResultado(comAj(um(M.valvula_feita)), vars, 'ok'));
+      else par(comResultado(comAj(um(M.valvula_reprovada)), Object.assign(vars, { motivo: acima ? txt(M.valvula_motivo_pmta, vars) : M.valvula_motivo_tolerancia }), 'nc'));
       fotoAfer(a, 'Aferição da ' + tipoNome);
       conc.valv.push(f.resultado === 'aprovado' ? K.valv_ok : K.valv_nc);
     } else if (caso(a.afericao_caso, a.caso_campos, a.tipo)) { const x = caso(a.afericao_caso, a.caso_campos, a.tipo); parCaso(x); conc.valv.push(x.conc); }   // S146 · item 79
@@ -1354,6 +1370,6 @@ function montar(d, opc) {
   };
 }
 
-const LaudoPDF = { montar, fotosDoLaudo, anexosDoLaudo, documentosAfericao, espessuras, memoria, geoDe, fmt, dimsImg, grade1mais2, indicadoMedio, logoEngetap: LOGO_ENGETAP, cidadeLaudo, prazoReduzido, prazosNorma, prazoRotulo, prazosRedTxt, pressaoAbaixo, tipoRec, semFrase, pressaoVars, dataAfericao, versao: 'R06a-S181-2026-11-29', dadosEscondidos };
+const LaudoPDF = { ciclosFeitos, textoUmCiclo, montar, fotosDoLaudo, anexosDoLaudo, documentosAfericao, espessuras, memoria, geoDe, fmt, dimsImg, grade1mais2, indicadoMedio, logoEngetap: LOGO_ENGETAP, cidadeLaudo, prazoReduzido, prazosNorma, prazoRotulo, prazosRedTxt, pressaoAbaixo, tipoRec, semFrase, pressaoVars, dataAfericao, versao: 'R06a-S182-2026-11-30', dadosEscondidos };
 if (typeof module !== 'undefined' && module.exports) module.exports = LaudoPDF; else raiz.LaudoPDF = LaudoPDF;
 })(typeof window !== 'undefined' ? window : globalThis);
