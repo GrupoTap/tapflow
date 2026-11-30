@@ -222,7 +222,8 @@ input.t.suspeita{border-color:var(--crit);background:var(--crit-soft);color:var(
 
 <script>
 'use strict';
-const VERSAO = 'TapDoc 41';   // S258 · issue 282: "Ditar leituras" na aferição do manômetro e da válvula (VZ1–VZ11): o número falado entra no campo e o app passa para o próximo, sem confirmar; o número estranho para; "voltar" e "parar"; sem internet, digita (o áudio não é guardado)
+const VERSAO = 'TapDoc 42';   // S259 · issue 283: sem internet, os campos de leitura da aferição abrem o teclado de letras (o microfone do teclado funciona sem internet; no de números ele fica cinza) e o número ditado pelo teclado ("oito vírgula dois", "8,2.") vira 8,2
+// const VERSAO = 'TapDoc 41';   // S258 · issue 282: "Ditar leituras" na aferição do manômetro e da válvula (VZ1–VZ11): o número falado entra no campo e o app passa para o próximo, sem confirmar; o número estranho para; "voltar" e "parar"; sem internet, digita (o áudio não é guardado)
 // const VERSAO = 'TapDoc 40';   // S255 · issues 278 e 279 (464): na aferição do manômetro, cada carga e cada descarga num quadro recolhível (aberto só o que se está preenchendo, com a linha de resumo); a válvula com 1 ciclo de abertura e assentamento e o botão "Repetir teste" (até 3), a 1ª abertura fora do esperado obriga a repetir (motor R00.8)
 // const VERSAO = 'TapDoc 39';   // S252 · issue 269, parte 1 (463): no manômetro ou na válvula com a aferição reprovada, "Calibrar o novo no lugar deste" cria o acessório novo ligado ao reprovado (a mesma posição: a calibração a mais vai sozinha para a medição da OS)
 // const VERSAO = 'TapDoc 38';   // S246 · issue 245, parte 1a (460): o equipamento "Desenquadramento" com o selo na lista e uma tela só (tipo, identificação, reservatório, fluido, pressão ou vácuo, volume da placa ou pelas medidas, placa do fabricante, fotos e observação), a conta que sugere o motivo e o envio que cobra só isso
@@ -3377,8 +3378,27 @@ document.addEventListener('focusin', ev => {
   if (DIT.on && el && /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName) && $('tela').contains(el)) ditParar(false, 'Ditado pausado: digite no campo. Toque em "Ditar leituras" para continuar.');
 });
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') ditParar(true); });
-window.addEventListener('offline', () => { ditParar(false, 'Sem internet: o ditado parou. Digite ou use o microfone do teclado.'); ditBotao(); });
-window.addEventListener('online', () => ditBotao());
+window.addEventListener('offline', () => { ditParar(false, 'Sem internet: o ditado parou. Digite ou use o microfone do teclado.'); ditBotao(); ditTeclado(); });
+window.addEventListener('online', () => { ditBotao(); ditTeclado(); });
+// TapDoc 42 · issue 283 (Bruno, 30/11, opção B): sem internet, os campos de leitura abrem o teclado de letras — no teclado
+// de números o microfone fica cinza (teclado da Samsung) e, sem internet, ele é o caminho para falar. Com internet,
+// o teclado de números e o "Ditar leituras".
+const LEITURA_SEL = '[data-c="indicado"], #afEnc, [id^="afAb"], [id^="afAs"]';
+function ditTeclado(){
+  const t = $('tela'); if (!t) return;
+  const modo = navigator.onLine === false ? 'text' : 'decimal';
+  t.querySelectorAll(LEITURA_SEL).forEach(el => { if (el.tagName === 'INPUT') el.inputMode = modo; });
+}
+// o número ditado pelo microfone do teclado ("oito vírgula dois", "8,2.") vira 8,2 antes de a tela ler o campo
+// (fase de captura: roda antes dos tratadores do campo; durante a composição do teclado, espera)
+document.addEventListener('input', ev => {
+  const el = ev.target;
+  if (!el || ev.isComposing || el.tagName !== 'INPUT' || !el.matches || !el.matches(LEITURA_SEL)) return;
+  const v = String(el.value || '').trim();
+  if (!v || !Number.isNaN(lerNum(v).v)) return;
+  const x = vozNumero(v);
+  if (typeof x === 'number' && isFinite(x)) el.value = fmt(x);
+}, true);
 // o botão (VZ1: só aparece no aparelho que tem o recurso; VZ9: sem internet, cinza)
 const DIT_MIC = '<svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"></rect><path d="M5 11a7 7 0 0 0 14 0"></path><path d="M12 18v3"></path></svg>';
 function htmlDitar(){
@@ -3390,7 +3410,7 @@ function ditBotao(){
   const sem = navigator.onLine === false;
   b.disabled = sem;
   b.querySelector('.dtBtTit').textContent = sem ? 'Ditar leituras · sem internet' : 'Ditar leituras';
-  b.querySelector('.dtBtSub').textContent = sem ? 'Digite, ou use o microfone do teclado. O botão volta sozinho quando o sinal voltar.'
+  b.querySelector('.dtBtSub').textContent = sem ? 'Toque no campo e use o microfone do teclado (o português offline precisa estar baixado no teclado). O botão volta sozinho quando o sinal voltar.'
     : 'Fale cada leitura. O app preenche e passa para o próximo ponto.';
 }
 function telaAfericao(v){
@@ -3517,7 +3537,7 @@ function telaAfericao(v){
   aoDigitar('afE1Obs', el => { af.leituras.etapa1.obs = el.value; mudou(false); });
   if (e1n){ ditParar(true); return; }
   // TapDoc 41 · issue 282: "Ditar leituras"; a tela redesenhada com o ditado ligado (ex.: "Repetir teste") continua ouvindo
-  ditBotao();
+  ditBotao(); ditTeclado();   // TapDoc 42 · issue 283: sem internet, o teclado de letras nos campos de leitura
   ligar('afDitar', () => ditIniciar(v, a, af), 'click');
   if (DIT.on) setTimeout(() => { if (DIT.on && telaAtual.nome === 'afericao' && telaAtual.ac === a.id) ditRetomar(v, a, af); }, 0);
   ligar('afPad', el => { af.padrao_id = el.value || null; LS.set('tfdoc_af_pad', af.padrao_id); mudou(true); });
