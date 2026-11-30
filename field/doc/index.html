@@ -112,6 +112,25 @@ label.f:first-child{margin-top:0}
 input.t,select.t,textarea.t{display:block;width:100%;margin-top:4px;font-size:16px;padding:10px 11px;border:1px solid var(--rule);border-radius:5px;background:#fff}
 textarea.t{min-height:72px;resize:vertical}
 .lin{display:flex;gap:8px}
+/* TapDoc 41 · issue 282: o ditado das leituras (o campo da vez, o verde de 1 s, o número estranho e a barra de baixo) */
+.dtBtn{display:flex;gap:12px;align-items:center;width:100%;text-align:left;padding:12px 14px}
+.dtBtn svg{flex:none}
+.dtBtn small{display:block;font-weight:400;font-size:12.5px;opacity:.9}
+.dtBtn:disabled{background:var(--surface-2);border-color:var(--rule);color:var(--ink-3)}
+input.t.dtAtual{border:2px solid var(--accent);background:var(--accent-soft)}
+input.t.dtOk{border:2px solid var(--ok);background:var(--ok-soft)}
+input.t.dtEstranho{border:2px solid var(--crit);background:#fef2f2}
+input.t.dtEstranho::placeholder{color:var(--crit);opacity:1}
+#dtBarra{position:fixed;left:0;right:0;bottom:0;z-index:60;background:var(--accent);color:#fff;padding:10px 14px calc(14px + env(safe-area-inset-bottom));display:flex;gap:10px;align-items:center;box-shadow:0 -2px 10px rgba(0,0,0,.2)}
+#dtBarra[hidden]{display:none}
+#dtBarra.parado{background:var(--crit)}
+#dtBarra .dtTx{flex:1;min-width:0}
+#dtBarra .dtOnde{display:block;font-size:12.5px;opacity:.9}
+#dtBarra .dtGrande{display:block;font-size:19px;font-weight:700}
+#dtBarra .dtUlt{display:block;font-size:12.5px;opacity:.9;margin-top:2px}
+#dtBarra button{flex:none;background:#fff;color:var(--accent-ink);border:0;border-radius:8px;font-weight:700;min-height:44px;padding:0 16px;font-size:15px}
+#dtBarra.parado button{color:var(--crit)}
+body.ditando #tela{padding-bottom:120px}
 /* TapDoc 40 · issue 278: a carga e a descarga da aferição do manômetro em quadros recolhíveis */
 .rc .rcCab{display:flex;gap:8px;align-items:baseline;width:100%;background:none;border:0;padding:0;margin:0;text-align:left;font:inherit;color:inherit;cursor:pointer}
 .rc .rcCab b{flex:none}
@@ -203,7 +222,8 @@ input.t.suspeita{border-color:var(--crit);background:var(--crit-soft);color:var(
 
 <script>
 'use strict';
-const VERSAO = 'TapDoc 40';   // S255 · issues 278 e 279 (464): na aferição do manômetro, cada carga e cada descarga num quadro recolhível (aberto só o que se está preenchendo, com a linha de resumo); a válvula com 1 ciclo de abertura e assentamento e o botão "Repetir teste" (até 3), a 1ª abertura fora do esperado obriga a repetir (motor R00.8)
+const VERSAO = 'TapDoc 41';   // S258 · issue 282: "Ditar leituras" na aferição do manômetro e da válvula (VZ1–VZ11): o número falado entra no campo e o app passa para o próximo, sem confirmar; o número estranho para; "voltar" e "parar"; sem internet, digita (o áudio não é guardado)
+// const VERSAO = 'TapDoc 40';   // S255 · issues 278 e 279 (464): na aferição do manômetro, cada carga e cada descarga num quadro recolhível (aberto só o que se está preenchendo, com a linha de resumo); a válvula com 1 ciclo de abertura e assentamento e o botão "Repetir teste" (até 3), a 1ª abertura fora do esperado obriga a repetir (motor R00.8)
 // const VERSAO = 'TapDoc 39';   // S252 · issue 269, parte 1 (463): no manômetro ou na válvula com a aferição reprovada, "Calibrar o novo no lugar deste" cria o acessório novo ligado ao reprovado (a mesma posição: a calibração a mais vai sozinha para a medição da OS)
 // const VERSAO = 'TapDoc 38';   // S246 · issue 245, parte 1a (460): o equipamento "Desenquadramento" com o selo na lista e uma tela só (tipo, identificação, reservatório, fluido, pressão ou vácuo, volume da placa ou pelas medidas, placa do fabricante, fotos e observação), a conta que sugere o motivo e o envio que cobra só isso
 // const VERSAO = 'TapDoc 37';   // S235: o aviso do escopo com o gênero certo ("A válvula … não é pedida"); o envio do vaso só de aferição sem os avisos da inspeção (placa, PMTA, GPS, costado); issue 258: as 3 fotos da aferição opcionais no vaso só de aferição (458)
@@ -1003,11 +1023,12 @@ async function avisoForaT06(){
 
 // ── navegação ──────────────────────────────────────────────────────────────
 function ir(t, substituir){
+  if (typeof ditParar === 'function') ditParar(true);   // TapDoc 41 · issue 282: sair da tela da aferição para o ditado
   telaAtual = t;
   try{ history[substituir ? 'replaceState' : 'pushState']({ t }, '', location.pathname + location.search + location.hash); }catch(e){}
   pintar(); $('tela').parentNode.scrollTop = 0;
 }
-window.addEventListener('popstate', ev => { telaAtual = (ev.state && ev.state.t) || { nome:'lista' }; pintar(); });
+window.addEventListener('popstate', ev => { if (typeof ditParar === 'function') ditParar(true); telaAtual = (ev.state && ev.state.t) || { nome:'lista' }; pintar(); });
 $('voltar').addEventListener('click', () => {
   if (telaAtual.nome === 'lista') location.href = '../';
   else history.back();
@@ -3118,6 +3139,260 @@ function rcIniciar(af){
   }
 }
 let RC_AF = null, RC_LIGADO = false;
+
+// ── TapDoc 41 · issue 282: ditar as leituras (decisões VZ1 a VZ11 do Bruno, 30/11) ──────────────────────────────
+// O reconhecimento é o do próprio Chrome (precisa de internet). O app não grava nem guarda o áudio: só o número entra
+// no campo, como se tivesse sido digitado (o mesmo "input" do teclado: a conta, a fila e o resumo dos quadros são os de sempre).
+// Sem confirmação (VZ2): o número entra, fica verde 1 s e o app passa para o próximo campo, na ordem do "Próximo" do
+// teclado (VZ3). O número estranho para no campo (VZ4: manômetro, mais longe do padrão que 15% do fundo de escala =
+// 3 × a tolerância do Grau D; VZ5: válvula, abertura acima de 2 × a PMTA ou assentamento maior que a abertura).
+// Comandos (VZ6): "voltar" e "parar"; tocar num campo pausa. A tela não apaga e o microfone desliga com 2 min sem fala (VZ8).
+const DIT_SR = window.SpeechRecognition || window.webkitSpeechRecognition || null;
+const DIT_SILENCIO = 120000;
+var DIT = { on:false };   // var: o ir() pode chamar o ditParar antes desta linha rodar
+const VOZ_N = { zero:0, um:1, uma:1, dois:2, duas:2, tres:3, quatro:4, cinco:5, seis:6, sete:7, oito:8, nove:9, dez:10, onze:11, doze:12,
+  treze:13, catorze:14, quatorze:14, quinze:15, dezesseis:16, dezasseis:16, dezessete:17, dezassete:17, dezoito:18, dezenove:19, dezanove:19,
+  vinte:20, trinta:30, quarenta:40, cinquenta:50, sessenta:60, setenta:70, oitenta:80, noventa:90, cem:100, cento:100, duzentos:200,
+  duzentas:200, trezentos:300, quatrocentos:400, quinhentos:500, seiscentos:600, setecentos:700, oitocentos:800, novecentos:900 };
+/** "vinte e dois" = 22, "cento e vinte" = 120, "12" = 12; "oito dois" ou "oito e dois" não é um inteiro (null). */
+function vozInteiro(s){
+  const tk = String(s || '').trim().split(/\s+/).filter(x => x && x !== 'e');
+  if (!tk.length) return null;
+  if (tk.length === 1 && /^\d+$/.test(tk[0])) return Number(tk[0]);
+  let total = 0, ult = 9, mil = 0;
+  for (const w of tk){
+    if (w === 'mil'){ if (mil) return null; mil = (total || 1) * 1000; total = 0; ult = 9; continue; }
+    const x = /^\d+$/.test(w) ? Number(w) : VOZ_N[w];
+    if (x == null) return null;
+    const cls = x >= 100 ? 3 : x >= 20 ? 2 : 1;
+    if (cls >= ult) return null;
+    total += x; ult = cls;
+  }
+  return mil + total;
+}
+/** a parte depois da vírgula, como texto: "zero cinco" = "05", "cinco" = "5", "vinte e cinco" = "25", "05" = "05". */
+function vozDecimal(s){
+  const tk = String(s || '').trim().split(/\s+/).filter(x => x && x !== 'e');
+  if (!tk.length) return null;
+  if (tk.length === 1 && /^\d+$/.test(tk[0])) return tk[0];
+  const dig = tk.map(w => /^\d$/.test(w) ? w : (VOZ_N[w] != null && VOZ_N[w] < 10 ? String(VOZ_N[w]) : null));
+  if (dig.every(d => d != null)) return dig.join('');
+  const i = vozInteiro(s);
+  return i == null ? null : String(i);
+}
+/** VZ7: "8,2", "8.2", "oito vírgula dois", "oito e dois", "oito ponto dois" = 8,2; "oito e meio" = 8,5; "vinte e dois" = 22.
+ *  Devolve o número, ou {cmd:'voltar'|'parar'}, ou null (não entendeu). */
+function vozNumero(txt){
+  let t = String(txt || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+  if (/\b(parar|pare)\b/.test(t)) return { cmd:'parar' };
+  if (/\b(voltar|volta|volte)\b/.test(t)) return { cmd:'voltar' };
+  t = t.replace(/(\d)\s*[.,]\s*(\d)/g, '$1,$2')
+    .replace(/\b(bar|bares|psi|kgf|kg|mpa|quilos?|cm2|de|pressao|leitura|abertura|assentamento|deu|marca|marcou)\b/g, ' ')
+    .replace(/[^a-z0-9, ]/g, ' ').replace(/\s+/g, ' ').trim();
+  if (!t) return null;
+  if (t === 'meio') return 0.5;
+  let meio = false;
+  if (/(^|\s)e meio$/.test(t)){ meio = true; t = t.replace(/\s*e meio$/, '').trim(); }
+  const partes = t.split(/\s*(?:,|\bvirgula\b|\bponto\b)\s*/);
+  if (partes.length > 2) return null;
+  let ip = null, dp = null;
+  if (partes.length === 2){ ip = vozInteiro(partes[0]); dp = vozDecimal(partes[1]); if (ip == null || dp == null) return null; }
+  else {
+    ip = vozInteiro(t);
+    if (ip == null){
+      const m = t.split(' e ');
+      if (m.length !== 2) return null;
+      ip = vozInteiro(m[0]); dp = vozDecimal(m[1]);
+      if (ip == null || dp == null) return null;
+    }
+  }
+  if (meio){ if (dp != null) return null; return ip + 0.5; }
+  return dp == null ? ip : Number(ip + '.' + dp);
+}
+// os campos do ditado, na ordem do "Próximo" do teclado (VZ3): o manômetro, "Indicado" em "Indicado"; a válvula, a encontrada e os ciclos
+function ditCampos(){
+  const t = $('tela');
+  const ind = Array.from(t.querySelectorAll('[data-c="indicado"]'));
+  if (ind.length) return ind.filter(el => !el.disabled);
+  const l = [$('afEnc')];
+  for (let k = 0; $('afAb' + k); k++) l.push($('afAb' + k), $('afAs' + k));
+  return l.filter(el => el && !el.disabled);
+}
+const ditChave = el => el.id || ('pp' + el.dataset.pp + 'n' + el.dataset.n);
+function ditRotulo(el){
+  const un = UN_AF_ROT[(DIT.ctx && DIT.ctx.af.unidade) || 'bar'];
+  const q = el.closest('.rc');
+  if (q){
+    const tr = el.closest('tr'), pad = tr && tr.querySelector('[data-c="padrao"]');
+    return { onde:q.querySelector('.rcCab b').textContent + ' · ponto ' + (tr ? tr.cells[0].textContent : ''), grande:'Padrão ' + (pad ? pad.value : '') + ' ' + un };
+  }
+  const lab = el.closest('label'), card = el.closest('.card'), b = card && card.querySelector('b');
+  return { onde:el.id === 'afEnc' ? 'Antes do ajuste' : (b ? b.textContent : ''), grande:lab ? lab.childNodes[0].textContent : '' };
+}
+function ditBarra(){
+  let b = $('dtBarra');
+  if (!b){
+    b = document.createElement('div'); b.id = 'dtBarra'; b.hidden = true;
+    b.innerHTML = '<div class="dtTx"><span class="dtOnde"></span><span class="dtGrande"></span><span class="dtUlt"></span></div><button type="button" id="dtParar">Parar</button>';
+    document.body.appendChild(b);
+    $('dtParar').addEventListener('click', () => ditParar(false, 'Ditado parado.'));
+  }
+  return b;
+}
+function ditMostra(parado, ult){
+  const b = ditBarra(), el = DIT.campos[DIT.idx];
+  b.hidden = false; b.classList.toggle('parado', !!parado); document.body.classList.add('ditando');
+  const r = el ? ditRotulo(el) : { onde:'', grande:'' };
+  b.querySelector('.dtOnde').textContent = (parado ? 'Parado · ' : 'Ouvindo · ') + r.onde;
+  b.querySelector('.dtGrande').textContent = parado ? 'Diga a leitura de novo' : r.grande;
+  if (ult != null) b.querySelector('.dtUlt').textContent = ult;
+}
+// o campo da vez: azul, com o quadro aberto e à vista (sem pôr o cursor nele: o teclado não abre)
+function ditMarca(){
+  const el = DIT.campos[DIT.idx];
+  DIT.campos.forEach(x => x.classList.remove('dtAtual'));
+  if (!el) return;
+  el.classList.add('dtAtual');
+  const q = el.closest('.rc');
+  if (q){
+    q.classList.remove('fechado');
+    // o quadro anterior completo e dentro (sem suspeita) se recolhe, como ao andar pelo teclado
+    const ant = DIT.campos[DIT.idx - 1], qa = ant && ant.closest('.rc');
+    if (qa && qa !== q && DIT.ctx){ const st = rcEstado(DIT.ctx.af, Number(qa.dataset.rc)); if (st.completo && !st.fora && rcSuspeitos(DIT.ctx.af).indexOf(Number(qa.dataset.rc)) < 0) qa.classList.add('fechado'); }
+  }
+  if (el.scrollIntoView) el.scrollIntoView({ block:'center' });
+}
+function ditRelogio(){
+  clearTimeout(DIT.relogio);
+  DIT.relogio = setTimeout(() => ditParar(false, 'Ditado parado: 2 minutos sem fala.'), DIT_SILENCIO);
+}
+function ditTela(){
+  try{ if (navigator.wakeLock && !DIT.wake) navigator.wakeLock.request('screen').then(w => { if (DIT.on) DIT.wake = w; else w.release(); }).catch(() => {}); }catch(_){}
+}
+/** VZ4 e VZ5: o número estranho (quase sempre erro da voz) para no campo. Devolve o aviso, ou '' quando está bom. */
+function ditEstranho(el, x){
+  const c = DIT.ctx, af = c.af, M = window.MotorNR13, un = af.unidade || 'bar';
+  if (el.dataset.c === 'indicado'){
+    const p = (af.leituras.pontos || [])[Number(el.dataset.pp)], l = p && (p.leituras || [])[Number(el.dataset.n)];
+    const pad = l && l.padrao != null ? Number(l.padrao) : p ? Number(p.nominal) : null;
+    const ini = Number(af.faixa_ini), fim = Number(af.faixa_fim);
+    if (pad == null || af.faixa_ini == null || af.faixa_fim == null || !(fim > ini)) return '';
+    return Math.abs(x - pad) > 0.15 * (fim - ini) + 1e-9 ? 'Entendi ' + fmt(x) + ', muito longe do padrão ' + fmt(pad) + '. Fale de novo ou toque no campo para digitar.' : '';
+  }
+  const m = /^af(Ab|As)(\d+)$/.exec(el.id), L = af.leituras;
+  if (m && m[1] === 'As'){
+    const ab = L.aberturas[Number(m[2])];
+    return ab != null && x > Number(ab) + 1e-9 ? 'Entendi ' + fmt(x) + ', maior que a abertura (' + fmt(ab) + '). Fale de novo ou toque no campo para digitar.' : '';
+  }
+  let pm = pmtaVigenteCam(c.v, c.a.camara_id);
+  if (pm == null){ const r = pmtaRefCampo(c.v, c.a.camara_id); pm = r ? r.mpa : null; }
+  if (pm == null) return '';
+  const pu = M.deMPa(pm, un);
+  return x > 2 * pu + 1e-9 ? 'Entendi ' + fmt(x) + ', mais que o dobro da PMTA (' + fmt(pu, 2) + '). Fale de novo ou toque no campo para digitar.' : '';
+}
+function ditPor(x){
+  const el = DIT.campos[DIT.idx];
+  if (!el) return;
+  const est = ditEstranho(el, x);
+  if (est){
+    el.classList.add('dtEstranho'); el.placeholder = fmt(x) + ' ?';
+    ditMostra(true, est);
+    return;
+  }
+  el.classList.remove('dtEstranho'); el.placeholder = '';
+  el.value = fmt(x);
+  // o mesmo caminho do teclado: o "input" grava a leitura e refaz a conta; o "change" acerta a situação do acessório
+  el.dispatchEvent(new Event('input', { bubbles:true }));
+  el.dispatchEvent(new Event('change', { bubbles:true }));
+  el.classList.add('dtOk'); setTimeout(() => el.classList.remove('dtOk'), 1000);
+  const ouvido = 'Último: ' + fmt(x);
+  DIT.idx++;
+  if (DIT.idx >= DIT.campos.length){ ditParar(false, 'Pronto: as leituras foram ditadas. Confira o resultado.'); return; }
+  ditMarca(); ditMostra(false, ouvido + ' · diga "voltar" para refazer ou "parar".');
+}
+function ditOuviu(alts){
+  if (!DIT.on) return;
+  ditRelogio();
+  let achou = null;
+  for (const t of alts){ const r = vozNumero(t); if (r != null){ achou = r; break; } }
+  if (achou && achou.cmd === 'parar'){ ditParar(false, 'Ditado parado.'); return; }
+  if (achou && achou.cmd === 'voltar'){
+    DIT.idx = Math.max(0, DIT.idx - 1); ditMarca(); ditMostra(false, 'Voltei: diga a leitura de novo.'); return;
+  }
+  if (achou == null || typeof achou !== 'number' || !isFinite(achou)){ ditMostra(false, 'Não entendi "' + (alts[0] || '') + '". Fale de novo.'); return; }
+  ditPor(achou);
+}
+function ditIniciar(v, a, af){
+  if (!DIT_SR || DIT.on) return;
+  if (navigator.onLine === false){ U.toast('Sem internet: digite ou use o microfone do teclado.', 'err'); return; }
+  DIT.on = true; DIT.ctx = { v, a, af }; DIT.campos = ditCampos();
+  const vazio = DIT.campos.findIndex(el => !String(el.value || '').trim());
+  DIT.idx = vazio >= 0 ? vazio : 0;
+  if (!DIT.campos.length){ DIT.on = false; U.toast('Não há leitura para ditar nesta tela.', 'err'); return; }
+  const rec = new DIT_SR(); DIT.rec = rec;
+  rec.lang = 'pt-BR'; rec.continuous = true; rec.interimResults = false; rec.maxAlternatives = 3;
+  rec.onresult = ev => {
+    for (let i = ev.resultIndex || 0; i < ev.results.length; i++){
+      const r = ev.results[i]; if (!r || r.isFinal === false) continue;
+      ditOuviu(Array.from(r).map(x => x.transcript));
+    }
+  };
+  rec.onerror = ev => {
+    const e = ev && ev.error;
+    if (e === 'not-allowed' || e === 'service-not-allowed') ditParar(false, 'Libere o microfone para o TapField (o Chrome pergunta na 1ª vez).');
+    else if (e === 'network') ditParar(false, 'Sem internet: o ditado parou. Digite ou use o microfone do teclado.');
+    else if (e === 'audio-capture') ditParar(false, 'O microfone não respondeu: digite.');
+  };
+  // o Chrome encerra a escuta depois de um silêncio: enquanto o ditado está ligado, volta a ouvir
+  rec.onend = () => { if (DIT.on && DIT.rec === rec && document.visibilityState !== 'hidden') setTimeout(() => { if (DIT.on && DIT.rec === rec) try{ rec.start(); }catch(_){} }, 250); };
+  try{ rec.start(); }catch(e){ DIT.on = false; U.toast('Não deu para ligar o microfone: digite.', 'err'); return; }
+  ditTela(); ditRelogio(); ditMarca(); ditMostra(false, 'Fale a leitura. Diga "voltar" para refazer o anterior ou "parar".');
+}
+/** Para o ditado. `quieto`: sem aviso (ao trocar de tela). */
+function ditParar(quieto, msg){
+  if (!DIT || !DIT.on) return;
+  DIT.on = false;
+  const rec = DIT.rec; DIT.rec = null;
+  try{ if (rec) rec.abort(); }catch(_){}
+  clearTimeout(DIT.relogio);
+  try{ if (DIT.wake) DIT.wake.release(); }catch(_){}
+  DIT.wake = null;
+  (DIT.campos || []).forEach(x => { x.classList.remove('dtAtual'); if (x.classList.contains('dtEstranho')){ x.classList.remove('dtEstranho'); x.placeholder = ''; } });
+  const b = $('dtBarra'); if (b) b.hidden = true;
+  document.body.classList.remove('ditando');
+  if (!quieto && msg) U.toast(msg);
+}
+/** A tela da aferição foi desenhada de novo (ex.: "Repetir teste"): o ditado continua no mesmo campo, ou no 1º vazio. */
+function ditRetomar(v, a, af){
+  const ch = DIT.campos && DIT.campos[DIT.idx] ? ditChave(DIT.campos[DIT.idx]) : null;
+  DIT.ctx = { v, a, af }; DIT.campos = ditCampos();
+  if (!DIT.campos.length){ ditParar(true); return; }
+  let k = ch ? DIT.campos.findIndex(el => ditChave(el) === ch) : -1;
+  if (k < 0 || String(DIT.campos[k].value || '').trim()){ const vz = DIT.campos.findIndex(el => !String(el.value || '').trim()); if (vz >= 0) k = vz; }
+  DIT.idx = Math.max(0, k); ditMarca(); ditMostra(false);
+}
+// tocar num campo pausa (VZ6); sair da tela, esconder o app ou perder a internet param (VZ8, VZ9)
+document.addEventListener('focusin', ev => {
+  const el = ev.target;
+  if (DIT.on && el && /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName) && $('tela').contains(el)) ditParar(false, 'Ditado pausado: digite no campo. Toque em "Ditar leituras" para continuar.');
+});
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') ditParar(true); });
+window.addEventListener('offline', () => { ditParar(false, 'Sem internet: o ditado parou. Digite ou use o microfone do teclado.'); ditBotao(); });
+window.addEventListener('online', () => ditBotao());
+// o botão (VZ1: só aparece no aparelho que tem o recurso; VZ9: sem internet, cinza)
+const DIT_MIC = '<svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"></rect><path d="M5 11a7 7 0 0 0 14 0"></path><path d="M12 18v3"></path></svg>';
+function htmlDitar(){
+  if (!DIT_SR) return '';
+  return '<div class="card" id="afDitarCx"><button type="button" class="btn pri dtBtn" id="afDitar">' + DIT_MIC + '<span><span class="dtBtTit"></span><small class="dtBtSub"></small></span></button></div>';
+}
+function ditBotao(){
+  const b = $('afDitar'); if (!b) return;
+  const sem = navigator.onLine === false;
+  b.disabled = sem;
+  b.querySelector('.dtBtTit').textContent = sem ? 'Ditar leituras · sem internet' : 'Ditar leituras';
+  b.querySelector('.dtBtSub').textContent = sem ? 'Digite, ou use o microfone do teclado. O botão volta sozinho quando o sinal voltar.'
+    : 'Fale cada leitura. O app preenche e passa para o próximo ponto.';
+}
 function telaAfericao(v){
   const a = acessDe(v).find(x => x.id === telaAtual.ac);
   if (!a){ ir({ nome:'acessorios', vaso:v.id }, true); return; }
@@ -3138,6 +3413,7 @@ function telaAfericao(v){
     + '<p class="muted" style="margin:6px 0 0">A aferição foi feita e termina aqui: NÃO CONFORME, etapa 2 "não aplicável". Tire a foto ' + (vv ? 'da válvula' : 'do manômetro') + ' em teste (na lista de acessórios).</p>';
   h += '</div>';
   if (!e1n){
+  if (pode && (vv || ((af.leituras || {}).pontos || []).length)) h += htmlDitar();   // TapDoc 41 · issue 282 (o manômetro, depois de gerar os pontos)
   h += '<div class="card"><label class="f">Manômetro padrão<select class="t" id="afPad"><option value="">—</option>' + (E.padroes || []).map(p => '<option value="' + esc(p.id) + '"' + (p.id === af.padrao_id ? ' selected' : '') + '>'
       + esc((p.descricao || 'Padrão') + (p.numero_serie ? ' · ' + p.numero_serie : '') + (p.validade ? ' · até ' + String(p.validade).slice(5, 7) + '/' + String(p.validade).slice(0, 4) : '')) + '</option>').join('') + '</select></label>'
     + ((E.padroes || []).length ? '' : '<p class="alerta">Nenhum padrão com certificado válido no pacote. O escritório cadastra em TapDoc › Instrumentos.</p>')
@@ -3239,7 +3515,11 @@ function telaAfericao(v){
     const E = af.leituras.etapa1, d = el.dataset.def; E.defeitos = (E.defeitos || []).filter(x => x !== d).concat(el.checked ? [d] : []); mudou(false);
   }));
   aoDigitar('afE1Obs', el => { af.leituras.etapa1.obs = el.value; mudou(false); });
-  if (e1n) return;
+  if (e1n){ ditParar(true); return; }
+  // TapDoc 41 · issue 282: "Ditar leituras"; a tela redesenhada com o ditado ligado (ex.: "Repetir teste") continua ouvindo
+  ditBotao();
+  ligar('afDitar', () => ditIniciar(v, a, af), 'click');
+  if (DIT.on) setTimeout(() => { if (DIT.on && telaAtual.nome === 'afericao' && telaAtual.ac === a.id) ditRetomar(v, a, af); }, 0);
   ligar('afPad', el => { af.padrao_id = el.value || null; LS.set('tfdoc_af_pad', af.padrao_id); mudou(true); });
   ligar('afBan', el => { af.bancada_id = el.value || null; if (af.bancada_id) LS.set(chaveBan(af.tipo), af.bancada_id); mudou(true); });   // TapDoc 35 · issue 243
   ligar('afUn', el => { af.unidade = el.value; mudou(true); });
@@ -3257,7 +3537,7 @@ function telaAfericao(v){
     // "Repetir teste": mais um ciclo (vazio), com o cursor na abertura dele; "Tirar o ciclo N": o último sai (com os números dele)
     ligar('afRepetir', () => {
       const L = af.leituras; L.aberturas = L.aberturas.slice(0, nCic).concat([null]); L.assentamentos = L.assentamentos.slice(0, nCic).concat([null]);
-      mudou(true); const el = $('afAb' + nCic); if (el){ el.focus(); el.scrollIntoView({ block:'center' }); }
+      mudou(true); const el = $('afAb' + nCic); if (el && !DIT.on){ el.focus(); el.scrollIntoView({ block:'center' }); }   // TapDoc 41: com o ditado ligado, ele continua no ciclo novo (o cursor pausaria)
     }, 'click');
     ligar('afTirarCic', async () => {
       const L = af.leituras, k = nCic - 1, tem = L.aberturas[k] != null || L.assentamentos[k] != null;
