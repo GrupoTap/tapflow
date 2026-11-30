@@ -1,5 +1,6 @@
 /**
  * Motor de cálculo NR-13 — TapFlow · módulo de inspeção
+ * Versão R00.8 · 30/11/2026 (a válvula com 1 ciclo; mais ciclos com "Repetir teste", até 3; a 1ª abertura fora do esperado obriga a repetir, S255 · issue 279)
  * Versão R00.7 · 22/11/2026 (o assentamento maior que a abertura vira falta: confira a digitação, S220 · issue 240)
  * Versão R00.6 · 11/11/2026 (manômetro pela ASME B40.100 Grau D; teste da válvula pelas regras V1–V5; a etapa 1, S150 · item 81)
  * Versão R00.4 · 30/10/2026 (R00.3 + o teste de válvula com 3 ciclos: abertura e assentamento de cada um, S113)
@@ -334,15 +335,20 @@ function toleranciaValvulaMPa(ajusteMPa) {
 }
 
 /**
- * Teste da válvula (R00.6 · item 81, regras V1–V5 de 11/11/2026):
- * V1 as 3 aberturas e os 3 assentamentos são sempre obrigatórios;
+ * Teste da válvula (R00.6 · item 81, regras V1–V5 de 11/11/2026; R00.8 · S255 · issue 279, decisão do Bruno de 30/11):
+ * V1 (R00.8) 1 ciclo (abertura + assentamento) obrigatório; o inspetor pode repetir até 3 ("Repetir teste"); cada ciclo
+ *    começado precisa dos dois números; os ciclos contam até o último com algum número (os vazios do fim não contam);
+ *    com 1 ciclo só e a abertura acima da PMTA ou na operação (ou abaixo), falta repetir o teste (opção B do Bruno)
+ *    antes do motivo; as aferições antigas, com 3 ciclos, continuam valendo como foram gravadas;
  * V2 reajustada: antes, 1 "abertura encontrada" (só registro); sem ajuste, a 1ª abertura vale como encontrada;
- * V3 critério: as 3 aberturas ≤ PMTA (NR-13 13.5.1.2 "a") e acima da pressão máxima de operação (sem a tolerância do ajuste);
+ * V3 critério: as aberturas ≤ PMTA (NR-13 13.5.1.2 "a") e acima da pressão máxima de operação (sem a tolerância do ajuste);
  * V4 acima da PMTA: não é aprovada; sem ajuste possível, reprovada com o motivo; abaixo da operação: sem ajuste possível, o motivo escrito;
- * V5 a frase do certificado usa a MAIOR das 3 aberturas.
- * v = { unidade, aberturas: [a1, a2, a3], assentamentos: [s1, s2, s3], reajustada, encontrada, pmtaMPa, operMPa,
+ * V5 a frase do certificado usa a MAIOR das aberturas.
+ * v = { unidade, aberturas: [a1 (, a2, a3)], assentamentos: [s1 (, s2, s3)], reajustada, encontrada, pmtaMPa, operMPa,
  *       motivoAcima, motivoAbaixo, etapa1: { ok:false, defeitos:[], obs } }
  */
+const CICLOS_MAX = 3;   // R00.8 · issue 279: o inspetor repete o teste até 3 ciclos
+const FALTA_REPETIR = 'Abertura fora do esperado no 1º ciclo: repita o teste antes de fechar o resultado.';   // = tf__afericao_calcular (464)
 function testeValvula(v) {
     const faltas = [], avisos = [];
     const un = v.unidade || 'bar';
@@ -350,30 +356,39 @@ function testeValvula(v) {
         if (!(v.etapa1.defeitos || []).length && !String(v.etapa1.obs || '').trim()) faltas.push('Etapa 1: diga o que tem de errado.');
         return { aprovada: false, completo: !faltas.length, grave: false, etapa1: true, faltas, avisos };
     }
-    const ab = (v.aberturas || []).map(num), as = Array.isArray(v.assentamentos) ? v.assentamentos.map(num) : [];
-    const abv = ab.filter((x) => x !== null), asv = as.filter((x) => x !== null);
-    if (abv.length < 3) faltas.push('Faça as 3 aberturas.');
-    if (asv.length < 3) faltas.push('Informe o assentamento dos 3 ciclos.');
+    const ab = (Array.isArray(v.aberturas) ? v.aberturas : []).map(num), as = Array.isArray(v.assentamentos) ? v.assentamentos.map(num) : [];
+    // R00.8 · issue 279: os ciclos vão até o último com algum número (mínimo 1); cada um precisa da abertura e do assentamento
+    let nc = 1;
+    for (let k = 0; k < Math.max(ab.length, as.length); k++) if (ab[k] != null || as[k] != null) nc = k + 1;
+    if (nc > CICLOS_MAX) faltas.push('No máximo ' + CICLOS_MAX + ' ciclos.');
+    for (let k = 0; k < Math.min(nc, CICLOS_MAX); k++) {
+        if (ab[k] == null) faltas.push('Ciclo ' + (k + 1) + ': informe a abertura.');
+        if (as[k] == null) faltas.push('Ciclo ' + (k + 1) + ': informe o assentamento.');
+    }
     const enc = num(v.encontrada);
     if (v.reajustada && enc === null) faltas.push('Reajustada: informe antes a abertura encontrada (como chegou).');
-    if (faltas.length) return { aprovada: false, completo: false, grave: false, faltas, avisos };
+    if (faltas.length) return { aprovada: false, completo: false, grave: false, faltas, avisos, ciclos: nc };
+    const abv = ab.slice(0, nc), asv = as.slice(0, nc);
     const maxM = paraMPa(Math.max(...abv), un), minM = paraMPa(Math.min(...abv), un);
-    const r = { completo: true, faltas, avisos, media: media(abv), abertMax: Math.max(...abv), encontrada: v.reajustada ? enc : abv[0], reajustada: !!v.reajustada };
+    const r = { completo: true, faltas, avisos, ciclos: nc, media: media(abv), abertMax: Math.max(...abv), encontrada: v.reajustada ? enc : abv[0], reajustada: !!v.reajustada };
     // R00.7 · issue 240: o assentamento maior que a abertura é fisicamente impossível (Bruno, 22/11): erro de digitação.
     // Não reprova mais: vira falta (não deixa enviar) com o ciclo, igual ao banco (tf__afericao_calcular, 451).
-    r.assentamentoOk = abv.every((x, k) => asv[k] <= x + 1e-9);
+    r.assentamentoOk = abv.every((x, k) => asv[k] <= x + 1e-9);   // abv e asv têm os mesmos nc ciclos (R00.8)
     abv.forEach((x, k) => { if (asv[k] > x + 1e-9) faltas.push('O assentamento do ciclo ' + (k + 1) + ' está maior que a abertura: confira a digitação.'); });
     r.assentamentoMedio = media(asv);
     const pm = num(v.pmtaMPa), op = num(v.operMPa);
     r.acimaPMTA = pm !== null && maxM > pm + 1e-9;
     r.abaixoOperacao = op !== null && minM <= op + 1e-9;
+    // R00.8 · issue 279 (opção B do Bruno, 30/11): com 1 ciclo só, a abertura fora do esperado pede outro ciclo antes do motivo
+    r.repetir = nc === 1 && (r.acimaPMTA || r.abaixoOperacao);
+    if (r.repetir) faltas.push(FALTA_REPETIR);
     if (r.acimaPMTA) {
         avisos.push('Abre acima da PMTA (' + deMPa(pm, un).toFixed(2) + ' ' + un + '): reajuste a válvula (NR-13 13.5.1.2 "a").');
-        if (!String(v.motivoAcima || '').trim()) faltas.push('Acima da PMTA: reajuste a válvula; sem ajuste possível, escreva o motivo (fica reprovada).');
+        if (!r.repetir && !String(v.motivoAcima || '').trim()) faltas.push('Acima da PMTA: reajuste a válvula; sem ajuste possível, escreva o motivo (fica reprovada).');
     }
     if (r.abaixoOperacao) {
         avisos.push('Abre na pressão de operação (' + deMPa(op, un).toFixed(2) + ' ' + un + ') ou abaixo: vai abrir com o vaso trabalhando; reajuste.');
-        if (!String(v.motivoAbaixo || '').trim()) faltas.push('Abaixo da operação: reajuste a válvula; sem ajuste possível, escreva o motivo (o PLH vê na revisão).');
+        if (!r.repetir && !String(v.motivoAbaixo || '').trim()) faltas.push('Abaixo da operação: reajuste a válvula; sem ajuste possível, escreva o motivo (o PLH vê na revisão).');
     }
     if (pm === null) avisos.push('Sem a PMTA vigente: a abertura não foi conferida contra ela.');
     r.completo = !faltas.length;
@@ -381,7 +396,7 @@ function testeValvula(v) {
     r.aprovada = r.completo && !r.acimaPMTA;
     return r;
 }
-    return { UNIDADES_MPA, paraMPa, deMPa, toleranciaManometro, CLASSE_MANOMETRO, afericaoManometro, toleranciaValvulaMPa, testeValvula };
+    return { UNIDADES_MPA, paraMPa, deMPa, toleranciaManometro, CLASSE_MANOMETRO, afericaoManometro, toleranciaValvulaMPa, testeValvula, CICLOS_MAX, FALTA_REPETIR };
 })();
 
 const MotorNR13 = {
@@ -390,7 +405,8 @@ const MotorNR13 = {
     // R00.3 · R04a
     UNIDADES_MPA: R04.UNIDADES_MPA, paraMPa: R04.paraMPa, deMPa: R04.deMPa, toleranciaManometro: R04.toleranciaManometro, CLASSE_MANOMETRO: R04.CLASSE_MANOMETRO,
     afericaoManometro: R04.afericaoManometro, toleranciaValvulaMPa: R04.toleranciaValvulaMPa, testeValvula: R04.testeValvula,
-    versao: 'R00.7-2026-11-22',
+    CICLOS_MAX: R04.CICLOS_MAX, FALTA_REPETIR: R04.FALTA_REPETIR,   // R00.8
+    versao: 'R00.8-2026-11-30',
 };
 
 if (typeof module !== 'undefined' && module.exports) module.exports = MotorNR13;

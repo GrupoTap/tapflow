@@ -10,7 +10,7 @@
 <script src="../../nucleo/config.js?v=N18"></script>
 <script src="../../nucleo/nucleo.js?v=N18"></script>
 <script src="../../nucleo/modulos.js?v=M4"></script>
-<script src="motor-calculo-nr13.js?v=R00.7"></script>
+<script src="motor-calculo-nr13.js?v=R00.8"></script>
 <script src="recomendacoes.js?v=RC1"></script>
 <!--
   TapDoc 4 · a coleta da inspeção no celular (R02a, R02b1, R03a e R03b)
@@ -112,6 +112,15 @@ label.f:first-child{margin-top:0}
 input.t,select.t,textarea.t{display:block;width:100%;margin-top:4px;font-size:16px;padding:10px 11px;border:1px solid var(--rule);border-radius:5px;background:#fff}
 textarea.t{min-height:72px;resize:vertical}
 .lin{display:flex;gap:8px}
+/* TapDoc 40 · issue 278: a carga e a descarga da aferição do manômetro em quadros recolhíveis */
+.rc .rcCab{display:flex;gap:8px;align-items:baseline;width:100%;background:none;border:0;padding:0;margin:0;text-align:left;font:inherit;color:inherit;cursor:pointer}
+.rc .rcCab b{flex:none}
+.rc .rcRes{flex:1;min-width:0;font-size:12.5px;text-align:right}
+.rc .rcRes.ok{color:var(--ok)} .rc .rcRes.falta{color:var(--warn)} .rc .rcRes.fora{color:var(--crit);font-weight:600}
+.rc .rcSeta{flex:none;color:var(--ink-3);transition:transform .15s}
+.rc.fechado .rcSeta{transform:rotate(-90deg)}
+.rc .rcCorpo{margin-top:8px}
+.rc.fechado .rcCorpo{display:none}
 .lin > *{flex:1;min-width:0}
 .conv{font-size:12.5px;color:var(--accent-ink);margin-top:3px;min-height:16px}
 .seg{display:flex;gap:6px;margin-top:5px;flex-wrap:wrap}
@@ -194,7 +203,8 @@ input.t.suspeita{border-color:var(--crit);background:var(--crit-soft);color:var(
 
 <script>
 'use strict';
-const VERSAO = 'TapDoc 39';   // S252 · issue 269, parte 1 (463): no manômetro ou na válvula com a aferição reprovada, "Calibrar o novo no lugar deste" cria o acessório novo ligado ao reprovado (a mesma posição: a calibração a mais vai sozinha para a medição da OS)
+const VERSAO = 'TapDoc 40';   // S255 · issues 278 e 279 (464): na aferição do manômetro, cada carga e cada descarga num quadro recolhível (aberto só o que se está preenchendo, com a linha de resumo); a válvula com 1 ciclo de abertura e assentamento e o botão "Repetir teste" (até 3), a 1ª abertura fora do esperado obriga a repetir (motor R00.8)
+// const VERSAO = 'TapDoc 39';   // S252 · issue 269, parte 1 (463): no manômetro ou na válvula com a aferição reprovada, "Calibrar o novo no lugar deste" cria o acessório novo ligado ao reprovado (a mesma posição: a calibração a mais vai sozinha para a medição da OS)
 // const VERSAO = 'TapDoc 38';   // S246 · issue 245, parte 1a (460): o equipamento "Desenquadramento" com o selo na lista e uma tela só (tipo, identificação, reservatório, fluido, pressão ou vácuo, volume da placa ou pelas medidas, placa do fabricante, fotos e observação), a conta que sugere o motivo e o envio que cobra só isso
 // const VERSAO = 'TapDoc 37';   // S235: o aviso do escopo com o gênero certo ("A válvula … não é pedida"); o envio do vaso só de aferição sem os avisos da inspeção (placa, PMTA, GPS, costado); issue 258: as 3 fotos da aferição opcionais no vaso só de aferição (458)
 // const VERSAO = 'TapDoc 36';   // S234 · issue 255: no vaso "só aferição", o que o escritório deixou fora do escopo (válvula ou manômetro) não é cobrado no envio e aparece como "fora do escopo desta visita" (457)
@@ -378,6 +388,8 @@ function encadear(lista){
       if (ev.key !== 'Enter') return;
       ev.preventDefault();
       const prox = els[k + 1];
+      const fechado = prox && prox.closest && prox.closest('.rc.fechado');   // TapDoc 40 · issue 278: o próximo está num quadro recolhido: abre
+      if (fechado) fechado.classList.remove('fechado');
       if (prox && document.body.contains(prox)) prox.focus(); else el.blur();
     });
   });
@@ -2945,7 +2957,7 @@ function novaAfericao(v, a){
     padrao_id:pad ? pad.id : null, bancada_id:ultimaBan(vv ? 'valvula' : 'manometro'), lacre_retirado:null, lacre_colocado:null,
     realizada_em:new Date().toISOString(),
     ajuste:vv && a.pressao_ajuste_mpa != null ? Number(fmt(window.MotorNR13.deMPa(a.pressao_ajuste_mpa, UN_AF.includes(un) ? un : 'bar'), 3).replace(',', '.')) : null,
-    leituras:vv ? { aberturas:[null, null, null], assentamentos:[null, null, null] } : { pontos:[] } };
+    leituras:vv ? { aberturas:[null], assentamentos:[null] } : { pontos:[] } };   // TapDoc 40 · issue 279: 1 ciclo; "Repetir teste" acrescenta
   v.inspecao.afericoes = ((v.inspecao.afericoes) || []).concat([af]); salvar(); gravarAfericao(v, af);
   return af;
 }
@@ -3012,7 +3024,7 @@ function htmlResAf(r, vv){
   return '<b>Resultado</b>' + (r.faltas.length ? '<ul>' + r.faltas.map(x => '<li>' + esc(x) + '</li>').join('') + '</ul>' : '')
     + (r.avisos.length ? '<div class="alerta" style="margin-top:6px"><ul>' + r.avisos.map(x => '<li>' + esc(x) + '</li>').join('') + '</ul></div>' : '')
     + (r.completo ? '<p class="info" style="margin:6px 0 0">' + (r.etapa1 ? '<b>NÃO CONFORME</b> na etapa 1 (inspeção visual e funcional). A etapa 2 fica "não aplicável". Gera o relatório de não conformidade e a recomendação de substituir.'
-        : vv ? (r.aprovadaOk ? '<b>CONFORME</b>. Adequada para vasos com PMTA ≥ ' + fmt(r.abertMax) + ' (a maior das 3 aberturas).' : '<b>NÃO CONFORME</b>.') : (r.aprovadaOk ? '<b>CONFORME</b>.' : '<b>NÃO CONFORME</b>: o acessório vai para "substituir" e entra a recomendação de substituir.')) + '</p>' : '');
+        : vv ? (r.aprovadaOk ? '<b>CONFORME</b>. Adequada para vasos com PMTA ≥ ' + fmt(r.abertMax) + (r.ciclos > 1 ? ' (a maior das ' + r.ciclos + ' aberturas).' : '.') : '<b>NÃO CONFORME</b>.') : (r.aprovadaOk ? '<b>CONFORME</b>.' : '<b>NÃO CONFORME</b>: o acessório vai para "substituir" e entra a recomendação de substituir.')) + '</p>' : '');
 }
 function htmlPorPonto(r, pts, un, af){
   if (!pts.length || !(r.pontos || []).length) return '';
@@ -3030,6 +3042,82 @@ function sugerirPontos(ini, fim){
   const out = [ini, arr(ini + passo), arr(ini + 2 * passo), arr(ini + 3 * passo), fim];
   return out.filter((x, k) => out.indexOf(x) === k);
 }
+// TapDoc 40 · issue 279: os ciclos da válvula vão até o último com algum número (mínimo 1), como o motor (R00.8) e o banco (464)
+const CICLOS_VALV = (window.MotorNR13 && window.MotorNR13.CICLOS_MAX) || 3;
+function ciclosValv(L){
+  const ab = (L && L.aberturas) || [], as = (L && L.assentamentos) || [];
+  return Math.max(1, Math.min(CICLOS_VALV, Math.max(ab.length, as.length)));
+}
+/** Na 1ª vez que a tela abre a aferição (nesta sessão), os ciclos vazios do fim saem (a do TapDoc 39 nascia com 3 lugares);
+ *  depois, o "Repetir teste" acrescenta e o "Tirar o ciclo" tira. */
+const VALV_APARADA = new Set();
+function aparaValv(af){
+  if (VALV_APARADA.has(af.id)) return;
+  VALV_APARADA.add(af.id);
+  const L = af.leituras, tem = x => x != null && x !== '';
+  let ult = 0; for (let k = 0; k < Math.max(L.aberturas.length, L.assentamentos.length); k++) if (tem(L.aberturas[k]) || tem(L.assentamentos[k])) ult = k + 1;
+  const n = Math.max(1, ult), corta = a => { const x = a.slice(0, n); while (x.length < n) x.push(null); return x; };
+  L.aberturas = corta(L.aberturas); L.assentamentos = corta(L.assentamentos);
+}
+// TapDoc 40 · issue 278: a linha de resumo de cada quadro (carga ou descarga de um ciclo) da aferição do manômetro.
+// Verde: todos os pontos lidos e dentro da tolerância; amarelo: falta ponto; vermelho: alguma leitura passou da tolerância
+// (a mesma do motor, ASME B40.100 Grau D; a aprovação continua pela média do ponto). O erro em % do fundo de escala.
+function rcEstado(af, n){
+  const pts = (af.leituras && af.leituras.pontos) || [], M = window.MotorNR13;
+  const ini = Number(af.faixa_ini), fim = Number(af.faixa_fim), fundo = af.faixa_ini != null && af.faixa_fim != null && fim > ini ? fim - ini : null;
+  let feitos = 0, emax = null, fora = false;
+  pts.forEach(p => {
+    const l = (p.leituras || [])[n]; if (!l || l.indicado == null) return;
+    feitos++;
+    const e = Math.abs(l.indicado - (l.padrao != null ? l.padrao : Number(p.nominal)));
+    if (fundo == null) return;
+    emax = Math.max(emax == null ? 0 : emax, 100 * e / fundo);
+    let tol = null; try { tol = M.toleranciaManometro(Number(p.nominal), ini, fim).tol; } catch(_) {}
+    if (tol != null && e > tol + 1e-9) fora = true;
+  });
+  return { feitos, total:pts.length, completo:pts.length > 0 && feitos === pts.length, emax, fora };
+}
+function rcResumo(af, n){
+  const s = rcEstado(af, n);
+  return { s, cls:s.fora ? 'fora' : s.completo ? 'ok' : 'falta',
+    txt:s.feitos + ' de ' + s.total + ' ponto' + (s.total === 1 ? '' : 's') + (s.completo && !s.fora ? ' ✓' : '')
+      + (s.emax != null ? ', maior erro ' + fmt(s.emax, 1) + '%' : '') + (s.fora ? ' · fora da tolerância' : '') };
+}
+function rcAtualizar(af){
+  $('tela').querySelectorAll('.rc[data-rc]').forEach(c => {
+    const x = rcResumo(af, Number(c.dataset.rc)), sp = c.querySelector('.rcRes');
+    if (sp){ sp.textContent = x.txt; sp.className = 'rcRes ' + x.cls; }
+  });
+}
+// o quadro com leitura suspeita ainda não confirmada fica aberto (issue 23)
+const rcSuspeitos = af => suspeitasAbertas(af).map(x => x.n);
+/** Ao pintar: aberto o 1º quadro com ponto faltando (na ordem da tela) e os que têm leitura suspeita; os outros, recolhidos. */
+function rcIniciar(af){
+  const cx = Array.from($('tela').querySelectorAll('.rc[data-rc]')), susp = rcSuspeitos(af);
+  const prim = cx.find(c => !rcEstado(af, Number(c.dataset.rc)).completo);
+  cx.forEach(c => c.classList.toggle('fechado', c !== prim && susp.indexOf(Number(c.dataset.rc)) < 0));
+  rcAtualizar(af);
+  cx.forEach(c => c.querySelector('[data-rcab]').addEventListener('click', () => c.classList.toggle('fechado')));
+  RC_AF = af;
+  if (!RC_LIGADO){
+    RC_LIGADO = true;
+    // entrar num campo: o quadro dele abre; os outros completos (sem suspeita e sem passar da tolerância) se recolhem
+    $('tela').addEventListener('focusin', ev => {
+      const el = ev.target, af = RC_AF;
+      if (!af || !el || !el.matches || !el.matches('input,select,textarea') || !$('tela').querySelector('.rc[data-rc]')) return;
+      const meu = el.closest('.rc'), s2 = rcSuspeitos(af);
+      if (meu) meu.classList.remove('fechado');
+      let mexeu = false;
+      $('tela').querySelectorAll('.rc[data-rc]:not(.fechado)').forEach(c => {
+        if (c === meu) return;
+        const n = Number(c.dataset.rc), st = rcEstado(af, n);
+        if (st.completo && !st.fora && s2.indexOf(n) < 0){ c.classList.add('fechado'); mexeu = true; }
+      });
+      if (mexeu && el.scrollIntoView) setTimeout(() => el.scrollIntoView({ block:'center' }), 0);
+    });
+  }
+}
+let RC_AF = null, RC_LIGADO = false;
 function telaAfericao(v){
   const a = acessDe(v).find(x => x.id === telaAtual.ac);
   if (!a){ ir({ nome:'acessorios', vaso:v.id }, true); return; }
@@ -3037,7 +3125,7 @@ function telaAfericao(v){
   titulo(vv ? 'Aferição da válvula' : 'Aferição do manômetro', v.tag + ' · ' + nomeAc(a));
   const r = resultadoAf(v, a, af);
   let h = '<div class="card"><div style="display:flex;gap:8px;align-items:center"><b style="flex:1">' + (af.codigo ? esc(af.codigo) : 'Número ao enviar') + '</b><span id="afChip">' + chipAf(r.resultado) + '</span></div>'
-    + '<p class="muted" style="margin:4px 0 0">PR-ENG-001 · ' + (vv ? 'desmontada até onde a construção permite, inspecionada, limpa e aferida' : '3 cargas e 3 descargas por ponto') + '</p>'
+    + '<p class="muted" style="margin:4px 0 0">PR-ENG-001 · ' + (vv ? 'desmontada até onde a construção permite, inspecionada, limpa e aferida; 1 ciclo (repita se precisar)' : '3 cargas e 3 descargas por ponto') + '</p>'
     + '<p class="muted" id="afSit" style="margin:4px 0 0">' + htmlSitAf(a, af) + '</p>'   // S173 · issue 43
     + (pode ? '<button class="btn peq sec" id="afCanc" style="margin-top:6px">Cancelar esta aferição</button>' : '') + '</div>';   // S173 · issue 44
   // S150 · item 81 (decisão 11): etapa 1 — inspeção visual e funcional (visor, ponteiro, retorno ao zero, escala, rosca, lacre)
@@ -3060,19 +3148,29 @@ function telaAfericao(v){
       : '<p class="alerta">Nenhuma bancada no pacote. O escritório cadastra em TapDoc › Instrumentos (tipo "Bancada").</p>')
     + '<label class="f">Unidade<select class="t" id="afUn">' + UN_AF.map(u => '<option value="' + u + '"' + (u === un ? ' selected' : '') + '>' + UN_AF_ROT[u] + '</option>').join('') + '</select></label></div>';
   if (vv){
-    const L = af.leituras || (af.leituras = { aberturas:[null, null, null], assentamentos:[null, null, null] });
-    // S113 · C8: 3 ciclos, cada um com a abertura e o seu assentamento (o formato antigo, com 1 assentamento, é trocado por este)
-    if (!Array.isArray(L.assentamentos)){ L.assentamentos = [null, null, null]; delete L.assentamento; }
-    if (!Array.isArray(L.aberturas)) L.aberturas = [null, null, null];
+    const L = af.leituras || (af.leituras = { aberturas:[null], assentamentos:[null] });
+    // S113 · C8: cada ciclo com a abertura e o seu assentamento (o formato antigo, com 1 assentamento, é trocado por este)
+    if (!Array.isArray(L.assentamentos)){ L.assentamentos = [null]; delete L.assentamento; }
+    if (!Array.isArray(L.aberturas)) L.aberturas = [null];
+    // TapDoc 40 · issue 279 (Bruno, 30/11): 1 ciclo; "Repetir teste" acrescenta outro, até 3. Os lugares vazios do fim (a aferição
+    // começada no TapDoc 39 tinha 3) saem na 1ª vez que a tela abre (aparaValv)
+    aparaValv(af);
+    const nCic = ciclosValv(L);
     // S150 · item 81 (V2): sem pressão de ajuste de referência; se reajustou, antes a abertura encontrada (só registro)
     h += '<div class="card"><div class="chk" style="margin-top:0"><input type="checkbox" id="afReaj"' + (L.reajustada ? ' checked' : '') + '><label for="afReaj">A válvula foi reajustada</label></div>'
       + (L.reajustada ? campoNum('Abertura encontrada, antes do ajuste (' + UN_AF_ROT[un] + ')', 'afEnc', L.encontrada, 'Como a válvula chegou (só registro)') : '<p class="muted" style="margin:4px 0 0">Sem ajuste, a 1ª abertura vale como a encontrada.</p>')
-      + '</div>' + [0, 1, 2].map(k => '<div class="card"><b>Ciclo ' + (k + 1) + '</b><div class="lin">' +
+      + '</div>' + Array.from({ length:nCic }, (x, k) => '<div class="card"><b>' + (nCic > 1 ? 'Ciclo ' + (k + 1) : 'Teste na bancada') + '</b><div class="lin">' +
           campoNum('Abertura (' + UN_AF_ROT[un] + ')', 'afAb' + k, L.aberturas[k]) + campoNum('Assentamento (' + UN_AF_ROT[un] + ')', 'afAs' + k, L.assentamentos[k]) + '</div></div>').join('')
+      // TapDoc 40 · issue 279 (opção B): a 1ª abertura fora do esperado obriga a repetir; o botão fica aqui
+      + '<div class="card alerta" id="afCxRep"' + (r.repetir ? '' : ' hidden') + ' style="border-color:var(--crit)"><b style="color:var(--crit)">A abertura saiu fora do esperado: repita o teste.</b>'
+      + '<p style="margin:4px 0 0">Se der para reajustar, reajuste antes (marque "A válvula foi reajustada" e anote a abertura encontrada).</p></div>'
+      + '<div class="card" style="display:flex;gap:8px;flex-wrap:wrap">' + (nCic < CICLOS_VALV ? '<button class="btn sec" id="afRepetir">Repetir teste</button>' : '')
+      + (nCic > 1 ? '<button class="btn peq sec" id="afTirarCic">Tirar o ciclo ' + nCic + '</button>' : '')
+      + '<p class="muted" style="margin:0;flex-basis:100%">' + (nCic < CICLOS_VALV ? 'Até ' + CICLOS_VALV + ' ciclos.' : 'São ' + CICLOS_VALV + ' ciclos, o máximo.') + '</p></div>'
       // S150 · item 81 (V4): o aviso na hora; sem ajuste possível, o motivo
-      + '<div class="card alerta" id="afCxAc"' + (r.acimaPMTA ? '' : ' hidden') + ' style="border-color:var(--crit)"><b style="color:var(--crit)">Abre acima da PMTA: reajuste a válvula.</b>'
+      + '<div class="card alerta" id="afCxAc"' + (r.acimaPMTA && !r.repetir ? '' : ' hidden') + ' style="border-color:var(--crit)"><b style="color:var(--crit)">Abre acima da PMTA: reajuste a válvula.</b>'
       + '<label class="f">Sem ajuste possível: o motivo (fica reprovada)<textarea class="t" id="afMotAc">' + esc(L.motivo_acima || '') + '</textarea></label></div>'
-      + '<div class="card alerta" id="afCxAb"' + (r.abaixoOperacao ? '' : ' hidden') + '><b>Vai abrir com o vaso trabalhando (na operação ou abaixo): reajuste.</b>'
+      + '<div class="card alerta" id="afCxAb"' + (r.abaixoOperacao && !r.repetir ? '' : ' hidden') + '><b>Vai abrir com o vaso trabalhando (na operação ou abaixo): reajuste.</b>'
       + '<label class="f">Sem ajuste possível: o motivo (o PLH vê na revisão)<textarea class="t" id="afMotAb">' + esc(L.motivo_abaixo || '') + '</textarea></label></div>';
   } else {
     const L = af.leituras || (af.leituras = { pontos:[] }), es = L.escala || (L.escala = {});
@@ -3092,9 +3190,14 @@ function telaAfericao(v){
         + '<td><input class="t" inputmode="decimal"' + SEM_AUTO + ' data-pp="' + k + '" data-n="' + n + '" data-c="indicado" value="' + esc(l.indicado == null ? '' : fmt(l.indicado)) + '"></td></tr>';
     };
     const ordem = pts.map((p, k) => k);
+    // TapDoc 40 · issue 278: cada carga e cada descarga num quadro recolhível (aberto só o que se está preenchendo; os outros
+    // mostram a linha de resumo). Quem abre e fecha é o rcIniciar (ao pintar) e o rcFoco (ao entrar num campo): sem redesenhar.
+    const quadro = (n, tit, ks) => '<div class="card rc" data-rc="' + n + '"><button type="button" class="rcCab" data-rcab="' + n + '"><b>' + tit + '</b>'
+      + '<span class="rcRes"></span><span class="rcSeta">▾</span></button><div class="rcCorpo"><table class="comp" style="width:100%"><tr><th>Ponto</th><th>Padrão</th><th>Indicado</th></tr>'
+      + ks.map(k => linha(k, n)).join('') + '</table></div></div>';
     for (let ci = 0; ci < 3 && pts.length; ci++){
-      h += '<div class="card"><b>Ciclo ' + (ci + 1) + ' · carga (subindo)</b><table class="comp" style="width:100%"><tr><th>Ponto</th><th>Padrão</th><th>Indicado</th></tr>' + ordem.map(k => linha(k, ci)).join('') + '</table></div>';
-      h += '<div class="card"><b>Ciclo ' + (ci + 1) + ' · descarga (descendo)</b><table class="comp" style="width:100%"><tr><th>Ponto</th><th>Padrão</th><th>Indicado</th></tr>' + ordem.slice().reverse().map(k => linha(k, 3 + ci)).join('') + '</table></div>';
+      h += quadro(ci, 'Ciclo ' + (ci + 1) + ' · carga (subindo)', ordem);
+      h += quadro(3 + ci, 'Ciclo ' + (ci + 1) + ' · descarga (descendo)', ordem.slice().reverse());
     }
     h += '<div class="card" id="afSusp" hidden></div>';   // S162 · issue 23
     h += '<div class="card" id="afPorPonto"' + (pts.length && (r.pontos || []).length ? '' : ' hidden') + '>' + htmlPorPonto(r, pts, un, af) + '</div>';
@@ -3104,7 +3207,8 @@ function telaAfericao(v){
   }   // S150 · fim da etapa 2
   h += '<div class="card" id="afResultado">' + htmlResAf(r, vv) + '</div>';
   $('tela').innerHTML = h;
-  if (!pode){ $('tela').querySelectorAll('input,select,button').forEach(el => { el.disabled = true; }); return; }
+  if (!vv && !e1n) rcIniciar(af, r);   // TapDoc 40 · issue 278
+  if (!pode){ $('tela').querySelectorAll('input,select,button:not([data-rcab])').forEach(el => { el.disabled = true; }); return; }
   // S173 · issue 43: a situação do acessório só muda quando a pessoa sai do campo (o "change"; ao trocar de tela, guardarFocado o dispara)
   // (depois dos outros "change" do mesmo campo, que atualizam a aferição: daí o setTimeout)
   $('tela').querySelectorAll('input,textarea,select').forEach(el => el.addEventListener('change', () => setTimeout(() => { if (aplicarSitAf(v, a, af)) atualizarCabeca(); }, 0)));
@@ -3113,7 +3217,9 @@ function telaAfericao(v){
   const atualizar = () => {
     const rr = resultadoAf(v, a, af);
     $('afChip').innerHTML = chipAf(rr.resultado); $('afResultado').innerHTML = htmlResAf(rr, vv);
-    const cA = $('afCxAc'), cB = $('afCxAb'); if (cA) cA.hidden = !rr.acimaPMTA && !(af.leituras.motivo_acima || '').trim(); if (cB) cB.hidden = !rr.abaixoOperacao && !(af.leituras.motivo_abaixo || '').trim();   // S150 · V4
+    const cA = $('afCxAc'), cB = $('afCxAb'); if (cA) cA.hidden = (!rr.acimaPMTA || rr.repetir) && !(af.leituras.motivo_acima || '').trim(); if (cB) cB.hidden = (!rr.abaixoOperacao || rr.repetir) && !(af.leituras.motivo_abaixo || '').trim();   // S150 · V4
+    const cR = $('afCxRep'); if (cR) cR.hidden = !rr.repetir;   // TapDoc 40 · issue 279
+    if (!vv) rcAtualizar(af, rr);   // TapDoc 40 · issue 278: as linhas de resumo dos quadros
     const pp = $('afPorPonto'); if (pp){ const t = htmlPorPonto(rr, (af.leituras && af.leituras.pontos) || [], af.unidade || 'bar', af); pp.innerHTML = t; pp.hidden = !t; }
     if (!vv) pintarSuspeitas(af, () => { salvar(); adiarAf('af:' + af.id, v, a, af); });   // S162 · issue 23
   };
@@ -3143,9 +3249,23 @@ function telaAfericao(v){
     aoDigitar('afEnc', el => { af.leituras.encontrada = n(el.value); mudou(false); });
     aoDigitar('afMotAc', el => { af.leituras.motivo_acima = el.value.trim() || null; mudou(false); });
     aoDigitar('afMotAb', el => { af.leituras.motivo_abaixo = el.value.trim() || null; mudou(false); });
-    [0, 1, 2].forEach(k => aoDigitar('afAb' + k, el => { af.leituras.aberturas[k] = n(el.value); mudou(false); }));
-    [0, 1, 2].forEach(k => aoDigitar('afAs' + k, el => { af.leituras.assentamentos[k] = n(el.value); mudou(false); }));
-    encadear(['afEnc', 'afAb0', 'afAs0', 'afAb1', 'afAs1', 'afAb2', 'afAs2', 'afLc'].map($).filter(Boolean));   // item 54
+    const nCic = ciclosValv(af.leituras);   // TapDoc 40 · issue 279
+    for (let k = 0; k < nCic; k++){
+      aoDigitar('afAb' + k, el => { af.leituras.aberturas[k] = n(el.value); mudou(false); });
+      aoDigitar('afAs' + k, el => { af.leituras.assentamentos[k] = n(el.value); mudou(false); });
+    }
+    // "Repetir teste": mais um ciclo (vazio), com o cursor na abertura dele; "Tirar o ciclo N": o último sai (com os números dele)
+    ligar('afRepetir', () => {
+      const L = af.leituras; L.aberturas = L.aberturas.slice(0, nCic).concat([null]); L.assentamentos = L.assentamentos.slice(0, nCic).concat([null]);
+      mudou(true); const el = $('afAb' + nCic); if (el){ el.focus(); el.scrollIntoView({ block:'center' }); }
+    }, 'click');
+    ligar('afTirarCic', async () => {
+      const L = af.leituras, k = nCic - 1, tem = L.aberturas[k] != null || L.assentamentos[k] != null;
+      if (tem && !(await N.janela.confirmar('Tirar o ciclo ' + nCic + '?', '<p>A abertura e o assentamento do ciclo ' + nCic + ' saem da aferição.</p>', 'Tirar', true))) return;
+      L.aberturas = L.aberturas.slice(0, k); L.assentamentos = L.assentamentos.slice(0, k); mudou(true);
+    }, 'click');
+    const cad = ['afEnc']; for (let k = 0; k < nCic; k++) cad.push('afAb' + k, 'afAs' + k);
+    encadear(cad.concat(['afLc']).map($).filter(Boolean));   // item 54
   } else {
     const es = af.leituras.escala || (af.leituras.escala = {});
     aoDigitar('afIni', el => { af.faixa_ini = n(el.value); mudou(false); });
