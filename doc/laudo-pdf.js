@@ -323,12 +323,26 @@ function textoUmCiclo(t) {
     'No teste, a pressão de abertura foi de {{aberturas}}, e a de assentamento, de {{assentamentos}}.')
     .replace('A maior pressão de abertura ({{maior}})', 'A pressão de abertura ({{maior}})');
 }
+// S261 · issue 291 (Bruno, 01/12: desenho "Certificado de aferição · novo visual"): a mesma identidade do desenho — faixa azul no
+// alto, o logo e o selo "Engetap · Qualidade Garantida" (sem norma: a Engetap não é acreditada), a faixa com o número, a data e o
+// resultado, as seções com título azul, as tabelas com cabeçalho escuro e linhas alternadas, o quadro do resultado verde ou vermelho
+// e o rodapé azul-escuro. O CONTEÚDO não mudou (os textos, os itens da NR-13 e as contas são os de antes). Sem a data da próxima
+// aferição (NBR ISO/IEC 17025, 7.8.4.3: o lembrete é só interno). opc.marca (ex.: "RASCUNHO") sai como marca-d'água (issue 294).
+const SELO_ENGETAP = 'data:image/jpeg;base64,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';
 function documentosAfericao(d, opc) {
   opc = opc || {};
-  const AZ = '#1B6FA9', CZ = '#515252', VERM = '#A62D18', VERDE = '#1E6B3A';
+  const AZ = '#1F5FA0', NAVY = '#12355B', CZ = '#4A5A70', LIN = '#C9D3E0', ZEB = '#F2F6FB', VERM = '#B42318', VERDE = '#1E6B35';
   const vazio = x => x == null || /^\s*(—|-|não há|nao ha|n\/a)?\s*$/i.test(String(x));
   const emp = d.empresa || {}, V = d.vaso || {}, I = d.inspecao || {};
   const plh = opc.plh || d.plh || null, CAR = opc.carimbo && opc.carimbo.imagem ? opc.carimbo : null;
+  const LARG = 505;   // A4 (595) menos as margens de 45
+  const sec = (t, w) => ({ stack: [{ text: t.toUpperCase(), style: 'sec' }, { canvas: [{ type: 'line', x1: 0, y1: 0, x2: w || LARG, y2: 0, lineWidth: 1.5, lineColor: AZ }] }], margin: [0, 10, 0, 5] });
+  const zebra = { hLineWidth: (i, n) => (i === 0 || i === n.table.body.length ? 0 : 0.5), vLineWidth: () => 0, hLineColor: () => LIN,
+    fillColor: (i, n) => (i === 0 && n.table.headerRows ? NAVY : i % 2 === (n.table.headerRows ? 1 : 0) ? ZEB : null),
+    paddingLeft: () => 6, paddingRight: () => 6, paddingTop: () => 4, paddingBottom: () => 4 };
+  const pares = { hLineWidth: () => 0, vLineWidth: () => 0, paddingLeft: () => 0, paddingRight: () => 6, paddingTop: () => 2, paddingBottom: () => 2 };
+  const caixa = (fundo, borda) => ({ hLineWidth: () => 0.8, vLineWidth: () => 0.8, hLineColor: () => borda, vLineColor: () => borda,
+    fillColor: () => fundo, paddingLeft: () => 10, paddingRight: () => 10, paddingTop: () => 7, paddingBottom: () => 7 });
   const out = [];
   (d.acessorios || []).forEach(a => {
     const f = a.afericao;
@@ -338,39 +352,54 @@ function documentosAfericao(d, opc) {
     const pz = f.padrao || {};
     const titulo = vv ? 'Certificado de Inspeção e Teste de Válvula de Segurança' : 'Relatório de Aferição de Manômetro';
     const C = [];
-    const linha = (r, v) => [{ text: r, style: 'thl' }, { text: v == null || v === '' ? '—' : String(v), style: 'td' }];
-    C.push({ text: titulo, style: 'titulo' }, { text: 'Nº ' + (f.codigo || 'a numerar') + (ok ? '' : ' · NÃO CONFORME'), style: 'numero', color: ok ? CZ : VERM });
-    C.push({ table: { widths: [150, '*'], body: [
-      linha('Cliente', emp.razao_social || emp.nome_fantasia), linha('Vaso de pressão', [V.tag, V.numero_tap ? 'Número TAP ' + V.numero_tap : null].filter(Boolean).join(' · ')),
-      linha(vv ? 'Válvula' : 'Manômetro', [TIPOS_ACESS[a.tipo] || a.tipo, a.tag, !vazio(a.marca) ? 'marca ' + a.marca : null,
+    const linha = (r, v) => [{ text: r, style: 'rot' }, { text: v == null || v === '' ? '—' : String(v), style: 'td' }];
+    // o cabeçalho: o logo, o título e o selo
+    C.push({ columns: [{ image: LOGO_ENGETAP, width: 132, margin: [0, 6, 0, 0] },
+      { width: '*', stack: [{ text: titulo, style: 'titulo' }, { text: vv ? 'Válvula de segurança' : 'Manômetro', style: 'subtit' }], margin: [8, 8, 8, 0] },
+      { image: SELO_ENGETAP, width: 58 }], columnGap: 6, margin: [0, 0, 0, 10] });
+    // a faixa: o número, a data e o resultado
+    const cel = (r, v, cor, fundo) => ({ stack: [{ text: r.toUpperCase(), style: 'faixaRot', color: cor === VERDE || cor === VERM ? cor : CZ }, { text: v, style: 'faixaVal', color: cor || NAVY }], fillColor: fundo || ZEB });
+    C.push({ table: { widths: ['*', '*', '*'], body: [[cel(vv ? 'Certificado nº' : 'Relatório nº', f.codigo || 'a numerar'),
+        cel('Data da aferição', dataBR(dataAfericao(f, I))),   // S177 · issue 74, item 5: a de quando terminou
+        cel('Resultado', ok ? 'CONFORME' : 'NÃO CONFORME', ok ? VERDE : VERM, ok ? '#E8F5EC' : '#FDECEA')]] },
+      layout: { hLineWidth: () => 0.8, vLineWidth: () => 0.8, hLineColor: () => LIN, vLineColor: () => LIN, paddingLeft: () => 10, paddingRight: () => 10, paddingTop: () => 6, paddingBottom: () => 6 } });
+    // o solicitante e o instrumento, lado a lado
+    const solic = [linha('Cliente', emp.razao_social || emp.nome_fantasia), linha('Vaso de pressão', [V.tag, V.numero_tap ? 'Número TAP ' + V.numero_tap : null].filter(Boolean).join(' · '))];
+    const instr = [linha(vv ? 'Válvula' : 'Manômetro', [TIPOS_ACESS[a.tipo] || a.tipo, a.tag, !vazio(a.marca) ? 'marca ' + a.marca : null,
         vv && !vazio(a.numero_serie) ? 'nº de série ' + a.numero_serie : null, a.conexao ? 'conexão ' + a.conexao : null].filter(Boolean).join(' · ')),   // S178 · issue 216
-      linha(vv ? 'Unidade' : 'Escala de indicação', vv ? un : (f.faixa_fim != null ? fmt(f.faixa_ini || 0, 1) + ' a ' + fmt(f.faixa_fim, 1) + ' ' + un + (f.resolucao ? ' · resolução ' + fmt(f.resolucao, 2) : '') : '—')),
-      linha('Data', dataBR(dataAfericao(f, I))),   // S177 · issue 74, item 5: a de quando terminou
-      linha('Procedimento', 'PR-ENG-001 (Engetap), aprovado pelo PLH: ' + (vv ? 'desmontada até onde a construção permite, inspecionada, limpa e testada (NR-13, item 13.5.4.9)'
-        : 'etapa 1, inspeção visual e funcional; etapa 2, comparação com o padrão em 3 cargas e 3 descargas por ponto')),
-    ]
-      // S178 · issue 225, item 3: o padrão pelo número do CERTIFICADO (o nº de série vem depois, com o nome); issue 226: a bancada pela marca
-      .concat(e1 ? [] : [linha('Padrão', [pz.certificado_num ? 'certificado nº ' + pz.certificado_num : null, pz.descricao, pz.numero_serie ? 'nº de série ' + pz.numero_serie : null,
-        pz.laboratorio ? pz.laboratorio : null, pz.validade ? 'válido até ' + dataBR(pz.validade) : null].filter(Boolean).join(' · '))])
-      .concat(e1 || !f.bancada || ![f.bancada.marca, f.bancada.modelo, f.bancada.descricao].some(x => !vazio(x)) ? []
-        : [linha('Bancada de aferição', [!vazio(f.bancada.marca) ? 'marca ' + f.bancada.marca : null, !vazio(f.bancada.modelo) ? 'modelo ' + f.bancada.modelo : null,
-            vazio(f.bancada.marca) && vazio(f.bancada.modelo) ? f.bancada.descricao : null].filter(Boolean).join(' · '))])
-      .concat(!vv && !e1 ? [linha('Critério', 'ASME B40.100, Grau D (±5% do fundo de escala, em qualquer ponto)')] : []) }, layout: 'lightHorizontalLines', margin: [0, 6, 0, 10] });
-    // etapa 1
-    C.push({ text: 'Etapa 1 · inspeção visual e funcional', style: 'h2' });
+      linha(vv ? 'Unidade' : 'Escala de indicação', vv ? un : (f.faixa_fim != null ? fmt(f.faixa_ini || 0, 1) + ' a ' + fmt(f.faixa_fim, 1) + ' ' + un + (f.resolucao ? ' · resolução ' + fmt(f.resolucao, 2) : '') : '—'))];
+    C.push({ columns: [
+      { width: '*', stack: [sec('Solicitante', (LARG - 18) / 2), { table: { widths: [78, '*'], body: solic }, layout: pares }] },
+      { width: '*', stack: [sec(vv ? 'Válvula ensaiada' : 'Instrumento aferido', (LARG - 18) / 2), { table: { widths: [78, '*'], body: instr }, layout: pares }] }], columnGap: 18 });
+    // o padrão (S178 · issue 225, item 3: pelo número do CERTIFICADO; issue 226: a bancada pela marca)
+    if (!e1) {
+      C.push(sec('Padrão utilizado'));
+      C.push({ table: { headerRows: 1, widths: [78, '*', 70, '*', 52], body: [['Certificado nº', 'Padrão', 'Nº de série', 'Calibrado por', 'Validade'].map(t => ({ text: t, style: 'th' })),
+        [pz.certificado_num, pz.descricao, pz.numero_serie, pz.laboratorio, pz.validade ? dataBR(pz.validade) : null].map(x => ({ text: vazio(x) ? '—' : String(x), style: 'td' }))] }, layout: zebra });
+      if (f.bancada && [f.bancada.marca, f.bancada.modelo, f.bancada.descricao].some(x => !vazio(x)))
+        C.push({ text: [{ text: 'Bancada de aferição: ', bold: true, color: CZ }, [!vazio(f.bancada.marca) ? 'marca ' + f.bancada.marca : null, !vazio(f.bancada.modelo) ? 'modelo ' + f.bancada.modelo : null,
+          vazio(f.bancada.marca) && vazio(f.bancada.modelo) ? f.bancada.descricao : null].filter(Boolean).join(' · ')], style: 'par', margin: [0, 4, 0, 0] });
+    }
+    // o procedimento
+    C.push(sec('Procedimento'));
+    C.push({ text: 'PR-ENG-001 (Engetap), aprovado pelo PLH: ' + (vv ? 'desmontada até onde a construção permite, inspecionada, limpa e testada (NR-13, item 13.5.4.9).'
+        : 'etapa 1, inspeção visual e funcional; etapa 2, comparação com o padrão em 3 cargas e 3 descargas por ponto.'), style: 'par' });
+    if (!vv && !e1) C.push({ text: [{ text: 'Critério: ', bold: true, color: CZ }, 'ASME B40.100, Grau D (±5% do fundo de escala, em qualquer ponto).'], style: 'par' });
+    // os resultados
+    C.push(sec('Resultados obtidos'));
+    C.push({ text: [{ text: 'Etapa 1 · inspeção visual e funcional: ', bold: true }, { text: e1 ? 'reprovado' : 'aprovado', bold: true, color: e1 ? VERM : VERDE }], style: 'par' });
     if (e1) {
       C.push({ text: 'Reprovado: ' + [].concat(L.etapa1.defeitos || []).concat(L.etapa1.obs ? [L.etapa1.obs] : []).join('; ').toLowerCase() + '.', style: 'par' },
              { text: 'Etapa 2 (comparação com o padrão): não aplicável.', style: 'par', color: CZ });
     } else C.push({ text: vv ? 'Aprovada: sem dano aparente, desmontada, inspecionada e limpa.' : 'Aprovado: visor, ponteiro, retorno ao zero, escala legível, rosca e lacre em condições.', style: 'par' });
-    // etapa 2
     if (!e1 && !vv) {
       C.push({ text: 'Etapa 2 · comparação com o padrão', style: 'h2' });
       // S178 · issue 226 (opção A do Bruno): as leituras do manômetro em carga e em descarga (a média das 3 de cada sentido) antes da média
       const corpo = [['Ponto', 'Indicado · carga', 'Indicado · descarga', 'Indicado (média)', 'Erro médio', 'Tolerância', 'Incerteza (U, k = 2)', 'Dentro da tolerância?'].map(t => ({ text: t, style: 'th' }))]
         .concat((cal.pontos || []).map(p => [fmt(p.nominal, 2), fmt(indicadoSentido(L, p, 'carga'), 2), fmt(indicadoSentido(L, p, 'descarga'), 2), fmt(indicadoMedio(p), 2),
           (p.erro_medio > 0 ? '+' : '') + fmt(p.erro_medio, 2), '±' + fmt(p.tol, 2), fmt(p.U, 2),
-          { text: p.ok ? 'Sim' : 'NÃO', bold: !p.ok, color: p.ok ? VERDE : VERM }].map(x => typeof x === 'object' ? Object.assign({ style: 'td', alignment: 'center' }, x) : { text: x, style: 'td', alignment: 'center' })));
-      C.push({ table: { headerRows: 1, widths: [34, '*', '*', '*', '*', '*', '*', 52], body: corpo }, layout: 'lightHorizontalLines', margin: [0, 2, 0, 4] },
+          { text: p.ok ? 'Sim' : 'NÃO', bold: true, color: p.ok ? VERDE : VERM }].map(x => typeof x === 'object' ? Object.assign({ style: 'td', alignment: 'center' }, x) : { text: x, style: 'td', alignment: 'center' })));
+      C.push({ table: { headerRows: 1, widths: [34, '*', '*', '*', '*', '*', '*', 56], body: corpo }, layout: zebra, margin: [0, 2, 0, 4] },
              { text: 'Valores em ' + un + '. Incerteza pela EA-4/02: raiz da soma dos quadrados da repetição, da resolução e do padrão, vezes k = 2.', style: 'nota' });
     }
     if (!e1 && vv) {
@@ -378,7 +407,7 @@ function documentosAfericao(d, opc) {
       const ab = L.aberturas || [], as = L.assentamentos || [], nCic = ciclosFeitos(L);
       C.push({ text: 'Etapa 2 · teste na bancada (' + nCic + (nCic === 1 ? ' ciclo)' : ' ciclos)'), style: 'h2' });
       C.push({ table: { headerRows: 1, widths: ['*', '*', '*'], body: [['Ciclo', 'Abertura (' + un + ')', 'Assentamento (' + un + ')'].map(t => ({ text: t, style: 'th' }))]
-        .concat(Array.from({ length: nCic }, (x, k) => k).map(k => [String(k + 1), fmt(ab[k], 2), fmt(as[k], 2)].map(t => ({ text: t, style: 'td', alignment: 'center' })))) }, layout: 'lightHorizontalLines', margin: [0, 2, 0, 4] });
+        .concat(Array.from({ length: nCic }, (x, k) => k).map(k => [String(k + 1), fmt(ab[k], 2), fmt(as[k], 2)].map(t => ({ text: t, style: 'td', alignment: 'center' })))) }, layout: zebra, margin: [0, 2, 0, 4] });
       const enc = L.reajustada ? L.encontrada : ab[0];
       if (enc != null) C.push({ text: L.reajustada ? 'Encontrada abrindo a ' + fmt(enc, 2) + ' ' + un + '; foi reajustada.' : 'Encontrada abrindo a ' + fmt(enc, 2) + ' ' + un + ' (sem ajuste).', style: 'par' });
       const mx = ab.filter(x => x != null).length ? Math.max(...ab.filter(x => x != null).map(Number)) : null;
@@ -393,22 +422,34 @@ function documentosAfericao(d, opc) {
       if (L.motivo_acima) C.push({ text: 'Sem ajuste possível: ' + L.motivo_acima, style: 'par' });
       if (L.motivo_abaixo) C.push({ text: 'Observação: ' + L.motivo_abaixo, style: 'par' });
     }
+    // o quadro do resultado (verde ou vermelho), com a recomendação
+    const res = [{ text: [{ text: 'Resultado: ' }, { text: ok ? 'CONFORME' : 'NÃO CONFORME', color: ok ? VERDE : VERM }, { text: e1 ? ' (reprovado na etapa 1).' : '.' }], style: 'resultado' }];
+    if (!ok && f.acima_adotada) res.push({ text: 'Recomendação: reajustar a válvula para abrir em pressão igual ou inferior à PMTA adotada e testá-la de novo, ou substituí-la por outra ajustada e testada (NR-13, item 13.5.1.2, alínea "a").', style: 'par', margin: [0, 3, 0, 0] });
+    else if (!ok) res.push({ text: 'Recomendação: substituir ' + (vv ? 'a válvula por outra em condições e testada' : 'o manômetro por outro em condições e aferido') + ' (NR-13, item 13.3.6).', style: 'par', margin: [0, 3, 0, 0] });
+    C.push({ table: { widths: ['*'], body: [[{ stack: res }]] }, layout: ok ? caixa('#F1F9F3', '#A9D3B5') : caixa('#FDF3F2', '#F1B5AE'), margin: [0, 10, 0, 6], unbreakable: true });
     if (f.lacre_colocado && !e1) C.push({ text: 'Lacre colocado nº ' + f.lacre_colocado + '. A violação do lacre implica a perda desta aferição.', style: 'par' });
-    C.push({ text: [{ text: 'Resultado: ' }, { text: ok ? 'CONFORME' : 'NÃO CONFORME', bold: true, color: ok ? VERDE : VERM }, { text: e1 ? ' (reprovado na etapa 1).' : '.' }], style: 'destaque' });
-    if (!ok && f.acima_adotada) C.push({ text: 'Recomendação: reajustar a válvula para abrir em pressão igual ou inferior à PMTA adotada e testá-la de novo, ou substituí-la por outra ajustada e testada (NR-13, item 13.5.1.2, alínea "a").', style: 'par' });
-    else if (!ok) C.push({ text: 'Recomendação: substituir ' + (vv ? 'a válvula por outra em condições e testada' : 'o manômetro por outro em condições e aferido') + ' (NR-13, item 13.3.6).', style: 'par' });
-    C.push({ margin: [0, 26, 0, 0], unbreakable: true, stack: (CAR ? [{ image: CAR.imagem, fit: [170, 60] }] : [{ text: ' ' }]).concat([
-      { canvas: [{ type: 'line', x1: 0, y1: 0, x2: 220, y2: 0, lineWidth: 0.5, lineColor: CZ }] },
-      { text: plh ? plh.nome + (plh.registro ? ' · ' + plh.registro : '') : 'Profissional Legalmente Habilitado', style: 'td' },
-      { text: CAR ? CAR.texto : 'Profissional Legalmente Habilitado (PLH)', style: 'nota' }]) });
+    // a assinatura, no centro
+    C.push({ margin: [0, 22, 0, 0], unbreakable: true, columns: [{ width: '*', text: '' }, { width: 260, stack: (CAR ? [{ image: CAR.imagem, fit: [170, 60], alignment: 'center' }] : [{ text: ' ' }]).concat([
+      { canvas: [{ type: 'line', x1: 0, y1: 0, x2: 260, y2: 0, lineWidth: 0.6, lineColor: '#1A2433' }] },
+      { text: plh ? plh.nome + (plh.registro ? ' · ' + plh.registro : '') : 'Profissional Legalmente Habilitado', style: 'assin', alignment: 'center' },
+      { text: CAR ? CAR.texto : 'Profissional Legalmente Habilitado (PLH)', style: 'nota', alignment: 'center' }]) }, { width: '*', text: '' }] });
     out.push({ codigo: f.codigo || null, resultado: f.resultado, etapa1: e1, tipo: f.tipo, def: {
-      pageSize: 'A4', pageMargins: [50, 50, 45, 60], info: { title: titulo + ' ' + (f.codigo || ''), author: 'Engetap', creator: 'TapDoc' },
-      footer: (pag, total) => ({ margin: [50, 20, 45, 0], columns: [{ text: (f.codigo || '') + ' · ' + titulo, style: 'nota' }, { text: 'Página ' + pag + ' de ' + total, style: 'nota', alignment: 'right' }] }),
-      content: C, defaultStyle: { fontSize: 9.5 },
-      styles: { titulo: { fontSize: 14, bold: true, color: AZ, alignment: 'center' }, numero: { fontSize: 11, bold: true, alignment: 'center', margin: [0, 2, 0, 6] },
-        h2: { fontSize: 10.5, bold: true, color: CZ, margin: [0, 8, 0, 3] }, par: { fontSize: 9.5, lineHeight: 1.2, margin: [0, 0, 0, 4] },
-        th: { fontSize: 8.5, bold: true, color: '#164C77', alignment: 'center' }, thl: { fontSize: 8.5, bold: true, color: '#164C77' }, td: { fontSize: 8.5 },
-        nota: { fontSize: 7.5, italics: true, color: '#7A8796' }, destaque: { fontSize: 10, bold: true, margin: [0, 6, 0, 6] } } } });
+      pageSize: 'A4', pageMargins: [45, 34, 45, 62], info: { title: titulo + ' ' + (f.codigo || ''), author: 'Engetap', creator: 'TapDoc' },
+      watermark: opc.marca ? { text: opc.marca, color: VERM, opacity: 0.12, bold: true, fontSize: opc.marca.length > 12 ? 38 : 70 } : undefined,
+      // a faixa azul no alto, o logo-d'água e o rodapé azul-escuro (o carimbo do PLH entra por cima, no canto direito)
+      background: (pag, tam) => [{ canvas: [{ type: 'rect', x: 0, y: 0, w: tam.width, h: 6, color: AZ }, { type: 'rect', x: 0, y: tam.height - 30, w: tam.width, h: 30, color: NAVY }] },
+        { image: LOGO_ENGETAP, width: 420, opacity: 0.045, absolutePosition: { x: (tam.width - 420) / 2, y: tam.height / 2 - 70 } }],
+      footer: (pag, total) => ({ margin: [45, 32, 45, 0], columns: [{ text: 'Engetap – Engenharia com Tecnologia Aplicada – Inspeções de Vasos de Pressão · www.engetap.com.br', style: 'rodape' },
+        { text: (f.codigo || '') + ' · página ' + pag + ' de ' + total, style: 'rodape', alignment: 'right', width: 'auto' }] }),
+      content: C, defaultStyle: { fontSize: 9.5, color: '#1A2433' },
+      styles: { titulo: { fontSize: 14, bold: true, color: NAVY, alignment: 'center' }, subtit: { fontSize: 10, color: CZ, alignment: 'center', margin: [0, 2, 0, 0] },
+        faixaRot: { fontSize: 7, characterSpacing: 0.4 }, faixaVal: { fontSize: 13, bold: true, margin: [0, 1, 0, 0] },
+        sec: { fontSize: 9, bold: true, color: AZ, characterSpacing: 0.5, margin: [0, 0, 0, 2] },
+        h2: { fontSize: 9.5, bold: true, color: NAVY, margin: [0, 6, 0, 3] }, par: { fontSize: 9.5, lineHeight: 1.2, margin: [0, 0, 0, 3] },
+        th: { fontSize: 8, bold: true, color: '#FFFFFF', alignment: 'center' }, rot: { fontSize: 8.5, color: CZ }, td: { fontSize: 8.5 },
+        resultado: { fontSize: 11, bold: true }, assin: { fontSize: 9, bold: true, margin: [0, 3, 0, 0] },
+        nota: { fontSize: 7.5, italics: true, color: '#6B7A8F' }, rodape: { fontSize: 7.5, color: '#FFFFFF' },
+        destaque: { fontSize: 10, bold: true, margin: [0, 6, 0, 6] } } } });
   });
   return out;
 }
@@ -1370,6 +1411,6 @@ function montar(d, opc) {
   };
 }
 
-const LaudoPDF = { ciclosFeitos, textoUmCiclo, montar, fotosDoLaudo, anexosDoLaudo, documentosAfericao, espessuras, memoria, geoDe, fmt, dimsImg, grade1mais2, indicadoMedio, logoEngetap: LOGO_ENGETAP, cidadeLaudo, prazoReduzido, prazosNorma, prazoRotulo, prazosRedTxt, pressaoAbaixo, tipoRec, semFrase, pressaoVars, dataAfericao, versao: 'R06a-S182-2026-11-30', dadosEscondidos };
+const LaudoPDF = { ciclosFeitos, textoUmCiclo, montar, fotosDoLaudo, anexosDoLaudo, documentosAfericao, espessuras, memoria, geoDe, fmt, dimsImg, grade1mais2, indicadoMedio, logoEngetap: LOGO_ENGETAP, seloEngetap: SELO_ENGETAP, cidadeLaudo, prazoReduzido, prazosNorma, prazoRotulo, prazosRedTxt, pressaoAbaixo, tipoRec, semFrase, pressaoVars, dataAfericao, versao: 'R06a-S183-2026-12-01', dadosEscondidos };
 if (typeof module !== 'undefined' && module.exports) module.exports = LaudoPDF; else raiz.LaudoPDF = LaudoPDF;
 })(typeof window !== 'undefined' ? window : globalThis);
