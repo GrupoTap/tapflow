@@ -214,7 +214,8 @@ tr[data-espver]{cursor:pointer} tr[data-espver]:hover{background:var(--surface-2
 
 <script>
 'use strict';
-const VERSAO = 'TapDoc E70';   // E70 (S255 · issue 279, 464): a válvula com 1 a 3 ciclos — "Ver medidas" mostra só os ciclos feitos; motor R00.8; laudo-pdf.js S182 (o certificado e o laudo com o número de ciclos feitos)
+const VERSAO = 'TapDoc E71';   // E71 (S261 · issues 289, 291, 292 e 294): no quadro Aferições da revisão, o número M/V digitado na própria linha (grava ao sair do campo) e "Ver rascunho" do certificado de cada aferição (marca RASCUNHO, sem gravar); as fotos da aferição avulsa voltam a aparecer na conferência; laudo-pdf.js S183 (os certificados de manômetro e de válvula com o visual novo)
+// const VERSAO = 'TapDoc E70';   // E70 (S255 · issue 279, 464): a válvula com 1 a 3 ciclos — "Ver medidas" mostra só os ciclos feitos; motor R00.8; laudo-pdf.js S182 (o certificado e o laudo com o número de ciclos feitos)
 // const VERSAO = 'TapDoc E69';   // E69 (S251 · issue 260, parte 1): anexar o PDF de um laudo do TapDoc (antigo ou novo) preenche "O que o laudo declara" com o que o leitor achou com certeza (leitor-laudo.js L1, pdf.js do TapFin, no navegador): a etiqueta "lido do PDF" (ou "do cadastro" no PLH e no CREA), o quadro "Li X de Y", "o PDF diz X" no campo já digitado e o aviso do PDF de outro vaso; laudo-pdf.js S181 (os dados escondidos no laudo novo); 462
 // const VERSAO = 'TapDoc E68';   // E68 (S248 · issue 245, parte 1b): o desenquadramento conferido pelo escritório ("Conferir e liberar", ou "Registrar como enquadrado" para orçar à parte), o PLH confirma o motivo e prepara a Nota Técnica (número R, no mesmo pacote "Para assinar"), a Nota Técnica nos documentos, a lista das identificações para a ART, o selo "Fora da NR-13" e "A condição mudou"; documentos-pdf.js D12; 461
 // const VERSAO = 'TapDoc E67';   // E67 (S246 · issue 245, parte 1a): o equipamento "Desenquadramento" na preparação da OS (um ou outro com o "só aferição", com o tipo do equipamento) e, em "A revisar", o que o celular coletou com o motivo sugerido; a conferência e o documento são a parte 1b. E66 (S242 · issue 272): o número da planilha digitado pelo escritório (M e V no quadro Aferições e na revisão; R e P no cartão "Número do laudo" da revisão). E65 (S241): o lacre colocado aparece em cada aferição da conferência. E64 (S240 · issue 270): na conferência da aferição (e no quadro Aferições da revisão), "Ver medidas" mostra a tabela do que foi medido em campo antes de liberar.
@@ -1216,6 +1217,49 @@ async function cartaoNumLaudo(id, reler){
                 e => { erro(e); return false; }); } }]);
   }));
 }
+// E71 · issue 289 (Bruno, 01/12): o número M/V digitado na própria linha do quadro Aferições, já com a sugestão (o automático).
+// Grava ao sair do campo ou com Enter, pela mesma tf_insp_afericao_numero_manual (as mesmas checagens); em branco volta ao automático.
+// Depois de preparado para assinar o banco recusa (tf__insp_numero_travado) e o campo volta ao número de antes. A troca não é registrada (Bruno).
+function afNumCel(x){
+  if (!afNumPode(x)) return '<b>' + esc(x.codigo || 'sem número') + '</b>' + (x.codigo ? '' : '<div class="muted">aguardando a sequência</div>');
+  return '<input class="t afNum" data-afnum="' + esc(x.id) + '" value="' + esc(x.codigo || '') + '" placeholder="' + (x.tipo === 'valvula' ? 'V' : 'M') + '000/26" autocomplete="off" aria-label="Número do '
+    + (x.tipo === 'valvula' ? 'certificado da válvula' : 'relatório do manômetro') + '" style="width:104px;font-weight:700">'
+    + '<div class="muted afNumSit" id="afnumsit-' + esc(x.id) + '">' + (x.numero_manual ? 'da planilha' : 'sugestão (automático)') + '</div>';
+}
+function afNumLigar(inp, x){
+  if (!inp || !x) return;
+  inp.addEventListener('keydown', ev => { if (ev.key === 'Enter'){ ev.preventDefault(); inp.blur(); } });
+  inp.addEventListener('change', async () => {
+    const t = inp.value.trim(), sit = $('afnumsit-' + x.id);
+    if (t === (x.codigo || '')) return;
+    if (sit){ sit.textContent = 'gravando…'; sit.style.color = ''; }
+    try{
+      const o = await rpc('tf_insp_afericao_numero_manual', { p_id:x.id, p_numero:t });
+      x.codigo = o.codigo || x.codigo; x.numero_manual = !!o.manual; inp.value = x.codigo || '';
+      if (sit){ sit.textContent = '✓ salvo · ' + (o.manual ? 'da planilha' : 'automático'); sit.style.color = '#1E6B35'; }
+      if (o.outro) U.toast('O ' + o.outro + ' tinha este número do automático e recebeu o próximo.', 'ok');
+    }catch(e){ inp.value = x.codigo || ''; if (sit){ sit.textContent = e.message; sit.style.color = '#B42318'; } }
+  });
+}
+// E71 · issue 294 (Bruno, 01/12): o rascunho do certificado de UMA aferição durante a revisão: a fotografia de agora (tf_laudo_dados),
+// o mesmo gerador do certificado (LaudoPDF.documentosAfericao) com a marca "RASCUNHO"; não gasta número, não grava, não vai para a assinatura.
+async function afRascunho(ins, x, btn){
+  if (!x) return;
+  const cx = $('afrasc-' + x.id) || (() => { const dv = document.createElement('div'); dv.id = 'afrasc-' + x.id; dv.className = 'muted'; btn.parentNode.appendChild(dv); return dv; })();
+  cx.textContent = 'Montando o rascunho…';
+  try{
+    await libsLaudo();
+    const d = await rpc('tf_laudo_dados', { p_id: ins.id });
+    const dd = Object.assign({}, d, { so_afericao: soAfer(ins.id) });
+    const comAf = (dd.acessorios || []).filter(a => a.afericao && (a.afericao.resultado === 'aprovado' || a.afericao.resultado === 'reprovado'));
+    const k = comAf.findIndex(a => a.id === x.acessorio_id), lista = LaudoPDF.documentosAfericao(dd, { plh: d.plh, marca: 'RASCUNHO' });
+    if (k < 0 || !lista[k]){ cx.textContent = 'Esta aferição ainda não tem certificado (não terminou).'; return; }
+    const bytes = await pdfBytes(lista[k].def);
+    const nome = (x.codigo || (x.tipo === 'valvula' ? 'certificado' : 'relatorio')).replace(/[\\/:*?"<>|]+/g, '-') + ' (rascunho).pdf';
+    cx.innerHTML = '<a class="btn mini sec pdfbtn" target="_blank" rel="noopener">Abrir o rascunho</a>';
+    const a = cx.querySelector('a'); a.href = urlVisor(new Blob([bytes], { type:'application/pdf' })); a.download = nome;
+  }catch(e){ cx.textContent = ''; erro(e); }
+}
 async function cartaoAfericoes(ins){
   const cx = $('cxAfer'); if (!cx || !ins) return;
   let L; try{ L = await rpc('tf_insp_afericoes_lista', { p_inspecao: ins.id }); }catch(e){ cx.innerHTML = '<p class="alerta falta">' + esc(e.message) + '</p>'; return; }
@@ -1223,18 +1267,20 @@ async function cartaoAfericoes(ins){
   const res = x => x.cancelada_em ? '<span class="chip">cancelada</span>' : x.resultado === 'aprovado' ? '<span class="chip s-pronto">aprovado</span>'
     : x.resultado === 'reprovado' ? '<span class="chip s-grave">reprovado</span>' : '<span class="chip s-em_conferencia">incompleta</span>';
   cx.innerHTML = '<h3 style="margin-top:0">Aferições</h3><table><tr><th>Número</th><th>Instrumento</th><th>Resultado</th><th>Padrão</th><th>Lembrete interno</th></tr>'
-    + L.map(x => '<tr' + (x.grave ? ' style="background:#FDECEA"' : '') + '><td><b>' + esc(x.codigo || 'sem número') + '</b>' + (x.codigo ? '' : '<div class="muted">aguardando a sequência</div>')
-      + (x.numero_manual ? '<div class="muted">da planilha</div>' : '') + (afNumPode(x) ? '<div><button class="btn mini" data-afnum="' + esc(x.id) + '">Número da planilha</button></div>' : '') + '</td><td>'
+    + L.map(x => '<tr' + (x.grave ? ' style="background:#FDECEA"' : '') + '><td>' + afNumCel(x) + '</td><td>'
       + (x.tipo === 'valvula' ? 'Válvula' : 'Manômetro') + ' · ' + esc(x.acessorio || '') + '<div class="muted">' + esc(x.por || '') + '</div>'
       + '<div class="afLacre">Lacre colocado: <b>' + esc(x.lacre_colocado || 'não informado') + '</b>' + '</div></td><td>' + res(x)
       + (x.grave ? ' <span class="chip s-grave">grave</span>' : '') + ((x.avisos || []).length ? '<div class="muted" style="color:#B42318">' + x.avisos.map(esc).join('<br>') + '</div>' : '')
       + (x.cancelada_motivo ? '<div class="muted">' + esc(x.cancelada_motivo) + '</div>' : '')
-      + (x.leituras && !x.cancelada_em ? '<div><button class="btn mini" data-afmed="' + esc(x.id) + '">Ver medidas</button></div>' : '') + '</td><td>' + esc(x.padrao || '—') + '</td><td>'
+      + (x.leituras && !x.cancelada_em ? '<div><button class="btn mini" data-afmed="' + esc(x.id) + '">Ver medidas</button></div>' : '')
+      + (afNumPode(x) ? '<div><button class="btn mini" data-afrasc="' + esc(x.id) + '">Ver rascunho</button></div>' : '') + '</td><td>' + esc(x.padrao || '—') + '</td><td>'
       + (x.tipo === 'manometro' ? (x.validade_meses || 24) + ' meses<div class="muted">não sai no relatório</div>' + (x.validade_anterior ? '<div class="muted">antes: ' + x.validade_anterior + '</div>' : '')
         + (x.cancelada_em || !PLH ? '' : ' <button class="btn mini" data-afval="' + esc(x.id) + '">Mudar</button>') : '—') + '</td></tr>'
       + (x.leituras && !x.cancelada_em ? '<tr id="afmed-' + esc(x.id) + '" hidden><td colspan="5">' + afMedidasHtml(x) + '</td></tr>' : '')).join('') + '</table>';
-  // E66 · issue 272: o número da planilha (M ou V) digitado pelo escritório
-  cx.querySelectorAll('[data-afnum]').forEach(b => b.addEventListener('click', () => afNumeroJanela(L.find(y => y.id === b.dataset.afnum), () => cartaoAfericoes(ins))));
+  // E66 · issue 272 → E71 · issue 289: o número da planilha (M ou V) se digita na própria linha (grava ao sair do campo ou com Enter)
+  cx.querySelectorAll('input[data-afnum]').forEach(inp => afNumLigar(inp, L.find(y => y.id === inp.dataset.afnum)));
+  // E71 · issue 294: o rascunho do certificado desta aferição, na hora, com a marca "RASCUNHO" (não grava nada)
+  cx.querySelectorAll('[data-afrasc]').forEach(b => b.addEventListener('click', () => U.semDuploEnvio(b, () => afRascunho(ins, L.find(y => y.id === b.dataset.afrasc), b))));
   // E64 · issue 270: "Ver medidas" abre e fecha a tabela do que foi medido em campo (a mesma do certificado), antes de liberar
   cx.querySelectorAll('[data-afmed]').forEach(b => b.addEventListener('click', () => {
     const tr = $('afmed-' + b.dataset.afmed); if (!tr) return;
@@ -3141,7 +3187,7 @@ function pintarAfericaoConf(){
   titulo('Aferição · ' + (v.tag || ''), (R.cliente || (REV.P.os || {}).cliente || '') + ' · OS ' + ((REV.P.os || {}).numero || '—'));
   const NOMES = { manometro:'Manômetro', manovacuometro:'Manovacuômetro', valvula_seguranca:'Válvula de segurança', valvula_alivio:'Válvula de alívio', quebra_vacuo:'Quebra-vácuo' };
   const SITS = { ok:'em ordem', substituir:'substituir', ausente:'ausente', retirado:'retirado' };
-  const acs = R.acessorios || v.inspecao.acessorios || [], fotos = (R.fotos || []).filter(f => /^afer:/.test(f.item_ref || '')), semAc = I.fotos_sem_acesso || {};
+  const acs = R.acessorios || v.inspecao.acessorios || [], fotos = (R.fotos || []).filter(f => /^afer:/.test(f.item || f.item_ref || '')), semAc = I.fotos_sem_acesso || {};   // E71 · issue 292: a tf_insp_revisao_ver manda 'item' e 'path'
   let h = '<div class="card"><div class="linha" style="justify-content:space-between"><div><b style="font-size:17px">' + esc(v.tag || '') + '</b> ' + CHIP_AFER
     + '<div class="muted">Só aferição de válvula e manômetro, sem inspeção do vaso e sem laudo. Uma conferência só (sem Revisão 1 e 2): confira as leituras e as fotos e libere; depois o PLH prepara os certificados (aba Laudos) e assina com o token ou o gov.br.</div>'
     + '<div id="afcEscopo" style="margin-top:4px"><b>Escopo desta visita:</b> ' + esc(aferEscTexto(id)) + '.</div></div>'
@@ -3155,8 +3201,8 @@ function pintarAfericaoConf(){
           : NOMES[a.tipo] ? '<span class="muted">no quadro abaixo</span>' : '—') + '</td></tr>').join('') + '</table>'
     : '<p class="muted">Nenhum acessório.</p>') + '</div>';
   h += '<div class="card" id="cxAfer"><p class="muted">Carregando as aferições…</p></div>';
-  h += '<div class="card"><h3 style="margin-top:0">Fotos das aferições</h3>' + (fotos.length ? '<div class="linha" style="flex-wrap:wrap;gap:8px">' + fotos.map(f => '<div style="width:150px"><div class="mini" data-afmini="' + esc(f.storage_path) + '" style="height:110px;display:flex;align-items:center;justify-content:center;background:#F2F4F5;border-radius:6px;overflow:hidden"><span class="muted">…</span></div>'
-      + '<div class="muted" style="font-size:12px">' + esc(f.legenda || ({ bancada:'bancada montada', padrao:'manômetro padrão', instrumento:'instrumento em teste' })[String(f.item_ref).split(':')[2]] || 'aferição') + '</div></div>').join('') + '</div>'
+  h += '<div class="card"><h3 style="margin-top:0">Fotos das aferições</h3>' + (fotos.length ? '<div class="linha" style="flex-wrap:wrap;gap:8px">' + fotos.map(f => '<div style="width:150px"><div class="mini" data-afmini="' + esc(f.path || f.storage_path) + '" style="height:110px;display:flex;align-items:center;justify-content:center;background:#F2F4F5;border-radius:6px;overflow:hidden"><span class="muted">…</span></div>'
+      + '<div class="muted" style="font-size:12px">' + esc(f.legenda || ({ bancada:'bancada montada', padrao:'manômetro padrão', instrumento:'instrumento em teste' })[String(f.item || f.item_ref).split(':')[2]] || 'aferição') + '</div></div>').join('') + '</div>'
     : '<p class="muted">Nenhuma foto.</p>') + (Object.keys(semAc).filter(k => /^afer:/.test(k)).length ? '<p class="muted">Sem foto (com o motivo): ' + esc(Object.keys(semAc).filter(k => /^afer:/.test(k)).map(k => semAc[k]).join(' · ')) + '</p>' : '') + '</div>';
   h += '<div class="card linha acoesrev">' + (conf ? '<button class="btn pri" id="afcLiberar">Conferir e liberar</button><button class="btn" id="afcCampo">Reabrir para o campo</button>'
       : sit === 'liberada' ? '<span class="muted">Conferida e liberada' + (I.rev1_nome || R.rev1 ? ' por ' + esc(I.rev1_nome || R.rev1) : '') + '. O PLH prepara os certificados na aba Laudos.</span> <a class="btn" href="#laudo=' + esc(id) + '">Abrir os certificados</a>'
@@ -5013,7 +5059,7 @@ function libsLaudo(){
     if (!window.pdfMake) await carregarScript('vendor/pdfmake.min.js?v=0.2.20');
     if (!window.pdfMake.vfs || !Object.keys(window.pdfMake.vfs).length) await carregarScript('vendor/vfs_fonts.js?v=0.2.20');
     if (!window.PDFLib) await carregarScript('vendor/pdf-lib.min.js?v=1.17.1');
-    if (!window.LaudoPDF) await carregarScript('laudo-pdf.js?v=S182');
+    if (!window.LaudoPDF) await carregarScript('laudo-pdf.js?v=S183');
     if (!window.DocumentosPDF) await carregarScript('documentos-pdf.js?v=D12');   // E35 · issue 30: o Resumo e os nomes dos arquivos
     if (!window.AssinaturaPDF) await carregarScript('assinatura-pdf.js?v=S221');
     return true;
