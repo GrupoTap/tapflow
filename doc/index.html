@@ -214,7 +214,8 @@ tr[data-espver]{cursor:pointer} tr[data-espver]:hover{background:var(--surface-2
 
 <script>
 'use strict';
-const VERSAO = 'TapDoc E71';   // E71 (S261 · issues 289, 291, 292 e 294): no quadro Aferições da revisão, o número M/V digitado na própria linha (grava ao sair do campo) e "Ver rascunho" do certificado de cada aferição (marca RASCUNHO, sem gravar); as fotos da aferição avulsa voltam a aparecer na conferência; laudo-pdf.js S183 (os certificados de manômetro e de válvula com o visual novo)
+const VERSAO = 'TapDoc E72';   // E72 (S262 · issues 286, 287, 288, 290 e 293; 465): a aferição avulsa com Revisão 1 e Revisão 2 (o mesmo botão faz a etapa da vez); a Revisão 2 de quem não fez a 1 (o texto); no quadro Aferições da revisão, "Corrigir dados" (o padrão, a marca, a escala, a resolução, o lacre e o lembrete, com o antes e o depois em destaque) e "Excluir aferição" (com o motivo); o lembrete também na válvula
+// const VERSAO = 'TapDoc E71';   // E71 (S261 · issues 289, 291, 292 e 294): no quadro Aferições da revisão, o número M/V digitado na própria linha (grava ao sair do campo) e "Ver rascunho" do certificado de cada aferição (marca RASCUNHO, sem gravar); as fotos da aferição avulsa voltam a aparecer na conferência; laudo-pdf.js S183 (os certificados de manômetro e de válvula com o visual novo)
 // const VERSAO = 'TapDoc E70';   // E70 (S255 · issue 279, 464): a válvula com 1 a 3 ciclos — "Ver medidas" mostra só os ciclos feitos; motor R00.8; laudo-pdf.js S182 (o certificado e o laudo com o número de ciclos feitos)
 // const VERSAO = 'TapDoc E69';   // E69 (S251 · issue 260, parte 1): anexar o PDF de um laudo do TapDoc (antigo ou novo) preenche "O que o laudo declara" com o que o leitor achou com certeza (leitor-laudo.js L1, pdf.js do TapFin, no navegador): a etiqueta "lido do PDF" (ou "do cadastro" no PLH e no CREA), o quadro "Li X de Y", "o PDF diz X" no campo já digitado e o aviso do PDF de outro vaso; laudo-pdf.js S181 (os dados escondidos no laudo novo); 462
 // const VERSAO = 'TapDoc E68';   // E68 (S248 · issue 245, parte 1b): o desenquadramento conferido pelo escritório ("Conferir e liberar", ou "Registrar como enquadrado" para orçar à parte), o PLH confirma o motivo e prepara a Nota Técnica (número R, no mesmo pacote "Para assinar"), a Nota Técnica nos documentos, a lista das identificações para a ART, o selo "Fora da NR-13" e "A condição mudou"; documentos-pdf.js D12; 461
@@ -1260,6 +1261,78 @@ async function afRascunho(ins, x, btn){
     const a = cx.querySelector('a'); a.href = urlVisor(new Blob([bytes], { type:'application/pdf' })); a.download = nome;
   }catch(e){ cx.textContent = ''; erro(e); }
 }
+// E72 · issues 288 e 290 (Bruno, 01/12): na revisão, quem está na etapa da vez corrige o padrão (só outro válido na data), a marca,
+// a escala, a resolução, o lacre e o lembrete da aferição (tf_insp_revisao_afericao_corrigir: o antes, o depois, quem e quando;
+// a conta refeita) e exclui a aferição feita em duplicidade (tf_insp_revisao_afericao_excluir, com o motivo; o acessório sai junto).
+// O que foi corrigido aparece em destaque na linha (para a Revisão 2 ver). Depois de liberada, nada muda (só reabrindo).
+const AF_COR_ABERTO = {};
+let AF_PADROES = null;
+function afCorPode(ins, x){
+  const R = REV && REV.id === (ins && ins.id) ? REV.R : null;
+  return !!(R && !x.cancelada_em && (R.eu || {}).pode && ['enviada','em_revisao'].indexOf((R.inspecao || {}).situacao) >= 0);
+}
+function afCorrecoesHtml(x){
+  const C = x.correcoes || [];
+  if (!C.length) return '';
+  return '<tr class="afCorrigido"><td colspan="5" style="background:#FFF7D6;font-size:12px"><b>Corrigido na revisão:</b> ' + C.map(c => esc(c.rotulo || '') + ': '
+    + esc(c.antes == null || c.antes === '' ? '(vazio)' : c.antes) + ' → ' + esc(c.depois == null || c.depois === '' ? '(vazio)' : c.depois)
+    + ' <span class="muted">(' + esc(c.por || '') + (c.em ? ', ' + new Date(c.em).toLocaleString('pt-BR', { timeZone:'America/Sao_Paulo', day:'2-digit', month:'2-digit', hour:'2-digit', minute:'2-digit' }) : '') + ', Revisão ' + esc(c.etapa) + ')</span>').join(' · ') + '</td></tr>';
+}
+function afCorForm(x){
+  const ent = (campo, rot, val, larg) => '<label class="f" style="display:inline-block;margin-right:10px">' + rot + '<input class="t" data-afc="' + campo + '" data-af="' + esc(x.id) + '" value="' + esc(val == null ? '' : String(val).replace('.', ',')) + '" style="width:' + (larg || 110) + 'px" autocomplete="off"></label>';
+  return '<div class="linha" style="flex-wrap:wrap;align-items:flex-end;gap:6px">'
+    + '<label class="f" style="display:inline-block;margin-right:10px">Padrão<select class="t" data-afc="padrao_id" data-af="' + esc(x.id) + '" style="min-width:220px">'
+    + '<option value="' + esc(x.padrao_id || '') + '" selected>' + esc(x.padrao || 'sem padrão') + '</option></select></label>'
+    + ent('marca', 'Marca', x.marca, 130)
+    + (x.tipo === 'manometro' ? ent('faixa_ini', 'Escala de', x.faixa_ini, 70) + ent('faixa_fim', 'até', x.faixa_fim, 70) + ent('resolucao', 'Resolução', x.resolucao, 70) : '')
+    + ent('lacre_colocado', 'Lacre colocado', x.lacre_colocado, 100) + ent('validade_meses', 'Lembrete (meses)', x.validade_meses || 24, 70)
+    + '<button class="btn mini" data-afexc="' + esc(x.id) + '" style="margin-left:auto">Excluir aferição</button></div>'
+    + '<p class="muted" style="margin:4px 0 0">Grava ao sair do campo. Fica registrado o antes, o depois, quem e quando. O padrão só troca por outro válido na data da aferição; trocar o padrão, a escala ou o lacre refaz a conta.</p>';
+}
+function afCorLigar(cx, ins, L){
+  const recarregar = () => cartaoAfericoes(ins);
+  cx.querySelectorAll('[data-afcor]').forEach(b => b.addEventListener('click', () => {
+    const tr = $('afcor-' + b.dataset.afcor); if (!tr) return;
+    tr.hidden = !tr.hidden; AF_COR_ABERTO[b.dataset.afcor] = !tr.hidden; b.setAttribute('aria-expanded', tr.hidden ? 'false' : 'true');
+  }));
+  // o padrão: a lista dos padrões ativos e válidos só é lida quando a pessoa abre a escolha (a abertura da revisão não muda)
+  cx.querySelectorAll('select[data-afc="padrao_id"]').forEach(sel => {
+    const encher = async () => {
+      if (sel.dataset.cheio) return; sel.dataset.cheio = '1';
+      try{
+        if (!AF_PADROES) AF_PADROES = (await rpc('tf_insp_instrumentos_lista')).filter(p => p.tipo === 'manometro_padrao');
+        const x = L.find(y => y.id === sel.dataset.af), dia = String((x && x.realizada_em) || '').slice(0, 10), atual = sel.value;
+        AF_PADROES.filter(p => p.id !== atual && (!p.validade || !dia || p.validade >= dia)).forEach(p => {
+          const o = document.createElement('option'); o.value = p.id;
+          o.textContent = [p.descricao, p.numero_serie].filter(Boolean).join(' · ') + (p.validade ? ' (válido até ' + dataBR(p.validade) + ')' : '');
+          sel.appendChild(o);
+        });
+      }catch(e){ sel.dataset.cheio = ''; erro(e); }
+    };
+    sel.addEventListener('focus', encher); sel.addEventListener('mousedown', encher);
+  });
+  cx.querySelectorAll('[data-afc]').forEach(el => el.addEventListener('change', async () => {
+    const campo = el.dataset.afc, x = L.find(y => y.id === el.dataset.af); if (!x) return;
+    el.disabled = true;
+    try{
+      const o = await rpc('tf_insp_revisao_afericao_corrigir', { p_af:x.id, p_campo:campo, p_valor:el.value, p_motivo:null });
+      if (o && o.mudou) U.toast('Corrigido: ' + (o.antes == null ? '(vazio)' : o.antes) + ' → ' + (o.depois == null ? '(vazio)' : o.depois) + '.', 'ok');
+      AF_COR_ABERTO[x.id] = true; await recarregar();
+    }catch(e){ el.disabled = false; erro(e); await recarregar(); }
+  }));
+  cx.querySelectorAll('[data-afexc]').forEach(b => b.addEventListener('click', () => {
+    const x = L.find(y => y.id === b.dataset.afexc); if (!x) return;
+    janela('Excluir a aferição ' + (x.codigo || ''), '<p>A aferição sai da revisão e do certificado (fica guardada, com o motivo). Se o acessório ficar sem aferição, ele sai junto.</p>'
+      + '<label class="f">Motivo<textarea class="t" id="afExcMot" rows="2" placeholder="Ex.: feita em duplicidade em outro celular"></textarea></label>',
+      [{ rotulo:'Cancelar' }, { rotulo:'Excluir', classe:'pri', acao:async () => {
+        const mot = ($('afExcMot').value || '').trim();
+        if (mot.length < 5){ U.toast('Diga o motivo (mínimo de 5 letras).', 'err'); return false; }
+        try{ const o = await rpc('tf_insp_revisao_afericao_excluir', { p_af:x.id, p_motivo:mot });
+          U.toast('Aferição excluída' + (o && o.acessorio_tirado ? ' (e o acessório)' : '') + '.', 'ok');
+          setTimeout(() => manterLugar(() => telaRevisao(ins.id, true)), 0); }   // a janela fecha sozinha (a ação não devolve false)
+        catch(e){ erro(e); return false; } } }]);
+  }));
+}
 async function cartaoAfericoes(ins){
   const cx = $('cxAfer'); if (!cx || !ins) return;
   let L; try{ L = await rpc('tf_insp_afericoes_lista', { p_inspecao: ins.id }); }catch(e){ cx.innerHTML = '<p class="alerta falta">' + esc(e.message) + '</p>'; return; }
@@ -1274,9 +1347,14 @@ async function cartaoAfericoes(ins){
       + (x.cancelada_motivo ? '<div class="muted">' + esc(x.cancelada_motivo) + '</div>' : '')
       + (x.leituras && !x.cancelada_em ? '<div><button class="btn mini" data-afmed="' + esc(x.id) + '">Ver medidas</button></div>' : '')
       + (afNumPode(x) ? '<div><button class="btn mini" data-afrasc="' + esc(x.id) + '">Ver rascunho</button></div>' : '') + '</td><td>' + esc(x.padrao || '—') + '</td><td>'
-      + (x.tipo === 'manometro' ? (x.validade_meses || 24) + ' meses<div class="muted">não sai no relatório</div>' + (x.validade_anterior ? '<div class="muted">antes: ' + x.validade_anterior + '</div>' : '')
-        + (x.cancelada_em || !PLH ? '' : ' <button class="btn mini" data-afval="' + esc(x.id) + '">Mudar</button>') : '—') + '</td></tr>'
+      // E72 · issue 293: o lembrete interno também na válvula (24 meses de padrão); nunca sai no certificado
+      + (x.cancelada_em ? '—' : (x.validade_meses || 24) + ' meses<div class="muted">não sai no relatório</div>' + (x.validade_anterior ? '<div class="muted">antes: ' + x.validade_anterior + '</div>' : '')
+        + (!PLH || afCorPode(ins, x) ? '' : ' <button class="btn mini" data-afval="' + esc(x.id) + '">Mudar</button>'))
+      + (afCorPode(ins, x) ? '<div><button class="btn mini" data-afcor="' + esc(x.id) + '" aria-expanded="' + (AF_COR_ABERTO[x.id] ? 'true' : 'false') + '">Corrigir dados</button></div>' : '') + '</td></tr>'
+      + afCorrecoesHtml(x)
+      + (afCorPode(ins, x) ? '<tr id="afcor-' + esc(x.id) + '"' + (AF_COR_ABERTO[x.id] ? '' : ' hidden') + '><td colspan="5">' + afCorForm(x) + '</td></tr>' : '')
       + (x.leituras && !x.cancelada_em ? '<tr id="afmed-' + esc(x.id) + '" hidden><td colspan="5">' + afMedidasHtml(x) + '</td></tr>' : '')).join('') + '</table>';
+  afCorLigar(cx, ins, L);
   // E66 · issue 272 → E71 · issue 289: o número da planilha (M ou V) se digita na própria linha (grava ao sair do campo ou com Enter)
   cx.querySelectorAll('input[data-afnum]').forEach(inp => afNumLigar(inp, L.find(y => y.id === inp.dataset.afnum)));
   // E71 · issue 294: o rascunho do certificado desta aferição, na hora, com a marca "RASCUNHO" (não grava nada)
@@ -3110,7 +3188,7 @@ const somaAnos = (d, n) => { const [y, m, dd] = d.split('-').map(Number); const 
 async function abaRevisao(h){
   const vez = TELA_VEZ;   // E48 · issue 65, item 11
   const L = await rpc('tf_insp_revisao_lista');
-  await lerSoAfericao(L.map(x => x.id));   // E59 · issue 242: o vaso só de aferição tem uma conferência só
+  await lerSoAfericao(L.map(x => x.id));   // E59 · issue 242: o vaso só de aferição (E72 · issue 286: com Revisão 1 e 2, sem laudo)
   if (!vigente(vez)) return;
   const col = e => L.filter(x => x.etapa === e);
   h += '<div class="revcols">' + [1, 2, 3].map(e => '<div class="card"><h3>' + REV_ETAPA[e] + ' <span class="muted">(' + col(e).length + ')</span></h3>'
@@ -3118,12 +3196,12 @@ async function abaRevisao(h){
         + '<div class="muted">OS ' + esc(x.os || '—') + ' · há ' + diasDesde(x.desde) + ' dia(s) · equipe: ' + esc((x.equipe || []).join(', ') || '—') + '</div>'
         + (OS_EM_CAMPO[x.os] ? '<span class="chip s-em_conferencia">OS ainda em campo</span> ' : '')   // E62 · issue 267
         + (desenqDe(x.id) ? CHIP_DESENQ + ' <span class="chip s-pronto">conferência única (o escritório)</span>'   // E68 · issue 245 (P4)
-          : soAfer(x.id) ? CHIP_AFER + ' <span class="chip s-pronto">conferência única (o escritório)</span>'
+          : soAfer(x.id) ? CHIP_AFER + ' <span class="chip s-pronto">Revisão 1 e 2, sem laudo</span>' + (x.pode ? ' <span class="chip s-provisorio">é sua</span>' : '')   // E72 · issue 286
           : (x.vermelhos ? '<span class="chip s-precisa_laudo">' + x.vermelhos + ' pendência(s)</span> ' : '<span class="chip s-pronto">sem pendência</span> ')
           + (x.pode ? '<span class="chip s-provisorio">é sua</span>' : ''))
         + (x.devolvida && e < 3 ? '<div class="alerta falta" style="margin-top:6px">Devolvida: ' + esc(x.devolvida) + '</div>' : '') + '</div>').join('')
       : '<p class="vazio">Nada aqui.</p>') + '</div>').join('') + '</div>'
-    + '<p class="muted">A Revisão 1 é de quem fez a inspeção. A Revisão 2 é de quem tem o TapDoc e não esteve nela. A aprovação é do PLH, que grava o cálculo oficial e libera para o laudo. '
+    + '<p class="muted">A Revisão 1 é de quem fez a inspeção. A Revisão 2 é de quem tem o TapDoc e não fez a Revisão 1 (pode ter ido a campo). A aprovação é do PLH, que grava o cálculo oficial e libera para o laudo. '
     + 'O vaso "só aferição" tem uma conferência só, do escritório: "Conferir e liberar"; depois o PLH prepara os certificados (aba Laudos). '
     + 'O desenquadramento também: o escritório confere e libera; o PLH confirma o motivo e prepara a Nota Técnica (aba Laudos).</p>';
   $('tela').innerHTML = h;
@@ -3184,14 +3262,16 @@ const SEM_PMTA_AF = 'Sem comparação com a PMTA do vaso: PMTA não informada';
 const semPmtaAf = afs => (afs || []).some(x => x.tipo === 'valvula' && !x.cancelada_em && [].concat(((x.calculo || {}).avisos) || x.avisos || []).some(a => /^Sem a PMTA vigente/.test(String(a || ''))));
 function pintarAfericaoConf(){
   const { R, v } = REV, I = R.inspecao, id = REV.id, sit = I.situacao, conf = ['enviada','em_revisao'].indexOf(sit) >= 0;
+  // E72 · issue 286: Revisão 1 e Revisão 2 (antes, uma conferência só); o mesmo botão faz a etapa da vez (tf_insp_afericao_conferir)
+  const etapaAf = sit === 'enviada' ? 1 : Math.min(I.etapa || 1, 2), podeAf = !!(R.eu || {}).pode;
   titulo('Aferição · ' + (v.tag || ''), (R.cliente || (REV.P.os || {}).cliente || '') + ' · OS ' + ((REV.P.os || {}).numero || '—'));
   const NOMES = { manometro:'Manômetro', manovacuometro:'Manovacuômetro', valvula_seguranca:'Válvula de segurança', valvula_alivio:'Válvula de alívio', quebra_vacuo:'Quebra-vácuo' };
   const SITS = { ok:'em ordem', substituir:'substituir', ausente:'ausente', retirado:'retirado' };
   const acs = R.acessorios || v.inspecao.acessorios || [], fotos = (R.fotos || []).filter(f => /^afer:/.test(f.item || f.item_ref || '')), semAc = I.fotos_sem_acesso || {};   // E71 · issue 292: a tf_insp_revisao_ver manda 'item' e 'path'
   let h = '<div class="card"><div class="linha" style="justify-content:space-between"><div><b style="font-size:17px">' + esc(v.tag || '') + '</b> ' + CHIP_AFER
-    + '<div class="muted">Só aferição de válvula e manômetro, sem inspeção do vaso e sem laudo. Uma conferência só (sem Revisão 1 e 2): confira as leituras e as fotos e libere; depois o PLH prepara os certificados (aba Laudos) e assina com o token ou o gov.br.</div>'
+    + '<div class="muted">Só aferição de válvula e manômetro, sem inspeção do vaso e sem laudo. Revisão 1 (quem esteve em campo) e Revisão 2 (outra pessoa, menos quem fez a 1): confira as leituras, o padrão, o lacre e as fotos; depois da Revisão 2, o PLH prepara os certificados (aba Laudos) e assina com o token ou o gov.br.</div>'
     + '<div id="afcEscopo" style="margin-top:4px"><b>Escopo desta visita:</b> ' + esc(aferEscTexto(id)) + '.</div></div>'
-    + '<span class="chip ' + (conf ? 's-em_conferencia' : 's-pronto') + '" id="afcSit">' + esc(({ enviada:'enviada', em_revisao:'em conferência', liberada:'conferida e liberada', assinada:'certificados assinados', em_campo:'em campo' })[sit] || sit) + '</span></div></div>';
+    + '<span class="chip ' + (conf ? 's-em_conferencia' : 's-pronto') + '" id="afcSit">' + esc(conf ? 'Revisão ' + etapaAf : (({ liberada:'revisada e liberada', assinada:'certificados assinados', em_campo:'em campo' })[sit] || sit)) + '</span></div></div>';
   if (semPmtaAf(REV.afs)) h += '<div class="alerta falta" id="afcSemPmta"><b>' + SEM_PMTA_AF + '.</b> O vaso não tem PMTA cadastrada: a abertura da válvula não foi comparada com ela. '
     + 'O certificado sai com essa frase em destaque. Se a PMTA existir, cadastre no vaso e peça à equipe para gravar a aferição de novo (reabrindo para o campo).</div>';
   h += '<div class="card"><h3 style="margin-top:0">Acessórios</h3>' + (acs.length ? '<table><tr><th>Acessório</th><th>Situação</th><th>Aferição</th></tr>' + acs.map(a => '<tr><td>' + esc(NOMES[a.tipo] || a.tipo)
@@ -3204,14 +3284,17 @@ function pintarAfericaoConf(){
   h += '<div class="card"><h3 style="margin-top:0">Fotos das aferições</h3>' + (fotos.length ? '<div class="linha" style="flex-wrap:wrap;gap:8px">' + fotos.map(f => '<div style="width:150px"><div class="mini" data-afmini="' + esc(f.path || f.storage_path) + '" style="height:110px;display:flex;align-items:center;justify-content:center;background:#F2F4F5;border-radius:6px;overflow:hidden"><span class="muted">…</span></div>'
       + '<div class="muted" style="font-size:12px">' + esc(f.legenda || ({ bancada:'bancada montada', padrao:'manômetro padrão', instrumento:'instrumento em teste' })[String(f.item || f.item_ref).split(':')[2]] || 'aferição') + '</div></div>').join('') + '</div>'
     : '<p class="muted">Nenhuma foto.</p>') + (Object.keys(semAc).filter(k => /^afer:/.test(k)).length ? '<p class="muted">Sem foto (com o motivo): ' + esc(Object.keys(semAc).filter(k => /^afer:/.test(k)).map(k => semAc[k]).join(' · ')) + '</p>' : '') + '</div>';
-  h += '<div class="card linha acoesrev">' + (conf ? '<button class="btn pri" id="afcLiberar">Conferir e liberar</button><button class="btn" id="afcCampo">Reabrir para o campo</button>'
-      : sit === 'liberada' ? '<span class="muted">Conferida e liberada' + (I.rev1_nome || R.rev1 ? ' por ' + esc(I.rev1_nome || R.rev1) : '') + '. O PLH prepara os certificados na aba Laudos.</span> <a class="btn" href="#laudo=' + esc(id) + '">Abrir os certificados</a>'
+  h += '<div class="card linha acoesrev">' + (conf ? (podeAf ? '<button class="btn pri" id="afcLiberar">' + (etapaAf === 1 ? 'Concluir a Revisão 1' : 'Concluir a Revisão 2 e liberar') + '</button>'
+        : '<span class="alerta" id="afcNaoPode">Você pode ver. ' + (etapaAf === 1 ? 'A Revisão 1 é de quem esteve em campo.' : 'A Revisão 2 é de quem tem o TapDoc e não fez a Revisão 1' + (I.rev1 && I.rev1.nome ? ' (' + esc(I.rev1.nome) + ')' : '') + '.') + '</span>')
+        + (etapaAf === 2 && I.rev1 && I.rev1.nome ? '<span class="muted">Revisão 1 por ' + esc(I.rev1.nome) + '.</span>' : '') + '<button class="btn" id="afcCampo">Reabrir para o campo</button>'
+      : sit === 'liberada' ? '<span class="muted">Revisada e liberada' + [I.rev1 && I.rev1.nome ? 'Revisão 1 por ' + esc(I.rev1.nome) : '', I.rev2 && I.rev2.nome ? 'Revisão 2 por ' + esc(I.rev2.nome) : ''].filter(Boolean).map((t, k) => (k ? ' e ' : ' (') + t).join('') + ((I.rev1 && I.rev1.nome) || (I.rev2 && I.rev2.nome) ? ')' : '') + '. O PLH prepara os certificados na aba Laudos.</span> <a class="btn" href="#laudo=' + esc(id) + '">Abrir os certificados</a>'
       : '<span class="muted">Nada a conferir agora.</span>') + '<span class="muted" id="afcAviso"></span></div>';
   $('tela').innerHTML = h;
   cartaoAfericoes({ id });
   $('tela').querySelectorAll('[data-afmini]').forEach(b => miniEm(b, b.dataset.afmini));
   const bl = $('afcLiberar'); if (bl) bl.addEventListener('click', () => U.semDuploEnvio(bl, async () => {
-    try{ await rpc('tf_insp_afericao_conferir', { p_id: id }); U.toast('Conferida e liberada. O PLH prepara os certificados (aba Laudos).', 'ok'); await telaRevisao(id, true); }
+    try{ const o = await rpc('tf_insp_afericao_conferir', { p_id: id });
+      U.toast(o && o.situacao === 'liberada' ? 'Revisão 2 concluída e liberada. O PLH prepara os certificados (aba Laudos).' : 'Revisão 1 concluída. A Revisão 2 é de outra pessoa.', 'ok'); await telaRevisao(id, true); }
     catch(e){ erro(e); }
   }));
   const bc = $('afcCampo'); if (bc) bc.addEventListener('click', () => {
@@ -3446,7 +3529,7 @@ function pintarRevisao(){
     + '<div><span class="chip ' + (e ? 's-em_conferencia' : 's-pronto') + '" id="revEtapa">' + (e ? REV_ETAPA[e] : esc(I.situacao)) + '</span></div></div>'
     + '<div class="muted" style="margin-top:6px">' + [I.rev1 && I.rev1.nome ? 'Revisão 1: ' + esc(I.rev1.nome) + ' (' + quandoBR(I.rev1.em) + ')' : '',
         I.rev2 && I.rev2.nome ? 'Revisão 2: ' + esc(I.rev2.nome) + ' (' + quandoBR(I.rev2.em) + ')' : ''].filter(Boolean).join(' · ') + '</div>'
-    + (!eu.pode && e ? '<p class="alerta" style="margin-top:8px">Você pode ver. ' + (e === 1 ? 'A Revisão 1 é de quem fez a inspeção.' : e === 2 ? 'A Revisão 2 é de quem não esteve na inspeção.' : 'A aprovação é do PLH.') + '</p>' : '');
+    + (!eu.pode && e ? '<p class="alerta" style="margin-top:8px">Você pode ver. ' + (e === 1 ? 'A Revisão 1 é de quem fez a inspeção.' : e === 2 ? 'A Revisão 2 é de quem tem o TapDoc e não fez a Revisão 1.' : 'A aprovação é do PLH.') + '</p>' : '');
   const dev = (R.eventos || []).filter(x => x.acao === 'revisao_devolvida').pop();
   if (dev && e && e < 3) h += '<div class="alerta falta" style="margin-top:8px"><b>Devolvida por ' + esc(dev.por || '') + ' (' + quandoBR(dev.em) + '):</b> ' + esc(dev.motivo || '') + '</div>';
   h += '</div>';
