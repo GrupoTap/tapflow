@@ -232,7 +232,8 @@ table.afLeit input{width:72px} table.afLeit td,table.afLeit th{padding:3px 6px;t
 
 <script>
 'use strict';
-const VERSAO = 'TapDoc E75';   // E75 (S268 · issues 307 a 314, pedidos da equipe aprovados pelo Bruno em 02/12): o laudo e os certificados — a foto de capa grande abaixo da TAG; o sumário no visual novo; a logo branca da Engetap na faixa do rodapé; as contas do 8 e do 9.3 numa faixa cinza; o quadro "Valores para cálculo da PMTA" com a origem de cada valor; os anexos um por linha; a válvula com uma linha só (ajuste, abertura, assentamento); laudo-pdf.js S186
+const VERSAO = 'TapDoc E76';   // E76 (S269 · issue 315; banco 467): no desenho do vaso, "Mais cores…" abre o seletor de cores do navegador; a cor personalizada (o código #rrggbb) fica gravada no vaso ou no modelo e aparece como "● Personalizada"; mapa-3d.js M4
+// const VERSAO = 'TapDoc E75';   // E75 (S268 · issues 307 a 314, pedidos da equipe aprovados pelo Bruno em 02/12): o laudo e os certificados — a foto de capa grande abaixo da TAG; o sumário no visual novo; a logo branca da Engetap na faixa do rodapé; as contas do 8 e do 9.3 numa faixa cinza; o quadro "Valores para cálculo da PMTA" com a origem de cada valor; os anexos um por linha; a válvula com uma linha só (ajuste, abertura, assentamento); laudo-pdf.js S186
 // const VERSAO = 'TapDoc E74';   // E74 (S264 · issues 296 a 305; 466): a revisão da aferição pedida pela equipe — um cartão por aferição (válvulas e manômetros separados, recolhíveis, "Abrir todas"); as fotos de cada aferição no cartão dela, inteiras e maiores (clicar amplia), com o aviso de que não saem no certificado; "Ver rascunho" abre na tela; corrigir as leituras de campo; o motivo separado das observações do inspetor; a faixa fixa no alto com o botão de concluir; laudo-pdf.js S185
 // const VERSAO = 'TapDoc E73';   // E73 (S263 · issue 295): o relatório de inspeção e o prontuário com o visual novo (laudo-pdf.js S184: a capa com o selo e as caixas, a faixa azul, o cabeçalho com a página, a faixa do rodapé, os títulos com o número, os quadros com o cabeçalho azul-escuro e a conclusão em caixa); nesta página só muda a versão do gerador
 // const VERSAO = 'TapDoc E72';   // E72 (S262 · issues 286, 287, 288, 290 e 293; 465): a aferição avulsa com Revisão 1 e Revisão 2 (o mesmo botão faz a etapa da vez); a Revisão 2 de quem não fez a 1 (o texto); no quadro Aferições da revisão, "Corrigir dados" (o padrão, a marca, a escala, a resolução, o lacre e o lembrete, com o antes e o depois em destaque) e "Excluir aferição" (com o motivo); o lembrete também na válvula
@@ -4035,9 +4036,43 @@ function przJustLer(){
 // a biblioteca de 3D (vendor/three.min.js) só é carregada quando há o que desenhar.
 // ════════════════════════════════════════════════════════════════════════════
 async function libMapa(com3d){
-  if (!window.Mapa3D) await carregarScript('mapa-3d.js?v=M3');
+  if (!window.Mapa3D) await carregarScript('mapa-3d.js?v=M4');
   if (com3d && !window.THREE) await carregarScript('vendor/three.min.js?v=r128');
 }
+// E76 (S269 · issue 315): a cor do vaso também personalizada. As 6 de nome, a personalizada (o código #rrggbb, com a bolinha) e
+// "Mais cores…", que abre o seletor de cores do navegador. A cor fica gravada no vaso (ou no modelo), como as outras.
+function corOpcoes(atual){
+  const hex = atual && !Mapa3D.CORES[atual] ? Mapa3D.corHex(atual) : null;
+  return Object.keys(Mapa3D.COR_NOME).map(k => '<option value="' + k + '"' + (atual === k ? ' selected' : '') + '>' + esc(Mapa3D.COR_NOME[k]) + '</option>').join('')
+    + (hex ? '<option value="' + hex + '" selected style="color:' + hex + '">● Personalizada</option>' : '')
+    + '<option value="__mais">Mais cores…</option>';
+}
+// a escolha de "Mais cores…" não chega aos outros ouvintes do select (o que grava): volta ao valor de antes, abre o seletor e,
+// escolhida a cor, entra como "● Personalizada" e o select avisa a mudança de novo (aí grava)
+document.addEventListener('focusin', ev => { const s = ev.target; if (s && s.matches && s.matches('select[data-cormais]') && s.value !== '__mais') s.dataset.antes = s.value; }, true);
+document.addEventListener('change', ev => {
+  const s = ev.target;
+  if (!s || !s.matches || !s.matches('select[data-cormais]')) return;
+  if (s.value !== '__mais') { s.dataset.antes = s.value; return; }
+  ev.stopImmediatePropagation();
+  const def = Array.from(s.options).find(o => o.defaultSelected && o.value !== '__mais');   // sem foco antes (ex.: teclado), a marcada ao abrir
+  const antes = s.dataset.antes != null ? s.dataset.antes : def ? def.value : '';
+  s.value = antes;
+  const inp = document.createElement('input'); inp.type = 'color'; inp.value = (window.Mapa3D && Mapa3D.corHex(antes)) || '#8a8f96';
+  inp.style.cssText = 'position:fixed;left:-50px;top:0;width:1px;height:1px;opacity:0';
+  document.body.appendChild(inp);
+  inp.addEventListener('change', () => {
+    const hex = String(inp.value || '').toLowerCase(); inp.remove();
+    if (!/^#[0-9a-f]{6}$/.test(hex)) return;
+    let op = Array.from(s.options).find(o => /^#/.test(o.value));
+    if (!op) { op = document.createElement('option'); s.insertBefore(op, s.querySelector('option[value="__mais"]')); }
+    op.value = hex; op.textContent = '● Personalizada'; op.style.color = hex;
+    s.value = hex; s.dataset.antes = hex;
+    s.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+  inp.addEventListener('blur', () => setTimeout(() => { if (inp.isConnected) inp.remove(); }, 60000));
+  inp.click();
+}, true);
 const MAPA_TAMPOS = ['eliptico', 'torisferico', 'hemisferico', 'conico', 'plano'];
 /** As regiões que têm leitura (o desenho só marca essas); sem nenhuma leitura, todas. */
 function mapaRegioes(posicao, comps, leituras){
@@ -4115,7 +4150,7 @@ function janelaModelo(x, depois){
     + '<div class="linha" style="align-items:flex-end"><label class="f" style="flex:1;min-width:150px">Tampo superior / direito<select class="t" id="mdTb">' + tipos(x.tampo_b_tipo) + '</select></label>' + cn('Altura dele (mm)', 'mdHb', x.tampo_b_altura_mm, '(em branco: calculada)')
     + '<label class="f" style="flex:1;min-width:150px">Tampo inferior / esquerdo<select class="t" id="mdTa">' + tipos(x.tampo_a_tipo) + '</select></label>' + cn('Altura dele (mm)', 'mdHa', x.tampo_a_altura_mm, '(em branco: calculada)') + '</div>'
     + '<div class="linha" style="align-items:flex-end">' + cn('Semiângulo do cone (graus)', 'mdAlfa', x.alfa_graus, '(só com cone)') + cn('Saída do cone, Ø (mm)', 'mdSaida', x.cone_saida_mm, '(só com cone)')
-    + '<label class="f" style="flex:1;min-width:150px">Cor<select class="t" id="mdCor"><option value="">—</option>' + Object.keys(Mapa3D.COR_NOME).map(k => '<option value="' + k + '"' + (x.cor_mapa === k ? ' selected' : '') + '>' + Mapa3D.COR_NOME[k] + '</option>').join('') + '</select></label></div>'
+    + '<label class="f" style="flex:1;min-width:150px">Cor<select class="t" id="mdCor" data-cormais><option value="">—</option>' + corOpcoes(x.cor_mapa) + '</select></label></div>'
     + '<div class="linha" style="margin-top:10px;gap:18px"><label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="mdPes"' + (x.pes ? ' checked' : '') + '> Pés de apoio</label>'
     + '<label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="mdJv"' + (x.janela ? ' checked' : '') + '> Janela de visita no costado frontal</label></div>'
     + '<label class="f">Observação <small>(de onde vieram as medidas)</small><textarea class="t" id="mdObs" rows="2">' + esc(x.observacao || '') + '</textarea></label>'
@@ -4143,7 +4178,7 @@ async function cartaoMapaVaso(vid){
     + '<div class="linha" style="gap:14px;align-items:flex-end">'
     + '<label class="f" style="margin:0;width:300px">Modelo de vaso <small>(vasos iguais, como os silos)</small><select class="t" id="vmModelo"><option value="">nenhum (medidas do próprio vaso)</option>'
       + MODS.map(x => '<option value="' + esc(x.id) + '"' + (C.modelo_id === x.id ? ' selected' : '') + '>' + esc(x.nome) + '</option>').join('') + '</select></label>'
-    + '<label class="f" style="margin:0;width:140px">Cor do vaso<select class="t" id="vmCor"><option value="">—</option>' + Object.keys(Mapa3D.COR_NOME).map(k => '<option value="' + k + '"' + (C.cor_mapa === k ? ' selected' : '') + '>' + esc(Mapa3D.COR_NOME[k]) + '</option>').join('') + '</select></label>'
+    + '<label class="f" style="margin:0;width:140px">Cor do vaso<select class="t" id="vmCor" data-cormais><option value="">—</option>' + corOpcoes(C.cor_mapa) + '</select></label>'
     + '<label class="f" style="margin:0;width:190px">Comprimento do costado (mm)<input class="t" id="vmCostado" inputmode="decimal" value="' + esc(fmt(C.costado_comprimento_mm, 1)) + '" placeholder="entre as soldas"></label>'
     + '<label class="f" style="margin:0;width:170px">Saída do cone, Ø (mm)<input class="t" id="vmSaida" inputmode="decimal" value="' + esc(fmt(C.cone_saida_mm, 1)) + '" placeholder="só com cone"></label>'
     + '<label style="display:flex;gap:6px;align-items:center;padding-bottom:9px"><input type="checkbox" id="vmPes"' + (C.pes ? ' checked' : '') + '> Pés de apoio (silo)</label></div>'
@@ -4179,8 +4214,8 @@ async function ligarMapa(){
     + '<div class="linha" style="gap:14px;align-items:flex-end">'
     + '<label class="f" style="margin:0;width:150px">Diâmetro (mm)<input class="t" id="mpDiam" value="' + (O0.D ? esc(fmt(O0.D, 1)) : '') + '" disabled title="Vem da circunferência medida (ou do modelo)"></label>'
     + '<label class="f" style="margin:0;width:190px">Comprimento do costado (mm)<input class="t" id="mpCostado" inputmode="decimal" value="' + esc(fmt(V.costado_comprimento_mm, 1)) + '" placeholder="' + (MD.costado_comprimento_mm ? 'modelo: ' + esc(fmt(MD.costado_comprimento_mm, 1)) : 'entre as soldas') + '"' + des + '></label>'
-    + '<label class="f" style="margin:0;width:140px">Cor do vaso<select class="t" id="mpCor"' + des + '><option value="">' + (MD.cor_mapa ? '(do modelo)' : '(cinza)') + '</option>'
-      + Object.keys(Mapa3D.COR_NOME).map(k => '<option value="' + k + '"' + (V.cor_mapa === k ? ' selected' : '') + '>' + esc(Mapa3D.COR_NOME[k]) + '</option>').join('') + '</select></label>'
+    + '<label class="f" style="margin:0;width:140px">Cor do vaso<select class="t" id="mpCor" data-cormais' + des + '><option value="">' + (MD.cor_mapa ? '(do modelo)' : '(cinza)') + '</option>'
+      + corOpcoes(V.cor_mapa) + '</select></label>'
     + (temCone ? '<label class="f" style="margin:0;width:170px">Saída do cone, Ø (mm)<input class="t" id="mpSaida" inputmode="decimal" value="' + esc(fmt(V.cone_saida_mm, 1)) + '"' + des + '></label>' : '')
     + (vt ? '<label style="display:flex;gap:6px;align-items:center;padding-bottom:9px"><input type="checkbox" id="mpPes"' + (V.pes ? ' checked' : '') + des + '> Pés de apoio (silo)</label>' : '')
     + '</div>';
