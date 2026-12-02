@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>TapRH 26 · Recursos Humanos</title>
+<title>TapRH 27 · Recursos Humanos</title>
 <meta name="theme-color" content="#1B6FA9">
 <!-- o ícone da aba: o "E" da Engetap dentro do arquivo (SVG), aparece em qualquer pasta; o app instalado usa os PNG de field/icons/ -->
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 512 512%22%3E%3Crect width=%22512%22 height=%22512%22 rx=%22104%22 fill=%22%231B6FA9%22/%3E%3Cg transform=%22translate(0,512) scale(1,-1) translate(256,256.5) scale(1.3) translate(-256,-256.5)%22 fill=%22%23fff%22 stroke=%22%23fff%22 stroke-width=%2222%22 stroke-linejoin=%22round%22 stroke-linecap=%22round%22%3E%3Cpath d=%22M117 414 l-1 0 0 -121 0 -120 19 0 19 0 0 -37 0 -38 121 0 121 0 -45 45 -44 45 -69 0 -69 0 0 12 0 11 90 0 89 0 0 1 0 1 -44 44 -45 44 -45 0 -45 0 0 12 0 11 99 0 99 0 0 1 0 0 -45 45 -44 45 -81 0 -80 0 0 -1z m184 -44 l30 -29 0 -1 0 -1 -88 0 -89 0 0 -75 0 -76 -11 0 -12 0 0 105 0 106 1 0 0 1 70 0 69 0 30 -30z m-19 -113 l30 -29 0 -1 0 -1 -67 0 -67 0 0 30 0 30 1 0 0 1 37 0 36 0 30 -30z m47 -114 l30 -29 0 -1 0 0 -95 0 -95 0 0 30 0 30 65 0 66 0 29 -30z%22/%3E%3C/g%3E%3C/svg%3E">
@@ -1159,7 +1159,8 @@ const _CFG = window.TF_CONFIG || {};
 const SUPABASE_URL      = _CFG.SUPABASE_URL || '';
 const SUPABASE_ANON_KEY = _CFG.SUPABASE_ANON_KEY || '';
 const DEMO = !SUPABASE_URL || !SUPABASE_ANON_KEY;
-const APP_VERSION = 'RH26';   // TapRH 26 (S231): issue 249 — o espelho dos meses do EzPoint (até outubro/2026) pronto para assinar na Folha de Ponto: "folga (banco de horas)" no lugar de falta, o banco do EzPoint no PDF, Nome/Matrícula/Período e as linhas "Como Funcionário"/"Como Empregador"
+const APP_VERSION = 'RH27';   // TapRH 27 (S267): o espelho de outubro (mês da data-base do EzPoint) com "Pago na folha" e "Banco em 31/10" (o saldo que passou para o TapRH, tf_ponto_ez_fecho, banco 620); antes dele, sem os cartões de banco do EzPoint
+// const APP_VERSION = 'RH26';   // TapRH 26 (S231): issue 249 — o espelho dos meses do EzPoint (até outubro/2026) pronto para assinar na Folha de Ponto: "folga (banco de horas)" no lugar de falta, o banco do EzPoint no PDF, Nome/Matrícula/Período e as linhas "Como Funcionário"/"Como Empregador"
 // const APP_VERSION = 'RH25';   // TapRH 25 (S225): Rodada R32 — issue 88 (Ponto › Fechamento: "Mensagem para a contabilidade", o texto do mês no formato do WhatsApp, com "Copiar"); núcleo N18 (issue 235)
 // const APP_VERSION = 'RH24';   // TapRH 24 (S219): Rodada R22 — issue 209 (a rubrica da folha, do recibo e do espelho assinado colada no servidor pela carimbar; o selo "Assinado eletronicamente por …")
 // const APP_VERSION = 'RH23';   // TapRH 23 (S215): Rodada R24 — issue 232 (saiu o estilo sem uso; o estilo comum vem do nucleo/telas.css T1; nada muda na tela) e 231 (as perguntas da abertura vão juntas)
@@ -4681,8 +4682,10 @@ async function ptEspelhoCarregar(){
   const area = document.getElementById('ptEsp'); if (!area) return;
   area.innerHTML = '<p class="nota">Carregando…</p>';
   try{
-    [PT.esp, PT.espPed, PT.espPdf] = await Promise.all([rpc('tf_ponto_espelho', { p_usuario: PT.sel, p_mes: PT.mes }),
-      rpc('tf_ponto_espelho_pedidos', { p_usuario: PT.sel, p_mes: PT.mes }), rpc('tf_ponto_espelhos_pdf', { p_usuario: PT.sel })]);
+    // RH27 (S267): o fecho do mês da data-base do EzPoint (o banco que passou para o TapRH e as horas pagas na folha) vem junto
+    [PT.esp, PT.espPed, PT.espPdf, PT.ezFecho] = await Promise.all([rpc('tf_ponto_espelho', { p_usuario: PT.sel, p_mes: PT.mes }),
+      rpc('tf_ponto_espelho_pedidos', { p_usuario: PT.sel, p_mes: PT.mes }), rpc('tf_ponto_espelhos_pdf', { p_usuario: PT.sel }),
+      rpc('tf_ponto_ez_fecho', { p_usuario: PT.sel, p_mes: PT.mes })]);
   }catch(e){ area.innerHTML = ''; return rhFalha(area, e.message, ptEspelhoCarregar); }
   ptEspelhoDesenhar();
 }
@@ -4705,6 +4708,9 @@ const ptDupMin = () => { const v = Number(PT.dupMin); return v >= 1 && v <= 15 ?
 /** RH26 (S231, issue 249): o mês é do EzPoint (antes do início do cálculo do ponto próprio)? Aí não há banco por lote nem
  *  fechamento: o espelho em PDF é o que a Folha de Ponto (meses até outubro/2026) leva para assinar. */
 const ptMesEz = E => !!E && String(E.mes || '').slice(0, 10) < String(((E.parametros || {}).calculo_inicio) || '2026-11-01').slice(0, 10);
+/** RH27 (S267): o fecho do EzPoint se aplica a este espelho? (o mês da data-base, com a resposta da tf_ponto_ez_fecho do mesmo mês) */
+const ptEzFecho = E => ptMesEz(E) && !!PT.ezFecho && PT.ezFecho.aplica === true
+  && String(PT.ezFecho.data_base || '').slice(0, 7) === String(E.mes || '').slice(0, 7);
 /** RH26 (issue 249): no EzPoint não havia "folga": o dia de folga pelo banco ficava sem batida e com o dia inteiro tirado do
  *  banco. Num mês do EzPoint, dia útil sem batida que conta, marcado falta, com um débito de banco do EzPoint (tipo 3, mov 2)
  *  de pelo menos a carga do dia → devolve os minutos tirados (é folga pelo banco, não falta); senão 0. Só rótulo: a conta não muda. */
@@ -4741,9 +4747,11 @@ function ptEspelhoDesenhar(){
     + (Number(T.almoco_pagar_min) ? cartao('Almoço a pagar (50%)', ptHm(T.almoco_pagar_min), 'aviso') : '')
     + (nFaltas ? cartao('Faltas', String(nFaltas), 'aviso') : '')
     + (nFolgasEz ? cartao('Folgas pelo banco (EzPoint)', String(nFolgasEz)) : '')
-    // RH9 · item #6 da lista: os cartões do EzPoint só nos meses até a data-base (depois dela o banco é o do TapRH)
-    + ((Number(T.ez_banco_min) || Number(T.ez_banco_ate_min)) && String(PT.mes).slice(0, 7) <= String((E.parametros || {}).ez_data_base || '9999').slice(0, 7)
-      ? cartao('Banco no EzPoint (mês)', ptSaldo(T.ez_banco_min)) + cartao('Banco no EzPoint (acumulado)', ptSaldo(T.ez_banco_ate_min)) : '')
+    // RH27 (S267): o banco do EzPoint (soma do AEJ) saiu, porque o AEJ não traz os sábados nem as horas pagas na folha.
+    // No mês da data-base: as horas pagas na folha e o banco que passou para o TapRH (o lote antigo); antes dele, sem banco.
+    + (ptEzFecho(E) ? cartao('Pago na folha do mês', ptHm(PT.ezFecho.pago_min))
+        + cartao('Banco em ' + dataBR(PT.ezFecho.data_base) + ' (vai para o TapRH)', ptSaldo(PT.ezFecho.banco_min),
+                 Number(PT.ezFecho.banco_min) > 0 ? 'mais' : Number(PT.ezFecho.banco_min) < 0 ? 'menos' : '') : '')
     + cartao('Dias com batida faltando', String(T.dias_impares || 0), Number(T.dias_impares) ? 'aviso' : '')
     + cartao('Pedidos aguardando', String(pend.length), pend.length ? 'aviso' : '')
     + '</div>' + ptBancoResumo(E)
@@ -4948,6 +4956,7 @@ async function ptEspelhoPdf(){
     const BK = T.banco || null;
     // RH26 (S231, issue 249): mês do EzPoint (até outubro/2026) = a folha que vai à Folha de Ponto para assinar
     const ez = ptMesEz(E);
+    const fecho = ptEzFecho(E) ? PT.ezFecho : null;   // RH27 (S267)
     const nFolgasEz = (E.dias || []).filter(d => ptFolgaEz(E, d)).length;
     const mesIni = String(E.mes).slice(0, 10), mesFim = mesIni.slice(0, 8) + String(new Date(Number(mesIni.slice(0, 4)), Number(mesIni.slice(5, 7)), 0).getDate()).padStart(2, '0');
     const nAjuste = (E.dias || []).reduce((n, d) => n + (d.batidas || []).filter(b => b.origem === 'tf_ajuste' || b.origem === 'ez_incluida').length, 0);
@@ -5007,7 +5016,8 @@ async function ptEspelhoPdf(){
       background: ez ? (pg => pg === 1 ? linhaAss(103, P.nome_completo || P.nome || '', 'Como Funcionário:')
                                           .concat(linhaAss(68, empNome + (cnpj ? ' · CNPJ ' + cnpj : ''), 'Como Empregador:')) : null) : undefined,
       footer: (pg, n) => ({ columns: [
-          { text: ez ? 'Espelho de ponto do mês, para assinatura do funcionário e da empresa. Banco de horas: o registrado no sistema anterior (EzPoint) até ' + dataBR(mesFim) + '.'
+          { text: ez ? 'Espelho de ponto do mês, para assinatura do funcionário e da empresa.' + (fecho ? ' Banco em ' + dataBR(fecho.data_base)
+              + ': o saldo que passa para o TapRH, já descontadas as horas pagas na folha do mês.' : '')
                      : 'Espelho para conferência. O banco de horas (tolerância, lotes) e a assinatura pelo app entram no fechamento do mês.', fontSize: 6.5, color: '#6B7780' },
           { text: 'Página ' + pg + ' de ' + n + ' · TapRH · ' + new Date().toLocaleString('pt-BR'), fontSize: 6.5, color: '#6B7780', alignment: 'right', width: 170 } ],
         margin: ez ? [28, 86, 28, 0] : [28, 10, 28, 0] }),
@@ -5028,14 +5038,15 @@ async function ptEspelhoPdf(){
                                              : [P.funcao, P.cpf ? 'CPF ' + P.cpf : '', P.matricula ? 'matrícula ' + P.matricula : ''].filter(Boolean).join(' · ') },
                                   { text: (P.admissao ? 'admissão ' + dataBR(P.admissao) + ' · ' : '') + 'escala: ' + escTxt, fontSize: 7.5, color: '#3D4852' }]) ],
           columnGap: 8 },
-        { table: { widths: ez ? ['*', '*', '*', '*', '*', '*', '*'] : ['*', '*', '*', '*', '*', '*'], body: [ez ? [
-            // RH26 (issue 249): mês do EzPoint — o banco é o do EzPoint (o do mês e o acumulado até o fim do mês)
+        { table: { widths: ez ? (fecho ? ['*', '*', '*', '*', '*', '*', '*'] : ['*', '*', '*', '*', '*']) : ['*', '*', '*', '*', '*', '*'], body: [ez ? [
+            // RH26 (issue 249) / RH27 (S267): mês do EzPoint — no mês da data-base, o pago na folha e o banco que passou para o
+            // TapRH (o lote antigo); nos meses antes dele, sem banco (a soma do AEJ do EzPoint não fecha com o banco de verdade)
             cartao('TRABALHADAS', ptHm(T.feitos_min)), cartao('CARGA DO MÊS', ptHm(T.carga_min)),
-            cartao('SALDO DO MÊS', ptSaldo(dif), dif > 0 ? verde : dif < 0 ? verm : null),
-            cartao('BANCO NO MÊS', ptSaldo(Number(T.ez_banco_min) || 0), Number(T.ez_banco_min) > 0 ? verde : Number(T.ez_banco_min) < 0 ? verm : null),
-            cartao('BANCO ACUMULADO', ptSaldo(Number(T.ez_banco_ate_min) || 0), Number(T.ez_banco_ate_min) > 0 ? verde : Number(T.ez_banco_ate_min) < 0 ? verm : null),
+            cartao('SALDO DO MÊS', ptSaldo(dif), dif > 0 ? verde : dif < 0 ? verm : null)].concat(fecho ? [
+            cartao('PAGO NA FOLHA', ptHm(fecho.pago_min)),
+            cartao('BANCO EM ' + dataBR(fecho.data_base).slice(0, 5), ptSaldo(Number(fecho.banco_min) || 0), Number(fecho.banco_min) > 0 ? verde : Number(fecho.banco_min) < 0 ? verm : null)] : []).concat([
             cartao('FOLGAS PELO BANCO', String(nFolgasEz)),
-            cartao('DOMINGO/FERIADO 100%', ptHm(T.extra100_min || 0)) ] : [
+            cartao('DOMINGO/FERIADO 100%', ptHm(T.extra100_min || 0)) ]) : [
             cartao('TRABALHADAS', ptHm(T.feitos_min)), cartao('CARGA DO MÊS', ptHm(T.carga_min)),
             cartao('SALDO DO MÊS', ptSaldo(dif), dif > 0 ? verde : dif < 0 ? verm : null),
             cartao(BK && BK.acordo ? 'BANCO NO FIM DO MÊS' : 'BANCO', BK ? (BK.acordo ? ptSaldo(BK.fim_min) : 'sem acordo') : '—'),
