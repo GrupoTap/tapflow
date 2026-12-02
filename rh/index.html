@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>TapRH 27 · Recursos Humanos</title>
+<title>TapRH 28 · Recursos Humanos</title>
 <meta name="theme-color" content="#1B6FA9">
 <!-- o ícone da aba: o "E" da Engetap dentro do arquivo (SVG), aparece em qualquer pasta; o app instalado usa os PNG de field/icons/ -->
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 512 512%22%3E%3Crect width=%22512%22 height=%22512%22 rx=%22104%22 fill=%22%231B6FA9%22/%3E%3Cg transform=%22translate(0,512) scale(1,-1) translate(256,256.5) scale(1.3) translate(-256,-256.5)%22 fill=%22%23fff%22 stroke=%22%23fff%22 stroke-width=%2222%22 stroke-linejoin=%22round%22 stroke-linecap=%22round%22%3E%3Cpath d=%22M117 414 l-1 0 0 -121 0 -120 19 0 19 0 0 -37 0 -38 121 0 121 0 -45 45 -44 45 -69 0 -69 0 0 12 0 11 90 0 89 0 0 1 0 1 -44 44 -45 44 -45 0 -45 0 0 12 0 11 99 0 99 0 0 1 0 0 -45 45 -44 45 -81 0 -80 0 0 -1z m184 -44 l30 -29 0 -1 0 -1 -88 0 -89 0 0 -75 0 -76 -11 0 -12 0 0 105 0 106 1 0 0 1 70 0 69 0 30 -30z m-19 -113 l30 -29 0 -1 0 -1 -67 0 -67 0 0 30 0 30 1 0 0 1 37 0 36 0 30 -30z m47 -114 l30 -29 0 -1 0 0 -95 0 -95 0 0 30 0 30 65 0 66 0 29 -30z%22/%3E%3C/g%3E%3C/svg%3E">
@@ -1159,7 +1159,8 @@ const _CFG = window.TF_CONFIG || {};
 const SUPABASE_URL      = _CFG.SUPABASE_URL || '';
 const SUPABASE_ANON_KEY = _CFG.SUPABASE_ANON_KEY || '';
 const DEMO = !SUPABASE_URL || !SUPABASE_ANON_KEY;
-const APP_VERSION = 'RH27';   // TapRH 27 (S267): o espelho de outubro (mês da data-base do EzPoint) com "Pago na folha" e "Banco em 31/10" (o saldo que passou para o TapRH, tf_ponto_ez_fecho, banco 620); antes dele, sem os cartões de banco do EzPoint
+const APP_VERSION = 'RH28';   // TapRH 28 (S270): issues 316 (o {batida} no texto do ajuste do escritório), 317 (o nome da batida pela posição no dia, no espelho) e 318 (o espelho de várias páginas é um documento só na Folha de Ponto)
+// const APP_VERSION = 'RH27';   // TapRH 27 (S267): o espelho de outubro (mês da data-base do EzPoint) com "Pago na folha" e "Banco em 31/10" (o saldo que passou para o TapRH, tf_ponto_ez_fecho, banco 620); antes dele, sem os cartões de banco do EzPoint
 // const APP_VERSION = 'RH26';   // TapRH 26 (S231): issue 249 — o espelho dos meses do EzPoint (até outubro/2026) pronto para assinar na Folha de Ponto: "folga (banco de horas)" no lugar de falta, o banco do EzPoint no PDF, Nome/Matrícula/Período e as linhas "Como Funcionário"/"Como Empregador"
 // const APP_VERSION = 'RH25';   // TapRH 25 (S225): Rodada R32 — issue 88 (Ponto › Fechamento: "Mensagem para a contabilidade", o texto do mês no formato do WhatsApp, com "Copiar"); núcleo N18 (issue 235)
 // const APP_VERSION = 'RH24';   // TapRH 24 (S219): Rodada R22 — issue 209 (a rubrica da folha, do recibo e do espelho assinado colada no servidor pela carimbar; o selo "Assinado eletronicamente por …")
@@ -3620,6 +3621,9 @@ async function docSubir(tipo, files){
       const bytes = new Uint8Array(await f.arrayBuffer());
       const leitor = await pdfjs.getDocument({ data: bytes.slice() }).promise;
       const orig = await lib.PDFDocument.load(bytes, { ignoreEncryption: true });
+      // RH28 (issue 318): na Folha de Ponto, a página sem "Nome:"/"Matrícula:" (ou com os mesmos da anterior) é continuação do
+      // espelho da página anterior (a lista de ajustes que passou da 1ª página): vai junto, num documento só, com a assinatura na 1ª
+      const grupos = [];
       for (let i = 0; i < leitor.numPages; i++){
         diz('Lendo ' + f.name + (leitor.numPages > 1 ? ' — página ' + (i + 1) + ' de ' + leitor.numPages : '') + '…');
         const pg = await leitor.getPage(i + 1);
@@ -3633,17 +3637,25 @@ async function docSubir(tipo, files){
         const cx = cv.getContext('2d'); cx.fillStyle = '#fff'; cx.fillRect(0, 0, cv.width, cv.height);
         await pg.render({ canvasContext: cx, viewport: vp }).promise;
         const mini = cv.toDataURL('image/jpeg', 0.72);
-        // a página separada vira um PDF só dela — é ESTE que vai ao funcionário
+        const ant = grupos[grupos.length - 1];
+        const continua = tipo === 'ponto' && ant && ((!lido.nome && !lido.matricula)
+          || (lido.nome === ant.lido.nome && lido.matricula === ant.lido.matricula));
+        if (continua){ ant.pags.push(i); ant.linhaAss = ant.linhaAss || linhaAss; continue; }
+        grupos.push({ pags: [i], lido, mini, linhaAss });
+      }
+      for (const g of grupos){
+        // a página (ou as páginas do mesmo espelho) vira um PDF só dela — é ESTE que vai ao funcionário
         let pdfUrl;
-        if (leitor.numPages === 1) pdfUrl = await bytesParaDataUrl(bytes);
+        if (g.pags.length === leitor.numPages) pdfUrl = await bytesParaDataUrl(bytes);
         else {
           const novo = await lib.PDFDocument.create();
-          const [cp] = await novo.copyPages(orig, [i]); novo.addPage(cp);
+          (await novo.copyPages(orig, g.pags)).forEach(cp => novo.addPage(cp));
           pdfUrl = await bytesParaDataUrl(await novo.save());
         }
-        paginas.push(Object.assign({ arquivo_nome: f.name + (leitor.numPages > 1 ? ' (pág. ' + (i + 1) + ')' : ''),
-          pdf: pdfUrl, miniatura: mini, linha_assinatura: linhaAss }, lido,
-          tipo === 'recibo' ? { subtipo: docTipoLido(lido.competencia_lida) } : {}));
+        const rotPag = leitor.numPages > 1 ? (g.pags.length > 1 ? ' (págs. ' + (g.pags[0] + 1) + ' a ' + (g.pags[g.pags.length - 1] + 1) + ')'
+                                                               : ' (pág. ' + (g.pags[0] + 1) + ')') : '';
+        paginas.push(Object.assign({ arquivo_nome: f.name + rotPag, pdf: pdfUrl, miniatura: g.mini, linha_assinatura: g.linhaAss }, g.lido,
+          tipo === 'recibo' ? { subtipo: docTipoLido(g.lido.competencia_lida) } : {}));
       }
     }
     // em lotes: um PDF de página tem ~100–300 KB
@@ -4786,7 +4798,7 @@ function ptEspelhoDesenhar(){
     if (!folgaEz) (d.ez || []).filter(x => Number(x.tipo) === 3).forEach(x => obs.push('banco EzPoint ' + (Number(x.mov) === 1 ? '+' : '-') + ptHm(x.minutos)));
     const saldo = d.saldo_min, peds = PED.filter(x => x.dia === d.dia), temPend = peds.some(x => x.status === 'pendente' || x.status === 'aguardando_funcionario');
     const ST = { pendente: 'aguardando', aguardando_funcionario: 'esperando o funcionário confirmar', aprovado: 'aprovado', recusado: 'recusado' };
-    const pedHtml = peds.map(x => '<div class="ptPedL"><span><b>' + esc(PT_PTIPO[x.tipo] || x.tipo) + (x.tipo === 'esqueci' ? ' · ' + esc(x.tipo_batida_rot) + ' ' + esc(x.hora) : '')
+    const pedHtml = peds.map(x => '<div class="ptPedL"><span><b>' + esc(PT_PTIPO[x.tipo] || x.tipo) + (x.tipo === 'esqueci' ? ' · ' + esc(ptPedRot(E, x)) + ' ' + esc(x.hora) : '')
         + '</b> “' + esc(x.texto_final) + '”' + (x.origem === 'escritorio' ? ' <small>(lançado pelo escritório)</small>' : '')
         + ' <small class="ptSt ' + esc(x.status) + '">' + esc(ST[x.status] || x.status) + (x.decidido_em && x.status !== 'pendente' ? ' · ' + esc(String(x.decidido_em).slice(8, 10) + '/' + String(x.decidido_em).slice(5, 7)) : '') + '</small></span>'
         + (x.status === 'pendente' ? '<span class="ptPedB"><button class="btn mini" type="button" data-rec="' + esc(x.id) + '">Recusar</button>'
@@ -4827,6 +4839,19 @@ function ptEspelhoDesenhar(){
 }
 
 const PT_PTIPO = { esqueci: 'Esqueci de bater', justificar: 'Justificativa', atestado: 'Atestado' };
+/** RH28 (issue 316): a frase da batida no texto padrão (= a tf__ponto_batida_frase e o ptFrase do celular). */
+const ptFraseBatida = t => ({ entrada: 'a entrada', saida_almoco: 'a saída para o almoço', volta_almoco: 'a volta do almoço', saida: 'a saída',
+  chegada_hotel: 'a chegada ao hotel', saida_hotel: 'a saída do hotel' }[t] || 'a batida');
+/** RH28 (issue 317): o nome da batida do "Esqueci de bater" no espelho segue a POSIÇÃO dela no dia (1ª entrada, 2ª saída para o almoço,
+ *  3ª volta do almoço, 4ª saída), como a conta do dia; o tipo pedido só vale quando a hora não está entre as batidas (ou passa de 4). */
+const PT_POS_ROT = ['entrada', 'saída para o almoço', 'volta do almoço', 'saída'];
+function ptPedRot(E, x){
+  if (!x || x.tipo !== 'esqueci') return x ? (x.tipo_batida_rot || '') : '';
+  const d = ((E && E.dias) || []).find(z => z.dia === x.dia);
+  const hs = ((d && d.batidas) || []).filter(b => !/(desconsiderada|repetida)$/.test(b.origem)).map(b => String(b.h || '').slice(0, 5));
+  const i = hs.indexOf(String(x.hora || '').slice(0, 5));
+  return i >= 0 && i < 4 && ['entrada', 'saida_almoco', 'volta_almoco', 'saida'].includes(x.tipo_batida) ? PT_POS_ROT[i] : (x.tipo_batida_rot || '');
+}
 // RH5 · o cálculo do dia (606)
 const PT_TDIA = { feriado: 'feriado', dispensa: 'dispensa dada pela Engetap', folga_banco: 'folga a negociar', domingo: 'domingo' };
 const PT_ALERTA = { mais_10h: 'mais de 10h', mais_2h_extra: 'mais de 2h a mais (art. 59)', almoco_curto: 'almoço menor que 1h',
@@ -4904,12 +4929,13 @@ async function ptIncluirModal(usuario, dia){
         }catch(e){ toast(e.message, 'err'); }
      } }]);
   const sm = document.getElementById('ptIm'), tx = document.getElementById('ptItx'), st = document.getElementById('ptIt');
-  const pad = () => { const m = M.find(x => x.id === sm.value); tx.value = m ? m.texto_padrao : ''; };
-  // o motivo acompanha a batida escolhida ("Esqueci a saída" para a saída…)
-  const porTipo = () => { const alvo = { entrada: 'Esqueci a entrada', saida_almoco: 'Esqueci a saída para o almoço',
-      volta_almoco: 'Esqueci a volta do almoço', saida: 'Esqueci a saída' }[st.value];
-    const m = M.find(x => x.categoria === alvo); if (m) sm.value = m.id; pad(); };
-  sm.addEventListener('change', pad); st.addEventListener('change', porTipo); porTipo();
+  // RH28 (issue 316): o texto padrão traz {batida}, trocado pela frase da batida escolhida (a mesma do celular e da tf_ponto_pedir);
+  // os motivos são "Esqueci" / "Sem sinal ou sem bateria" / "Outro motivo" desde 05/11 (o motivo não repete a batida)
+  let mexeu = false;
+  const pad = () => { if (mexeu) return; const m = M.find(x => x.id === sm.value);
+    tx.value = m ? String(m.texto_padrao || '').split('{batida}').join(ptFraseBatida(st.value)) : ''; };
+  tx.addEventListener('input', () => { mexeu = true; });
+  sm.addEventListener('change', () => { mexeu = false; pad(); }); st.addEventListener('change', pad); pad();
 }
 
 /** Baixa um arquivo do bucket ponto (só quem aprova, ou o dono).
@@ -5064,7 +5090,7 @@ async function ptEspelhoPdf(){
         { table: { headerRows: 1, widths: [34, 110, '*', 120], body: [['Dia', 'Pedido', 'Texto do funcionário', 'Situação']
             .map(t => ({ text: t, bold: true, fontSize: 7, color: '#5B6770' }))].concat(ajustes.map(x => [
               ptDia(x.dia),
-              (PT_PTIPO[x.tipo] || x.tipo) + (x.tipo === 'esqueci' ? ' · ' + (x.tipo_batida_rot || '') + ' ' + (x.hora || '') : '')
+              (PT_PTIPO[x.tipo] || x.tipo) + (x.tipo === 'esqueci' ? ' · ' + ptPedRot(E, x) + ' ' + (x.hora || '') : '')
                 + (x.origem === 'escritorio' ? ' (lançado pelo escritório)' : ''),
               { text: '“' + (x.texto_final || '') + '”' + (x.categoria ? ' · ' + x.categoria : ''), fontSize: 7 },
               { text: ({ aprovado: 'aprovado', recusado: 'recusado', pendente: 'aguardando', aguardando_funcionario: 'esperando o funcionário' }[x.status] || x.status)
@@ -5078,18 +5104,14 @@ async function ptEspelhoPdf(){
                       { text: cfgE.empresa_nome || 'Engetap', fontSize: 7.5, margin: [0, 3, 0, 0] }, { text: 'Empresa', fontSize: 7, color: '#6B7780' }] } ],
           columnGap: 60, margin: [0, 34, 0, 0], unbreakable: true } ]) };
     const blob = await new Promise(ok => pm.createPdf(doc).getBlob(ok));
-    // RH26 (issue 249): a Folha de Ponto separa o PDF por página (uma página = um documento): a folha do mês do EzPoint tem de caber em uma
-    let nPag = 1;
-    if (ez){ try{ const lib = await carregarPdfLib(); nPag = (await lib.PDFDocument.load(await blob.arrayBuffer())).getPageCount(); }catch(e){} }
     const hash = await ptSha256(await blob.arrayBuffer());
     const caminho = 'espelhos/' + PT.sel + '/' + String(E.mes).slice(0, 7) + '-' + hash.slice(0, 12) + '.pdf';
     const r = await Nucleo.storage.enviar('ponto', caminho, new Blob([blob], { type: 'application/pdf' }));
     if (r !== 'ok' && r !== 'ja_existia') throw new Error('o armazenamento recusou');
     const g = await rpc('tf_ponto_espelho_gravar', { p_usuario: PT.sel, p_mes: E.mes, p_pdf_path: caminho, p_hash: hash,
       p_resumo: { feitos_min: T.feitos_min, carga_min: T.carga_min, pedidos: PED.length } });
-    if (nPag > 1) toast('Espelho salvo (versão ' + g.versao + '), mas com ' + nPag + ' páginas: a Folha de Ponto separa cada página como um documento. '
-      + 'Suba só a 1ª página (a das assinaturas) ou resolva os pedidos do mês antes.', 'err', { fixo: true });
-    else toast('Espelho salvo (versão ' + g.versao + ').' + (ez ? ' Para assinar: TapRH › Folha de Ponto › ' + ptMesRot(E.mes) + ' › subir este PDF.' : ''));
+    // RH28 (issue 318): o espelho de mais de uma página vai à Folha de Ponto como um documento só (a assinatura fica na 1ª página)
+    toast('Espelho salvo (versão ' + g.versao + ').' + (ez ? ' Para assinar: TapRH › Folha de Ponto › ' + ptMesRot(E.mes) + ' › subir este PDF.' : ''));
     const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = ptNomeArq(P.arquivo, E.mes, P.nome);
     document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 4000);
     ptEspelhoCarregar();
