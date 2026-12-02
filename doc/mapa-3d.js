@@ -15,12 +15,19 @@
  * ========================================================================== */
 (function (raiz) {
 'use strict';
-const VERSAO = 'M3-S208';   // M3 (S208 · issue 222): os pontos da parte de trás (CT) aparecem, mais apagados, nas vistas em que ficariam visíveis (de cima, de baixo e dos tampos no horizontal; das laterais e dos tampos no vertical), e a legenda diz
+const VERSAO = 'M4-S269';   // M4 (S269 · issue 315): a cor personalizada (#rrggbb, "Mais cores…"), além das 6 de nome
+// const VERSAO = 'M3-S208';   // M3 (S208 · issue 222): os pontos da parte de trás (CT) aparecem, mais apagados, nas vistas em que ficariam visíveis (de cima, de baixo e dos tampos no horizontal; das laterais e dos tampos no vertical), e a legenda diz
 // const VERSAO = 'M2-S152';   // M2 (S152): o modelo de vaso (as medidas padrão dos silos iguais, decisão 12) · M1 (S151): a primeira versão
 const W = 2200, H = 1720;
 const CORES = { vermelho: '#b3121a', preto: '#1e1e1e', bege: '#cfc9a6', azul: '#1f4f9a', cinza: '#8a8f96', branco: '#e8e8e8' };
 const COR_NOME = { vermelho: 'Vermelho', preto: 'Preto', bege: 'Bege', azul: 'Azul', cinza: 'Cinza', branco: 'Branco' };
 const CLARAS = ['bege', 'branco', 'cinza'];
+// M4 · issue 315: a cor do vaso é um dos 6 nomes ou um código #rrggbb (a cor personalizada); corHex devolve o código ou null
+const COR_HEX_RE = /^#[0-9a-f]{6}$/i;
+const corHex = c => CORES[c] || (typeof c === 'string' && COR_HEX_RE.test(c) ? c.toLowerCase() : null);
+// clara = o fundo claro pede as marcas escuras (pela luminância, para a personalizada)
+const corClara = c => { if (CORES[c]) return CLARAS.indexOf(c) >= 0; const h = corHex(c); if (!h) return true;
+  const v = [1, 3, 5].map(k => parseInt(h.substr(k, 2), 16) / 255); return 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2] > 0.5; };
 const TIPOS_TAMPO = ['eliptico', 'torisferico', 'hemisferico', 'conico', 'plano'];
 const TIPO_NOME = { eliptico: 'elíptico 2:1', torisferico: 'torisférico', hemisferico: 'hemisférico', conico: 'cônico', plano: 'plano' };
 const ALERTA_PCT = 10;   // decisão 9: acima de 10% entre a medida e a calculada, o quadro fica amarelo
@@ -113,7 +120,7 @@ function comModelo(dados, m) {
   if (o.posicao !== 'horizontal' && o.posicao !== 'vertical') o.posicao = m.posicao;
   if (!(n(o.circunferencia_mm) > 0) && n(m.diametro_mm) > 0) o.circunferencia_mm = n(m.diametro_mm) * Math.PI;
   if (!(n(o.costado_mm) > 0)) o.costado_mm = m.costado_comprimento_mm;
-  if (!CORES[o.cor]) o.cor = m.cor_mapa;
+  if (!corHex(o.cor)) o.cor = m.cor_mapa;
   o.pes = !!o.pes || !!m.pes;
   if (!(n(o.cone_saida_mm) > 0)) o.cone_saida_mm = m.cone_saida_mm;
   const vt = o.posicao === 'vertical';
@@ -139,9 +146,9 @@ function calcular(dados) {
   const vertical = dados.posicao === 'vertical';
   const circ = n(dados.circunferencia_mm), D = circ > 0 ? arred(circ / Math.PI, 1) : null, L = n(dados.costado_mm) > 0 ? n(dados.costado_mm) : null;
   const comps = (dados.componentes || []).filter(c => c && c.ativo !== false);
-  const cor = CORES[dados.cor] ? dados.cor : 'cinza';
+  const cor = corHex(dados.cor) ? (CORES[dados.cor] ? dados.cor : corHex(dados.cor)) : 'cinza';
   const saida = n(dados.cone_saida_mm) > 0 ? n(dados.cone_saida_mm) : 0;
-  const R0 = { versao: VERSAO, modelo_nome: dados.modelo_nome || null, pode: false, motivo: null, vertical, D, L, cor, cor_hex: CORES[cor], clara: CLARAS.indexOf(cor) >= 0, tampos: [], cotas: [], marcas: [], avisos: [] };
+  const R0 = { versao: VERSAO, modelo_nome: dados.modelo_nome || null, pode: false, motivo: null, vertical, D, L, cor, cor_hex: corHex(cor), clara: corClara(cor), tampos: [], cotas: [], marcas: [], avisos: [] };
   // os dois tampos: A = esquerdo (horizontal) ou inferior (vertical); B = direito ou superior
   const { tps, cA, cB } = doisTampos(comps);
   if (D && cA) R0.tampos.push(tampo(cA, D, saida, 'A'));
@@ -368,6 +375,6 @@ function desenhar(O, THREE) {
   return folha;
 }
 
-const Mapa3D = { calcular, comModelo, doisTampos, desenhar, alturaCalculada, CORES, COR_NOME, ALERTA_PCT, LARGURA: W, ALTURA: H, versao: VERSAO };
+const Mapa3D = { calcular, comModelo, doisTampos, desenhar, alturaCalculada, CORES, COR_NOME, corHex, corClara, ALERTA_PCT, LARGURA: W, ALTURA: H, versao: VERSAO };
 if (typeof module !== 'undefined' && module.exports) module.exports = Mapa3D; else raiz.Mapa3D = Mapa3D;
 })(typeof window !== 'undefined' ? window : globalThis);
