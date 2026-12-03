@@ -232,7 +232,8 @@ table.afLeit input{width:72px} table.afLeit td,table.afLeit th{padding:3px 6px;t
 
 <script>
 'use strict';
-const VERSAO = 'TapDoc E76';   // E76 (S269 · issue 315; banco 467): no desenho do vaso, "Mais cores…" abre o seletor de cores do navegador; a cor personalizada (o código #rrggbb) fica gravada no vaso ou no modelo e aparece como "● Personalizada"; mapa-3d.js M4
+const VERSAO = 'TapDoc E77';   // E77 (S273 · issue 321; banco 468): na preparação, "O que aferir em cada vaso" — as caixas marcadas pelas linhas de calibração da OS; a linha sem vaso ligada aqui aos vasos (a preparação não conclui com linha solta); o vaso com mais acessórios do que a linha escolhe quais
+// const VERSAO = 'TapDoc E76';   // E76 (S269 · issue 315; banco 467): no desenho do vaso, "Mais cores…" abre o seletor de cores do navegador; a cor personalizada (o código #rrggbb) fica gravada no vaso ou no modelo e aparece como "● Personalizada"; mapa-3d.js M4
 // const VERSAO = 'TapDoc E75';   // E75 (S268 · issues 307 a 314, pedidos da equipe aprovados pelo Bruno em 02/12): o laudo e os certificados — a foto de capa grande abaixo da TAG; o sumário no visual novo; a logo branca da Engetap na faixa do rodapé; as contas do 8 e do 9.3 numa faixa cinza; o quadro "Valores para cálculo da PMTA" com a origem de cada valor; os anexos um por linha; a válvula com uma linha só (ajuste, abertura, assentamento); laudo-pdf.js S186
 // const VERSAO = 'TapDoc E74';   // E74 (S264 · issues 296 a 305; 466): a revisão da aferição pedida pela equipe — um cartão por aferição (válvulas e manômetros separados, recolhíveis, "Abrir todas"); as fotos de cada aferição no cartão dela, inteiras e maiores (clicar amplia), com o aviso de que não saem no certificado; "Ver rascunho" abre na tela; corrigir as leituras de campo; o motivo separado das observações do inspetor; a faixa fixa no alto com o botão de concluir; laudo-pdf.js S185
 // const VERSAO = 'TapDoc E73';   // E73 (S263 · issue 295): o relatório de inspeção e o prontuário com o visual novo (laudo-pdf.js S184: a capa com o selo e as caixas, a faixa azul, o cabeçalho com a página, a faixa do rodapé, os títulos com o número, os quadros com o cabeçalho azul-escuro e a conclusão em caixa); nesta página só muda a versão do gerador
@@ -1598,8 +1599,9 @@ async function telaOS(os){
   titulo(P.os.numero + ' · preparar a inspeção', P.os.cliente || '');
   const marc = P.vasos.filter(v => v.inspecao), fora = P.vasos.filter(v => !v.inspecao);
   // E59 · issue 242: quais vasos são "só aferição" (454). E61 · issue 256: na OS de contrato, o contrato, a ART dele e os dias de campo (457; null na OS comum)
-  const [, CTR] = await Promise.all([lerSoAfericao(marc.map(v => v.inspecao.id)), rpc('tf_insp_os_contrato', { p_os: os }).catch(() => null),
-    lerNr13((P.vasos || []).map(v => v.id))]);   // E68 · issue 245 (P7): o selo "Fora da NR-13" e "A condição mudou"
+  const [, CTR, , ESCO] = await Promise.all([lerSoAfericao(marc.map(v => v.inspecao.id)), rpc('tf_insp_os_contrato', { p_os: os }).catch(() => null),
+    lerNr13((P.vasos || []).map(v => v.id)),   // E68 · issue 245 (P7): o selo "Fora da NR-13" e "A condição mudou"
+    rpc('tf_insp_escopo_os', { p_os: os }).catch(() => null)]);   // E77 · issue 321 (468): o que aferir em cada vaso vem dos itens da OS (banco sem a 468: nada muda)
   if (!vigente(vez)) return;
   const t05 = P.t05 || {}, vis = P.visita || {};
   // E61 · issue 256: na visita de contrato o dia não fica na T06 (a visita é o mês): são os dias de campo marcados
@@ -1633,7 +1635,8 @@ async function telaOS(os){
   else if (!t05.trava && (P.vasos || []).length) h += '<div class="alerta ok"><b>Preparação completa.</b> A T05 conclui no TapFlow.</div>';
   h += '<h2>Vasos desta OS (' + marc.length + ')</h2><div class="card" style="padding:6px 8px">';
   h += marc.length ? tabelaVasos(marc, true) : '<p class="vazio">Nenhum vaso marcado. Marque abaixo os vasos que serão inspecionados.</p>';
-  h += '</div><h2>Outros vasos do cliente (' + fora.length + ')</h2><div class="card" style="padding:6px 8px">';
+  h += '</div>' + htmlEscopoOS(ESCO);   // E77 · issue 321
+  h += '<h2>Outros vasos do cliente (' + fora.length + ')</h2><div class="card" style="padding:6px 8px">';
   h += fora.length ? tabelaVasos(fora, false) : '<p class="vazio">' + (P.vasos.length ? 'Todos os vasos do cliente estão na OS.'
         : 'O cliente não tem vasos cadastrados. Importe a planilha do TapWeb pela ficha do cliente (Cadastros), ou cadastre abaixo.') + '</p>';
   h += '<div style="padding:8px"><button class="btn sec" id="novo">+ Vaso não cadastrado</button></div></div>';
@@ -1682,6 +1685,7 @@ async function telaOS(os){
       [{ rotulo:'Cancelar', acao:() => { c.checked = true; } }, { rotulo:'Tirar o vaso', classe:'pri', acao:fazer }]);
     await fazer();
   }));
+  ligarEscopoOS(ESCO);   // E77 · issue 321
   // E59 · issue 242 (P9): marcar ou desmarcar "só aferição" (o banco só aceita com o vaso em preparo)
   $('tela').querySelectorAll('[data-soafer]').forEach(c => c.addEventListener('change', async () => {
     c.disabled = true;
@@ -1825,6 +1829,82 @@ const aferEsc = id => { const x = AFER_ESC.get(id); return { valvula: !x || x.va
 const aferEscTexto = id => { const e = aferEsc(id); return e.valvula && e.manometro ? 'válvula e manômetro' : e.valvula ? 'só a válvula (manômetro fora do escopo)' : 'só o manômetro (válvula fora do escopo)'; };
 const soAfer = id => !!id && SO_AFER.has(id);
 const CHIP_AFER = '<span class="chip s-provisorio" data-chipafer="1" title="Só aferição de válvula e manômetro, sem inspeção do vaso">Aferição</span>';
+// ── E77 · issue 321 (468; desenho "321 · Escopo da aferição"): o que aferir em cada vaso vem dos itens da OS ──
+// As caixas vêm marcadas pelas linhas de calibração da OS. A linha sem vaso (só cita os vasos no texto) o escritório liga
+// aqui (D5: a preparação não conclui enquanto houver linha solta). Vaso com mais acessórios do que a linha contratou: o
+// escritório escolhe quais (D6; sem escolha, os primeiros da lista). O resto o celular mostra "fora do escopo desta visita".
+const FAM_ESC = { manometro:['Manômetro', 'manômetros'], valvula:['Válvula', 'válvulas'] };
+const NOME_AC_ESC = { manometro:'Manômetro', manovacuometro:'Manovacuômetro', valvula_seguranca:'Válvula de segurança', valvula_alivio:'Válvula de alívio', quebra_vacuo:'Quebra-vácuo' };
+function caixaEsc(on){
+  return '<span aria-hidden="true" style="display:inline-flex;width:16px;height:16px;border-radius:4px;align-items:center;justify-content:center;vertical-align:-3px;margin-right:4px;font-size:11px;'
+    + (on ? 'background:var(--accent);color:#fff">✓' : 'border:1.5px solid var(--ink-3)">') + '</span>';
+}
+function celulaEsc(x, fam, emCampo){
+  const f = x[fam] || {}, n = Number(f.contratado || 0), conh = f.conhecidos || [], dentro = new Set((f.no_escopo || []).map(String)), FN = FAM_ESC[fam];
+  const nomeAc = c => esc((NOME_AC_ESC[c.tipo] || FN[0]) + ' ' + c.pos) + (c.marca ? ' <small class="muted">(' + esc(c.marca) + ')</small>' : '');
+  if (n <= 0) return '<div data-escfora="' + esc(fam) + '">' + caixaEsc(false) + (conh.length ? conh.length + ' ' + (conh.length > 1 ? FN[1] : FN[0].toLowerCase()) : FN[0])
+    + ' <span class="muted">· fora do escopo (não contratado)</span></div>';
+  if (conh.length > n){   // D6: mais acessórios do que a linha contratou — o escritório escolhe quais
+    const tipo = n === 1 ? 'radio' : 'checkbox';
+    return '<div>' + conh.length + ' ' + FN[1] + ' · contratado <b>' + n + '</b>. ' + (n === 1 ? 'Qual?' : 'Quais?') + '</div>'
+      + '<div data-escolha="' + esc(x.inspecao_id) + '" data-fam="' + esc(fam) + '" data-n="' + n + '" style="display:flex;gap:12px;flex-wrap:wrap;margin-top:4px">'
+      + conh.map(c => '<label style="display:flex;gap:5px;align-items:center"><input type="' + tipo + '" name="esc_' + esc(x.inspecao_id) + '_' + esc(fam) + '" value="' + esc(c.id) + '"'
+          + (dentro.has(String(c.id)) ? ' checked' : '') + (emCampo ? ' disabled title="Já foi a campo"' : '') + '> ' + nomeAc(c) + '</label>').join('') + '</div>'
+      + (f.escolhidos ? '' : '<div class="muted" style="font-size:12px">Sem escolha, valem os primeiros da lista.</div>');
+  }
+  return '<div>' + caixaEsc(true) + (n > 1 ? n + ' ' + FN[1] : FN[0]) + ' <span class="muted">· contratado</span></div>';
+}
+function htmlEscopoOS(E){
+  if (!E || !E.aplica || !(E.vasos || []).some(x => x.modo === 'os' || x.modo === 'so_afericao')) return '';
+  const vasos = E.vasos || [], emPreparo = new Set(vasos.filter(x => x.situacao === 'em_preparo').map(x => x.equipamento_id));
+  const soltas = (E.linhas || []).filter(l => !l.equipamento_id);
+  let h = '<h2>O que aferir em cada vaso</h2><div class="card" id="cxEscopo">';
+  soltas.forEach(l => {
+    const lig = new Map((l.ligados || []).filter(g => g.na_os).map(g => [g.equipamento_id, g.quantidade])), soma = [...lig.values()].reduce((a, b) => a + b, 0), ok = soma === l.quantidade;
+    h += '<div class="alerta ' + (ok ? 'ok' : 'falta') + '" data-solta="' + esc(l.id) + '"><b>' + esc(l.descricao || 'Calibração') + ' · ' + l.quantidade + ' un.</b> '
+      + (ok ? '— ligada aos vasos.' : '— linha sem vaso: ligue aos vasos antes de liberar a OS para o campo.')
+      + '<div style="display:flex;gap:16px;flex-wrap:wrap;align-items:center;margin-top:8px;color:var(--ink)">'
+      + vasos.map(x => { const q = lig.get(x.equipamento_id) || 0, trav = !emPreparo.has(x.equipamento_id);
+          return '<label style="display:flex;gap:6px;align-items:center"><input type="checkbox" data-ligar="' + esc(l.id) + '" data-eq="' + esc(x.equipamento_id) + '"' + (q ? ' checked' : '')
+            + (trav ? ' disabled title="Já foi a campo"' : '') + '> <b>' + esc(x.tag) + '</b>'
+            + (l.quantidade > 1 && q ? ' <select data-ligqtd="' + esc(l.id) + '" data-eq="' + esc(x.equipamento_id) + '"' + (trav ? ' disabled' : '') + ' style="padding:2px 4px;border:1px solid var(--rule);border-radius:4px">'
+                + Array.from({ length:l.quantidade }, (_, k) => k + 1).map(k => '<option value="' + k + '"' + (k === q ? ' selected' : '') + '>' + k + ' un.</option>').join('') + '</select>' : '')
+            + '</label>'; }).join('')
+      + '<span data-ligsoma="' + esc(l.id) + '" style="font-weight:600">' + soma + ' de ' + l.quantidade + ' ligados</span></div></div>';
+  });
+  h += '<table class="conf" id="tabEscopo"><tr><th>Vaso</th><th>Manômetros</th><th>Válvulas</th><th>De onde veio</th></tr>';
+  vasos.forEach(x => {
+    const emCampo = x.situacao !== 'em_preparo';
+    if (x.modo !== 'os'){
+      h += '<tr data-escvaso="' + esc(x.inspecao_id) + '"><td><b>' + esc(x.tag) + '</b></td><td colspan="3" class="muted">'
+        + (x.modo === 'so_afericao' ? 'Só aferição: o que aferir são as caixas da coluna das instruções.' : 'Aferir todos (o vaso já tinha ido a campo quando o escopo passou a vir da OS).') + '</td></tr>';
+      return;
+    }
+    const de = [].concat((x.manometro || {}).de_onde || [], (x.valvula || {}).de_onde || []);
+    h += '<tr data-escvaso="' + esc(x.inspecao_id) + '"><td><b>' + esc(x.tag) + '</b>' + (emCampo ? '<div class="muted">em campo</div>' : '') + '</td>'
+      + '<td>' + celulaEsc(x, 'manometro', emCampo) + '</td><td>' + celulaEsc(x, 'valvula', emCampo) + '</td>'
+      + '<td class="muted">' + (de.length ? de.map(esc).join('<br>') : '— (nenhuma linha de calibração deste vaso)') + '</td></tr>';
+  });
+  return h + '</table><p class="muted" style="margin:10px 0 0">As caixas vêm marcadas pelos itens da OS. O que fica sem a caixa marcada aparece no celular como "fora do escopo desta visita" '
+    + '(se o inspetor aferir mesmo assim, entra na medição como adicional e o escritório é avisado).</p></div>';
+}
+function ligarEscopoOS(E){
+  if (!E || !$('cxEscopo')) return;
+  const gravar = async (item, eq, q, el) => {
+    el.disabled = true;
+    try{ await rpc('tf_insp_calib_ligar', { p_item: item, p_equip: eq, p_qtd: q }); pintar(); }
+    catch(e){ erro(e); pintar(); }
+  };
+  $('cxEscopo').querySelectorAll('[data-ligar]').forEach(c => c.addEventListener('change', () => gravar(c.dataset.ligar, c.dataset.eq, c.checked ? 1 : 0, c)));
+  $('cxEscopo').querySelectorAll('[data-ligqtd]').forEach(c => c.addEventListener('change', () => gravar(c.dataset.ligqtd, c.dataset.eq, Number(c.value) || 1, c)));
+  $('cxEscopo').querySelectorAll('[data-escolha]').forEach(g => g.querySelectorAll('input').forEach(c => c.addEventListener('change', async () => {
+    const sel = [...g.querySelectorAll('input:checked')].map(i => i.value), n = Number(g.dataset.n);
+    if (sel.length !== n){ U.toast('Marque ' + n + ' (a OS contratou ' + n + ').', 'err'); return; }
+    g.querySelectorAll('input').forEach(i => { i.disabled = true; });
+    try{ await rpc('tf_insp_afer_escolher', { p_insp: g.dataset.escolha, p_familia: g.dataset.fam, p_origens: sel }); U.toast('Gravado: o celular mostra os outros como fora do escopo.', 'ok'); pintar(); }
+    catch(e){ erro(e); pintar(); }
+  })));
+}
 function tabelaVasos(lista, marcados){
   return '<table class="tv"><tr><th style="width:42px">Na OS</th><th>Vaso</th><th>Situação</th>' + (marcados ? '<th class="h-ins">Instruções para o campo</th>' : '') + '<th></th></tr>'
     + lista.map(v => {
