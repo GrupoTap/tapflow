@@ -222,7 +222,8 @@ input.t.suspeita{border-color:var(--crit);background:var(--crit-soft);color:var(
 
 <script>
 'use strict';
-const VERSAO = 'TapDoc 43';   // S260 · issue 284: sem internet, o campo de leitura da aferição passa sozinho para o próximo 1,5 s depois do último número (o microfone do teclado não precisa de toque no próximo campo)
+const VERSAO = 'TapDoc 44';   // S273 · issue 321 (468): na inspeção completa, o que aferir vem dos itens da OS — o acessório não contratado aparece em destaque como "Fora do escopo desta visita (não contratado)", com o caso "não aferido nesta inspeção" já escolhido e "Aferir mesmo assim" (vira adicional na medição); o contratado só se dispensa por defeito; o envio confere
+// const VERSAO = 'TapDoc 43';   // S260 · issue 284: sem internet, o campo de leitura da aferição passa sozinho para o próximo 1,5 s depois do último número (o microfone do teclado não precisa de toque no próximo campo)
 // const VERSAO = 'TapDoc 42';   // S259 · issue 283: sem internet, os campos de leitura da aferição abrem o teclado de letras (o microfone do teclado funciona sem internet; no de números ele fica cinza) e o número ditado pelo teclado ("oito vírgula dois", "8,2.") vira 8,2
 // const VERSAO = 'TapDoc 41';   // S258 · issue 282: "Ditar leituras" na aferição do manômetro e da válvula (VZ1–VZ11): o número falado entra no campo e o app passa para o próximo, sem confirmar; o número estranho para; "voltar" e "parar"; sem internet, digita (o áudio não é guardado)
 // const VERSAO = 'TapDoc 40';   // S255 · issues 278 e 279 (464): na aferição do manômetro, cada carga e cada descarga num quadro recolhível (aberto só o que se está preenchendo, com a linha de resumo); a válvula com 1 ciclo de abertura e assentamento e o botão "Repetir teste" (até 3), a 1ª abertura fora do esperado obriga a repetir (motor R00.8)
@@ -563,6 +564,7 @@ function mesclar(p, t0, auto){
   });
   E = { os:p.os, vasos, fabricantes:p.fabricantes || [], materiais:p.materiais || [], medidores:p.medidores || [], padroes:p.padroes || [], bancadas:p.bancadas || [], baixado_em:p.gerado_em || new Date().toISOString(),
         so_afer:(E && E.so_afer) || [], afer_esc:(E && E.afer_esc) || {},   // TapDoc 35 · issue 242: os vasos só de aferição (pedido à parte, lerSoAfer)
+        afer_os:(E && E.afer_os) || {},   // TapDoc 44 · issue 321: o que aferir vem dos itens da OS (pedido à parte, lerSoAfer)
         dq:(E && E.dq) || {}, dq_local:(E && E.dq_local) || {} };   // TapDoc 38 · issue 245: os desenquadramentos (do servidor e o que este aparelho gravou)
   salvar();
 }
@@ -832,6 +834,11 @@ async function lerSoAfer(){
   try{ const r = await N.api.rpc('tf_insp_so_afericao_ver', { p_ids: ids }); E.so_afer = Array.isArray(r) ? r : []; salvar(); }catch(e){}
   // TapDoc 36 · issue 255 (457): o que aferir em cada vaso só de aferição (banco sem a 457: os dois, como antes)
   try{ const r = await N.api.rpc('tf_insp_afericao_escopo_ver', { p_ids: ids }); const m = {}; (Array.isArray(r) ? r : []).forEach(x => { m[x.id] = { valvula: x.valvula !== false, manometro: x.manometro !== false }; }); E.afer_esc = m; salvar(); }catch(e){}
+  // TapDoc 44 · issue 321 (468): na inspeção completa, quantos manômetros e válvulas a OS contratou no vaso (e quais, se o
+  // escritório escolheu). Só vêm as inspeções cujo escopo vem da OS; as outras (e o banco sem a 468): tudo no escopo, como antes.
+  try{ const r = await N.api.rpc('tf_insp_afer_escopo_campo', { p_ids: ids }); const m = {};
+    (Array.isArray(r) ? r : []).forEach(x => { m[x.id] = { manometro:Number(x.manometro || 0), valvula:Number(x.valvula || 0), escolhas:x.escolhas || {} }; });
+    E.afer_os = m; salvar(); }catch(e){}
   // TapDoc 38 · issue 245 (460): os desenquadramentos, com o que já foi gravado. O que este aparelho gravou fica enquanto
   // está na fila; depois vale o do servidor. Banco sem a 460: nenhum.
   try{ const r = await N.api.rpc('tf_insp_desenq_ver', { p_ids: ids }); const m = {};
@@ -1009,7 +1016,37 @@ function telaDesenq(v){
 const soAferV = v => !!(v && v.inspecao && E && (E.so_afer || []).indexOf(v.inspecao.id) >= 0);
 // TapDoc 36 · issue 255: o acessório fora do escopo da visita (o escritório desmarcou "Válvula" ou "Manômetro" na preparação). É a mesma conta da tf__insp_afer_no_escopo (457).
 const escopoAfer = v => { const x = soAferV(v) && E.afer_esc && E.afer_esc[v.inspecao.id]; return { valvula: !x || x.valvula !== false, manometro: !x || x.manometro !== false }; };
-const foraEscopo = (v, a) => !!(a && soAferV(v) && AFERIVEIS.includes(a.tipo) && !escopoAfer(v)[/^mano/.test(a.tipo) ? 'manometro' : 'valvula']);
+// TapDoc 44 · issue 321: na inspeção completa o escopo vem dos itens da OS — a mesma conta da tf__insp_acess_fora (468):
+// o novo no lugar do reprovado segue a posição; nada contratado na família = fora; com a escolha do escritório, só os
+// escolhidos (pelo acessório da inspeção anterior); sem escolha, os primeiros N da família pela ordem (ausente e retirado não contam).
+const escOS = v => !!(v && v.inspecao && E && E.afer_os && !soAferV(v)) && E.afer_os[v.inspecao.id] || null;
+const famAc = t => /^mano/.test(t || '') ? 'manometro' : ['valvula_seguranca','valvula_alivio','quebra_vacuo'].indexOf(t) >= 0 ? 'valvula' : null;
+const cmpId = (p, q) => String(p) < String(q) ? -1 : String(p) > String(q) ? 1 : 0;
+function foraEscopoOS(v, a){
+  const x = escOS(v); if (!x || !a) return false;
+  const r = (a.substitui_id && acessDe(v).find(y => y.id === a.substitui_id)) || a, fam = famAc(r.tipo);
+  if (!fam) return false;
+  const n = Number(x[fam] || 0); if (n <= 0) return true;
+  const ch = x.escolhas && x.escolhas[fam];
+  if (Array.isArray(ch) && ch.length) return !r.origem_id || ch.map(String).indexOf(String(r.origem_id)) < 0;
+  if (r.situacao === 'ausente' || r.situacao === 'retirado') return false;
+  const fila = acessDe(v).filter(y => !y.substitui_id && famAc(y.tipo) === fam && y.situacao !== 'ausente' && y.situacao !== 'retirado')
+    .sort((p, q) => ((p.ordem || 0) - (q.ordem || 0)) || cmpId(p.id, q.id));
+  return fila.findIndex(y => y.id === r.id) + 1 > n;
+}
+const foraEscopo = (v, a) => !!(a && AFERIVEIS.includes(a.tipo) && (soAferV(v) ? !escopoAfer(v)[/^mano/.test(a.tipo) ? 'manometro' : 'valvula'] : foraEscopoOS(v, a)));
+/** TapDoc 44 · issue 321: o contratado só se dispensa por defeito que impede a aferição (o caso "não conforme" dos textos prontos). */
+const casoDefeito = k => { const P = PRONTOS(); return !!(k && P && P[k] && P[k].res === 'nc'); };
+const CASO_FORA = { manometro:'M1', valvula:'V1', quebra_vacuo:'Q1' };   // "Não aferido(a) nesta inspeção"
+/** O fora do escopo (inspeção completa) já vem com o caso "não aferido nesta inspeção" (o texto vai no laudo). */
+function casoForaAuto(v){
+  const P = PRONTOS(); if (!P || !escOS(v) || !ed(v)) return;
+  acessDe(v).forEach(a => {
+    if (!foraEscopo(v, a) || afDe(v, a) || (a.afericao_motivo || '').trim() || a.situacao === 'ausente' || a.situacao === 'retirado') return;
+    const k = CASO_FORA[GRUPO_AC[a.tipo]], c = k && P[k]; if (!c) return;
+    a.afericao_caso = k; a.caso_campos = null; a.afericao_motivo = textoCaso(k, c, null, a.tipo); salvar(); gravarAcess(v, a);
+  });
+}
 
 // S142 · item 40 (418, decisão B do Bruno): quem não está na T06 vê quem está, em vez da tela vazia
 var FORA_T06 = false, ESCALA_T06 = null;
@@ -2788,11 +2825,15 @@ const afDe = (v, a) => ((v.inspecao && v.inspecao.afericoes) || []).filter(x => 
 const nomeAc = a => a.tag || a.marca || TIPOS_ACESS[a.tipo] || a.tipo;
 /** O envio pede, para manômetro e válvula presentes, a aferição completa ou o motivo (o mesmo texto do servidor). */
 function faltasAfericao(v){
-  const f = [];
-  acessDe(v).filter(a => AFERIVEIS.includes(a.tipo) && !foraEscopo(v, a) && a.situacao !== 'ausente' && a.situacao !== 'retirado' && !(a.afericao_motivo || '').trim())   // TapDoc 36 · issue 255: fora do escopo não é cobrado
+  const f = [], modoOS = !!escOS(v);
+  // TapDoc 36 · issue 255: fora do escopo não é cobrado. TapDoc 44 · issue 321 (a mesma conta da tf__insp_faltas_envio, 468): na
+  // inspeção completa, o fora com a aferição começada pede terminar; o contratado só se dispensa por um defeito
+  acessDe(v).filter(a => AFERIVEIS.includes(a.tipo) && (!foraEscopo(v, a) || (!soAferV(v) && !!afDe(v, a))) && a.situacao !== 'ausente' && a.situacao !== 'retirado'
+      && (!(a.afericao_motivo || '').trim() || (modoOS && !casoDefeito(a.afericao_caso) && !afDe(v, a))))
     .sort((x, y) => (x.ordem || 0) - (y.ordem || 0)).forEach(a => {
       const af = afDe(v, a), r = af ? resultadoAf(v, a, af) : null;
-      if (!af) f.push('Acessório "' + nomeAc(a) + '": afira ou diga por que não.');
+      if (!af && modoOS) f.push('Acessório "' + nomeAc(a) + '": a aferição foi contratada nesta OS. Afira (só um defeito que impeça a aferição dispensa).');
+      else if (!af) f.push('Acessório "' + nomeAc(a) + '": afira ou diga por que não.');
       else if (!r.completo) f.push('Acessório "' + nomeAc(a) + '": aferição incompleta.');
     });
   return f;
@@ -2897,15 +2938,30 @@ function blocoAfericao(v, a, pode){
       + '<p style="margin:10px 0 0;font-size:13px;font-weight:600;color:var(--ink-2)">Fotos da aferição <small class="muted" style="font-weight:400">' + (soAferV(v) ? '(opcionais: não vão nos certificados)' : '(vão no laudo)') + '</small></p>'   // TapDoc 37 · issue 258
       + lugaresAfer(a).filter(l => !e1Reprovada(af) || /:instrumento$/.test(l.item)).map(l => blocoLugar(v, l)).join('')
       + (fotosDe(v, 'acessorios', 'afer:' + a.id).length ? '<p class="muted" style="margin:6px 0 0">Fotos de antes:</p>' + gradeFotos(v, 'acessorios', fotosDe(v, 'acessorios', 'afer:' + a.id).length, null, 'afer:' + a.id) : '');
+  } else if (foraEscopo(v, a) && !soAferV(v)){   // TapDoc 44 · issue 321: não contratado na OS desta visita
+    const cP = a.afericao_caso && PRONTOS() && PRONTOS()[a.afericao_caso];
+    h = h.replace('class="afBloco" style="', 'class="afBloco" data-foraos="' + esc(a.id) + '" style="border:2px solid var(--warn) !important;');
+    h += '<div style="display:flex;gap:8px;align-items:center"><b style="flex:1">' + (vv ? 'Aferição da válvula' : 'Aferição do manômetro') + '</b><span class="chip" style="background:var(--warn-soft);color:var(--warn);border-color:transparent">Fora do escopo</span></div>'
+      + '<p style="margin:4px 0 0;font-weight:600;color:var(--warn)">Fora do escopo desta visita (não contratado)</p>'
+      + '<p class="muted" style="margin:4px 0 0">Registro no laudo: <b>' + esc(cP ? cP.rotulo : (vv ? 'não aferida nesta inspeção' : 'não aferido nesta inspeção')) + '</b>. O envio não pede a aferição.</p>'
+      + (pode && cP ? '<button class="btn sec" data-afnao="' + esc(a.id) + '" style="margin-top:6px;margin-right:6px">Trocar o caso</button>' : '')
+      + (pode ? '<button class="btn sec" data-afdesf="' + esc(a.id) + '" style="margin-top:6px">Aferir mesmo assim</button>'
+        + '<p class="muted" style="margin:6px 0 0;font-size:12.5px">Ex.: ' + (vv ? 'a válvula' : 'o manômetro') + ' com defeito à vista. A aferição feita assim entra na medição como adicional (com o desconto) e a medição pede a assinatura do cliente. O escritório recebe aviso.</p>' : '');
   } else if ((a.afericao_motivo || '').trim()){
     const cP = a.afericao_caso && PRONTOS() && PRONTOS()[a.afericao_caso];   // S146 · item 79
     h += '<b>Não ' + (vv ? 'aferida' : 'aferido') + (cP ? ' · ' + esc(cP.rotulo) : '') + '</b><p class="muted" style="margin:4px 0 0">' + esc(a.afericao_motivo) + '</p>'
+      + (escOS(v) && !casoDefeito(a.afericao_caso) ? '<p class="alerta" data-contrnao="' + esc(a.id) + '" style="margin:6px 0 0">' + (vv ? 'A válvula' : 'O manômetro') + ' foi contratado nesta OS: este motivo não dispensa a aferição (só um defeito que a impeça).</p>' : '')   // TapDoc 44 · issue 321
       + (pode && cP ? '<button class="btn sec" data-afnao="' + esc(a.id) + '" style="margin-top:6px;margin-right:6px">Trocar o caso</button>' : '')
       + (pode ? '<button class="btn sec" data-afdesf="' + esc(a.id) + '" style="margin-top:6px">' + 'Aferir mesmo assim</button>' : '');
   } else if (foraEscopo(v, a)){   // TapDoc 36 · issue 255: não contratado nesta visita — o envio não pede
     h += '<b data-forade="' + esc(a.id) + '">Fora do escopo desta visita</b><p class="muted" style="margin:4px 0 0">' + (vv ? 'A válvula não foi contratada' : 'O manômetro não foi contratado')
       + ' nesta visita: o envio não pede a aferição. Se o cliente pedir, fale com o escritório.</p>'
       + (pode ? '<button class="btn sec" data-afnovo="' + esc(a.id) + '" style="margin-top:6px">Aferir mesmo assim</button>' : '');
+  } else if (escOS(v)){   // TapDoc 44 · issue 321: contratado na OS — o envio pede a aferição (só um defeito dispensa)
+    h += '<div style="display:flex;gap:8px;align-items:center"><b style="flex:1">' + (vv ? 'Aferição da válvula' : 'Aferição do manômetro') + '</b><span class="chip ok" data-contratado="' + esc(a.id) + '">Contratado</span></div>'
+      + '<p class="muted" style="margin:4px 0 0">Aferir nesta visita.</p>'
+      + (pode ? '<div style="display:flex;gap:8px;margin-top:6px;flex-wrap:wrap"><button class="btn pri" data-afnovo="' + esc(a.id) + '">' + (vv ? 'Aferir a válvula' : 'Aferir o manômetro') + '</button>'
+        + (casosDe(v, a, false).some(([k, c]) => c.res === 'nc') ? '<button class="btn sec" data-afnao="' + esc(a.id) + '">Não dá para aferir (defeito)…</button>' : '') + '</div>' : '');
   } else {
     h += '<b>' + (vv ? 'Aferição da válvula' : 'Aferição do manômetro') + '</b><p class="muted" style="margin:4px 0 0">O envio pede a aferição ou o motivo.</p>'
       + (pode ? '<div style="display:flex;gap:8px;margin-top:6px"><button class="btn pri" data-afnovo="' + esc(a.id) + '">Aferir</button>'
@@ -2948,9 +3004,10 @@ function ligarBlocoAfericao(v, l, mudou){
   $('tela').querySelectorAll('[data-afnao]').forEach(b => b.addEventListener('click', () => {
     const a = l.find(x => x.id === b.dataset.afnao);
     // S146 · item 79: com os textos prontos, a lista de casos (T1); sem eles, o motivo escrito
-    const cs = casosDe(v, a, false);
-    if (cs.length) return janelaCasos('Por que não aferir' + (a.tag ? ' o ' + a.tag : '') + '?', cs, a.afericao_caso, a.caso_campos, a.tipo,
-      [{ v:'+', rotulo:'Outro motivo (escrever; o escritório escolhe o texto)', escrever:true, on:!a.afericao_caso && !!a.afericao_motivo, texto:a.afericao_caso ? '' : a.afericao_motivo || '' }],
+    const contr = !!escOS(v) && !foraEscopo(v, a);   // TapDoc 44 · issue 321: contratado — só o defeito que impede a aferição
+    const cs = casosDe(v, a, false).filter(([k, c]) => !contr || c.res === 'nc');
+    if (cs.length) return janelaCasos(contr ? 'Que defeito impede a aferição?' : 'Por que não aferir' + (a.tag ? ' o ' + a.tag : '') + '?', cs, a.afericao_caso, a.caso_campos, a.tipo,
+      contr ? [] : [{ v:'+', rotulo:'Outro motivo (escrever; o escritório escolhe o texto)', escrever:true, on:!a.afericao_caso && !!a.afericao_motivo, texto:a.afericao_caso ? '' : a.afericao_motivo || '' }],
       (k, campos, texto) => {
         if (k === 'M6' || k === 'V7'){   // S150 · item 81: "Danificado" = a aferição feita, reprovada na etapa 1 (gera o relatório e é cobrada)
           a.afericao_caso = null; a.caso_campos = null; mudou(a, 'afericao_motivo', null);
@@ -3642,10 +3699,16 @@ function novoAcess(v, base){
 }
 function telaAcessorios(v){
   titulo('Acessórios', v.tag);
+  casoForaAuto(v);   // TapDoc 44 · issue 321
   const i = v.inspecao, pode = ed(v), l = acessDe(v), cs = ativas(v);
   const ant = (v.acessorios_anteriores || []).filter(x => !l.some(y => y.origem_id === x.id));
   let h = '';
   h += '<div id="acAvisos">' + htmlAvisosAc(v) + '</div>';   // S174b · issue 51: atualizado sozinho depois da pressão (sem redesenhar a tela)
+  if (escOS(v)){   // TapDoc 44 · issue 321: o que a OS contratou neste vaso
+    const x = escOS(v), q = (n, um, f) => n <= 0 ? (f ? 'nenhuma ' : 'nenhum ') + um : n + ' ' + um + (n > 1 ? 's' : '');
+    h += '<div class="alerta" id="acEscopoOS" style="margin:0 0 10px"><b>Contratado nesta OS:</b> ' + esc(q(x.manometro, 'manômetro', false)) + ' e ' + esc(q(x.valvula, 'válvula', true)) + '. '
+      + 'O que passar disso aparece como "fora do escopo desta visita": o envio não pede.</div>';
+  }
   // S174b · issue 51: o botão fica enquanto houver acessório da inspeção anterior ainda não trazido (antes, só com a lista vazia)
   if (pode && ant.length)
     h += '<div class="card"><b>Da inspeção anterior</b><p class="muted" style="margin:2px 0 0">' + (l.length ? 'Ainda não trazido(s): ' : '') + ant.length + ' acessório(s): ' +
