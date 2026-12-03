@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>TapCRM 14 · Comercial</title>
+<title>TapCRM 15 · Comercial</title>
 <meta name="theme-color" content="#1B6FA9">
 <!-- o ícone da aba: o "E" da Engetap dentro do arquivo (SVG), aparece em qualquer pasta; o app instalado usa os PNG de field/icons/ -->
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 512 512%22%3E%3Crect width=%22512%22 height=%22512%22 rx=%22104%22 fill=%22%231B6FA9%22/%3E%3Cg transform=%22translate(0,512) scale(1,-1) translate(256,256.5) scale(1.3) translate(-256,-256.5)%22 fill=%22%23fff%22 stroke=%22%23fff%22 stroke-width=%2222%22 stroke-linejoin=%22round%22 stroke-linecap=%22round%22%3E%3Cpath d=%22M117 414 l-1 0 0 -121 0 -120 19 0 19 0 0 -37 0 -38 121 0 121 0 -45 45 -44 45 -69 0 -69 0 0 12 0 11 90 0 89 0 0 1 0 1 -44 44 -45 44 -45 0 -45 0 0 12 0 11 99 0 99 0 0 1 0 0 -45 45 -44 45 -81 0 -80 0 0 -1z m184 -44 l30 -29 0 -1 0 -1 -88 0 -89 0 0 -75 0 -76 -11 0 -12 0 0 105 0 106 1 0 0 1 70 0 69 0 30 -30z m-19 -113 l30 -29 0 -1 0 -1 -67 0 -67 0 0 30 0 30 1 0 0 1 37 0 36 0 30 -30z m47 -114 l30 -29 0 -1 0 0 -95 0 -95 0 0 30 0 30 65 0 66 0 29 -30z%22/%3E%3C/g%3E%3C/svg%3E">
@@ -282,6 +282,10 @@ body.emQuadro .board:not(.livre){height:100%}
 .acoesPropTd{width:1%;vertical-align:middle}
 .acoesProp{display:flex;flex-direction:column;align-items:stretch;gap:4px;min-width:128px}
 .acoesProp .btn.mini{margin-left:0;width:100%;text-align:center;justify-content:center;white-space:nowrap}
+/* CRM15 (S271, issue 319): a revisão da proposta aprovada */
+.chip.revChip{background:var(--warn-soft,#FDF3E1);border-color:transparent;margin-left:4px}
+.revLista{margin:0 0 12px;padding-left:18px;font-size:13.5px;line-height:1.5}
+.revLista li{margin-bottom:4px}
 
 /* ── card ─────────────────────────────────────────── */
 .card{
@@ -1122,7 +1126,8 @@ const _CFG = window.TF_CONFIG || {};
 const SUPABASE_URL      = _CFG.SUPABASE_URL || '';
 const SUPABASE_ANON_KEY = _CFG.SUPABASE_ANON_KEY || '';
 const DEMO = !SUPABASE_URL || !SUPABASE_ANON_KEY;
-const APP_VERSION = 'CRM14';   // TapCRM 14 (S227): Rodada R29 (issue 237 parte 3, FE4) — na aba Proposta do negócio dos itens a orçar, o item que veio do TapDoc (aferição reprovada) com o selo "Sugestão do TapDoc", de onde veio e o que faltou completar; a foto do acessório lida do TapDoc; banco 318
+const APP_VERSION = 'CRM15';   // TapCRM 15 (S271, issue 319 parte 1): "Revisar a proposta aprovada" na aba Proposta — a revisão seguinte (mesmo número, versão + 1) com os itens da aprovada passa de novo pela resposta do cliente; a OS fica em espera até o escritório conferir a troca dos itens no TapFlow; banco 704 e 325
+// const APP_VERSION = 'CRM14';   // TapCRM 14 (S227): Rodada R29 (issue 237 parte 3, FE4) — na aba Proposta do negócio dos itens a orçar, o item que veio do TapDoc (aferição reprovada) com o selo "Sugestão do TapDoc", de onde veio e o que faltou completar; a foto do acessório lida do TapDoc; banco 318
 // const APP_VERSION = 'CRM13';   // TapCRM 13 (S226): Rodada R28 (issue 237 parte 2) — o card do negócio dos itens a orçar mostra a etapa da OS de fornecimento que o aceite abre sozinho ("OS · Próximo: etapa · com · desde"); banco 317
 // const APP_VERSION = 'CRM12';   // TapCRM 12 (S223): Rodada R26 (issue 237 parte 1) — o negócio dos itens a orçar que nasce da medição (na cotação, com os itens, os dados e as fotos na aba Proposta); "Próximo: etapa · com · desde" no card; "O cliente exige nota de produto (peças)?" na proposta (vai no texto do .docx e fica gravada); banco 316 e 703
 // const APP_VERSION = 'CRM11';   // TapCRM 11 (S215): Rodada R24 — issue 232 (saiu o estilo sem uso; o estilo comum vem do nucleo/telas.css T1; os nomes antigos nos comentários; nada muda na tela)
@@ -2608,11 +2613,23 @@ async function negPropostas(n, b){
       + esc(e.message) + '</div>'; return;
   }
 
+  // CRM15 (S271, issue 319 parte 1): as revisões da proposta aprovada (a OS delas fica em espera)
+  const REVS = {};
+  try{
+    const rv = await get('propostas?select=id,revisa_os_id,revisao_motivo,revisao_em&negocio_id=eq.' + n.id
+                         + '&revisa_os_id=not.is.null');
+    (rv || []).forEach(x => { REVS[x.id] = x; });
+  }catch(e){ /* banco sem a 704: a aba segue como antes */ }
+  const osNumDe = osId => (props.find(x => x.os_id === osId && x.os) || {}).os || 'da proposta';
+  const revPend = props.filter(p => REVS[p.id] && !p.os_id)
+    .sort((a, b) => (b.versao || 0) - (a.versao || 0))[0] || null;
+
   const aprovadaSemOS = props.find(p =>
-    (p.status === 'aprovada' || p.status === 'aprovada_parcial') && !p.os_id);
+    (p.status === 'aprovada' || p.status === 'aprovada_parcial') && !p.os_id && !REVS[p.id]);
 
   // CRM12 (R26, FE6): os itens a orçar que vieram da medição, com os dados e as fotos
   let h = n.orcar_os_id ? '<div class="orcBox" id="ngOrcar"><p class="nota">Carregando os itens a orçar…</p></div>' : '';
+  if (revPend) h += avisoRevisao(revPend, REVS[revPend.id], osNumDe(REVS[revPend.id].revisa_os_id));
   if (props.length){
     h += '<div class="secTit" style="margin-top:0">Propostas deste negócio</div>'
       +  '<div style="overflow-x:auto"><table class="tbl"><thead><tr>'
@@ -2620,7 +2637,10 @@ async function negPropostas(n, b){
       +  '<th>Itens</th><th>Documento</th><th></th></tr></thead><tbody>'
       + props.map(p => '<tr>'
           + '<td class="mono">' + esc(p.numero_exibicao || rotuloProposta(p.numero, p.versao)) + '</td>'
-          + '<td>' + esc(rotuloSituacaoProposta(p.status)) + (p.os ? ' · OS ' + esc(p.os) : '') + '</td>'
+          + '<td>' + esc(rotuloSituacaoProposta(p.status)) + (p.os ? ' · OS ' + esc(p.os) : '')
+          + (REVS[p.id] ? ' <span class="chip revChip">revisão da aprovada'
+              + (!p.os_id && revPend && revPend.id === p.id ? ' · OS ' + esc(osNumDe(REVS[p.id].revisa_os_id)) + ' em espera' : '')
+              + '</span>' : '') + '</td>'
           + '<td class="num">' + BRL(p.valor_total) + '</td>'
           + '<td class="num">' + p.itens + '</td>'
           // S28: "Registrar envio" continua aparecendo sem documento (a proposta
@@ -2666,6 +2686,7 @@ async function negPropostas(n, b){
     +  '<div id="npMonta"></div>';
 
   b.innerHTML = h;
+  b.querySelectorAll('[data-revos]').forEach(x => x.addEventListener('click', () => abrirOSPorId(x.dataset.revos)));
   if (n.orcar_os_id) pintarOrcarNegocio(n);
   ctrBlocoCriar(n, props, b).catch(() => {});   // C1 · "Criar contrato"
 
@@ -2691,6 +2712,15 @@ async function negPropostas(n, b){
       if (p.status === 'emitida' && !p.enviada_em) esmaecer(b2);
       else b2.addEventListener('click', () => modalAprovacao(ctx, null, p));
       pilha.appendChild(b2);
+    }
+    // CRM15 (S271, issue 319 parte 1): a aprovada que virou OS se revisa daqui (a última versão do número)
+    const ultimaDoNumero = !props.some(x => x.numero === p.numero && (x.versao || 0) > (p.versao || 0));
+    if (p.status === 'aprovada' && p.os_id && ultimaDoNumero && !revPend && podeEditarPropostaNeg()){
+      const b3 = document.createElement('button');
+      b3.className = 'btn mini'; b3.type = 'button'; b3.textContent = 'Revisar a proposta aprovada';
+      b3.addEventListener('click', () => modalRevisarAprovada(n, p));
+      if (p.respondida){ const s = document.createElement('div'); s.innerHTML = seloAprov(p.resposta); pilha.appendChild(s); }
+      pilha.appendChild(b3);
     }
     if (pilha.children.length) td.appendChild(pilha);
     else if (p.respondida){
@@ -2729,6 +2759,65 @@ async function negPropostas(n, b){
     monta();
   }
   await montarProposta(n, props);
+}
+
+// ════════════════════════════════════════════════════════════════════════════
+// CRM15 (S271, issue 319 parte 1) · REVISAR A PROPOSTA APROVADA COM A OS ABERTA
+// ----------------------------------------------------------------------------
+// D1: a revisão (mesmo número, versão + 1) nasce com os itens da aprovada e passa de novo pelo
+// envio e pela resposta do cliente — a montagem abaixo a abre para mexer, como qualquer proposta
+// ainda não enviada. D4: enquanto isso a OS fica em espera (o celular não inicia). Aprovada, o
+// escritório confere a troca dos itens no TapFlow (D5, D6); recusada, o TapFlow segue com os
+// itens da aprovada. D7: os indicadores contam a decisão da revisão, na data dela. O banco
+// confere tudo de novo (704, 325); a tela só explica.
+// ════════════════════════════════════════════════════════════════════════════
+function avisoRevisao(rp, rv, osNum){
+  const rot = esc(rotuloProposta(rp.numero, rp.versao));
+  const mot = rv && rv.revisao_motivo ? '<div class="nota" style="margin-top:6px">Motivo: ' + esc(rv.revisao_motivo) + '</div>' : '';
+  const irOS = '<div style="margin-top:10px"><button class="btn mini" type="button" data-revos="' + esc(rv.revisa_os_id)
+    + '" style="margin-left:0">Abrir a OS ' + esc(osNum) + ' no TapFlow</button></div>';
+  if (rp.status === 'aprovada')
+    return '<div class="aviso ok" id="npRevAviso"><b>O cliente aprovou a ' + rot + '.</b> Falta o escritório conferir no TapFlow '
+      + 'a troca dos itens da OS ' + esc(osNum) + ': ela sai da espera depois disso.' + mot + irOS + '</div>';
+  if (rp.status === 'reprovada')
+    return '<div class="aviso" id="npRevAviso"><b>O cliente não aprovou a ' + rot + '.</b> A OS ' + esc(osNum)
+      + ' continua em espera: no TapFlow, o escritório segue com os itens da proposta aprovada antes '
+      + '(ou monte outra revisão aqui).' + mot + irOS + '</div>';
+  return '<div class="aviso" id="npRevAviso"><b>A ' + rot + ' revisa a proposta aprovada.</b> A OS ' + esc(osNum)
+    + ' fica <b>em espera</b> até o cliente responder esta revisão: a agenda e a equipe continuam, e o campo não inicia. '
+    + 'Mexa nos itens em "Montar uma proposta", gere o documento, registre o envio e a resposta do cliente, como sempre.'
+    + mot + irOS + '</div>';
+}
+
+function modalRevisarAprovada(n, p){
+  const rot = rotuloProposta(p.numero, p.versao), rotN = rotuloProposta(p.numero, (p.versao || 1) + 1);
+  abrirModal('Revisar a ' + rot + ' (aprovada)?',
+      '<p class="nota" style="margin-top:0">Use quando o cliente pediu mudança numa proposta já aprovada, com a OS aberta. O que acontece:</p>'
+    + '<ul class="revLista">'
+    + '<li>Nasce a <b>' + esc(rotN) + '</b>, com os itens da aprovada. Você mexe no que mudou, gera o documento, '
+    +   'registra o envio e a resposta do cliente, como sempre.</li>'
+    + '<li>A <b>OS ' + esc(p.os || '') + '</b> fica <b>em espera</b>: a agenda e a equipe continuam; no celular, o campo não consegue iniciar.</li>'
+    + '<li>Quando o cliente aprovar, o escritório confere no TapFlow a troca dos itens da OS. Item que sai e já foi feito em campo '
+    +   'trava a troca; a medição em rascunho é anulada.</li>'
+    + '<li>Os indicadores passam a contar a aprovação nova, na data dela.</li></ul>'
+    + '<div class="campo"><label for="rvMot">Motivo (obrigatório)</label>'
+    + '<textarea id="rvMot" rows="3" placeholder="ex.: o cliente desativou o vaso antigo e pediu 5 vasos novos"></textarea></div>'
+    + '<p class="dica">Fica no histórico do negócio e da OS com o seu nome, a data e o motivo.</p>'
+    + '<div class="dica" id="rvMsg" style="color:var(--crit)"></div>',
+    [{ label:'Cancelar', onClick: () => fecharModal() },
+     { label:'Revisar a proposta', pri:true, onClick: async () => {
+        const mot = (document.getElementById('rvMot').value || '').trim();
+        const msg = document.getElementById('rvMsg');
+        if (mot.length < 5){ msg.textContent = 'Escreva o motivo (pelo menos 5 letras): ele fica no histórico.'; return; }
+        try{
+          const r = DEMO ? { rotulo: rotN, os: p.os } : await rpc('tf_proposta_revisar_aprovada', { p_proposta_id: p.id, p_motivo: mot });
+          fecharModal();
+          toast((r.rotulo || rotN) + ' montada com os itens da aprovada. A OS ' + (r.os || '') + ' ficou em espera.', 'ok');
+          _propLimpa = false;
+          await negPropostas(n, document.getElementById('dBody'));
+          carregar().catch(() => {});
+        }catch(e){ msg.textContent = e.message; }
+     }}]);
 }
 
 // ════════════════════════════════════════════════════════════════════════════
