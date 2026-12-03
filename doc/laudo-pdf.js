@@ -584,7 +584,8 @@ function espessuras(d) {
   });
 }
 
-/** S251 · issue 260 (LP10): os campos mínimos do laudo, para o leitor do laudo anterior (doc/leitor-laudo.js, LeitorLaudo.ler). */
+/** S251 · issue 260 (LP10): os campos mínimos do laudo, para o leitor do laudo anterior (doc/leitor-laudo.js, LeitorLaudo.ler);
+ *  S274 (LP13): também a plaqueta, o material e o S, os componentes e as válvulas (o leitor L2 os lê). Mude junto com o lerDados. */
 function dadosEscondidos(x) {
   const k = (x.cams.length <= 1 ? x.cams[0] : null) || {}, dia = v => v ? String(v).slice(0, 10) : null;
   const num = v => v == null || v === '' || !Number.isFinite(Number(v)) ? null : Number(v);
@@ -595,6 +596,30 @@ function dadosEscondidos(x) {
     fluido: x.cams.length <= 1 ? k.fluido || null : null, classe_fluido: x.cams.length <= 1 ? k.classe_fluido || null : null,
     p_operacao_mpa: x.cams.length <= 1 ? num(k.p_operacao_max_mpa) : null, volume_m3: num(x.volume),
     tem_memoria_calculo: true, tag: x.V.tag || null, numero_tap: x.numeroTap || null };
+  // S274 · issue 260, parte 2 (LP13): a plaqueta, o material e o S, os componentes com a menor espessura medida (sem a corrosão) e as
+  // válvulas com o ajuste. Vaso de várias câmaras: a plaqueta e os componentes ficam de fora (por câmara, digitados, como a PMTA).
+  const pos = v => { const n = num(v); return n != null && n > 0 ? n : null; };
+  o.pmta_plaqueta_mpa = x.cams.length <= 1 ? pos(k.pmta_plaqueta_mpa != null ? k.pmta_plaqueta_mpa : x.V.pmta_plaqueta_mpa) : null;
+  const mt = x.mat || {};
+  o.material = mt.especificacao ? { id: mt.id || null, especificacao: mt.especificacao, forma: mt.forma || null } : null;
+  o.s_mpa = pos(x.S);
+  if (x.cams.length <= 1) {
+    const NOME = { costado: 'Costado', conico: 'Cone', eliptico: 'Tampos', torisferico: 'Tampos', hemisferico: 'Tampos', plano: 'Tampos', janela: 'Janela' };
+    const grupos = [];
+    (x.rcomps || []).forEach(rc => {
+      const c = x.compDe(rc.componente_id) || { tipo: rc.tipo, nome: rc.nome }, t = pos(rc.t_min_mm);
+      if (t == null) return;
+      const g = geoDe(x.V, c), mm = v => pos(v) == null ? null : Math.round(Number(v) * 100) / 100;
+      const q = { tipo: c.tipo || rc.tipo, r_mm: mm(g.R), l_mm: mm(g.L), d_mm: mm(g.d), fator_c: pos(g.C), alfa_graus: pos(g.alfaGraus), eficiencia_junta: pos(g.E) };
+      const ch = JSON.stringify(q), gr = grupos.find(z => z.ch === ch);
+      if (gr) { gr.c.t_min_mm = Math.min(gr.c.t_min_mm, t); gr.n++; }
+      else grupos.push({ ch, n: 1, nome: c.nome || rc.nome || null, c: Object.assign(q, { t_min_mm: t }) });
+    });
+    o.componentes = grupos.map(gr => { const c = { tipo: gr.c.tipo, nome: gr.n > 1 ? NOME[gr.c.tipo] || gr.nome : gr.nome };
+      Object.keys(gr.c).forEach(k2 => { if (k2 !== 'tipo' && gr.c[k2] != null) c[k2] = gr.c[k2]; }); return c; });
+  } else o.componentes = null;
+  o.valvulas = (x.acs || []).filter(a => (a.tipo === 'valvula_seguranca' || a.tipo === 'valvula_alivio') && ['ausente', 'retirado'].indexOf(a.situacao) < 0
+    && pos(a.pressao_ajuste_mpa) != null).map(a => ({ tag: a.tag || null, ajuste_mpa: pos(a.pressao_ajuste_mpa) }));
   return 'TAPDOC-LAUDO:' + JSON.stringify(o);
 }
 function montar(d, opc) {
@@ -1430,7 +1455,7 @@ function montar(d, opc) {
       subject: 'NR-13 · ' + (PRT ? 'Prontuário (Reconstituído) · ' : '') + (V.tag || '') + ' · modelo ' + ((d.modelo || {}).versao || '—'),
       // S251 · issue 260 (LP10): o relatório com número leva os campos mínimos do laudo anterior escondidos nas palavras-chave do PDF;
       // na próxima inspeção, o leitor do TapDoc (leitor-laudo.js) os lê com certeza. Nada muda no que se vê.
-      keywords: opc.numero && !PRT ? dadosEscondidos({ d, V, R, I, cams, numero, pmtaVaso, volume, plh, numeroTap, fim, empresa: empresaM.nome }) : undefined },
+      keywords: opc.numero && !PRT ? dadosEscondidos({ d, V, R, I, cams, numero, pmtaVaso, volume, plh, numeroTap, fim, empresa: empresaM.nome, mat, S, rcomps, compDe, acs: d.acessorios || [] }) : undefined },
     watermark: opc.marca ? { text: opc.marca, color: '#B42318', opacity: 0.12, bold: true, fontSize: opc.marca.length > 12 ? 38 : 70 } : undefined,
     // S263 · issue 295: o fundo de todas as páginas (a faixa azul em cima, a faixa azul-escura embaixo, o logo d'água)
     background: (pag, tam) => [{ canvas: [{ type: 'rect', x: 0, y: 0, w: tam.width, h: 6, color: AZN }, { type: 'rect', x: 0, y: tam.height - 30, w: tam.width, h: 30, color: NAVY }] },
@@ -1496,6 +1521,6 @@ function montar(d, opc) {
   };
 }
 
-const LaudoPDF = { motivoEtapa1, obsEtapa1, ciclosFeitos, textoUmCiclo, montar, fotosDoLaudo, anexosDoLaudo, documentosAfericao, espessuras, memoria, geoDe, fmt, dimsImg, grade1mais2, indicadoMedio, logoEngetap: LOGO_ENGETAP, seloEngetap: SELO_ENGETAP, cidadeLaudo, prazoReduzido, prazosNorma, prazoRotulo, prazosRedTxt, pressaoAbaixo, tipoRec, semFrase, pressaoVars, dataAfericao, versao: 'R06a-S186-2026-12-02', dadosEscondidos };
+const LaudoPDF = { motivoEtapa1, obsEtapa1, ciclosFeitos, textoUmCiclo, montar, fotosDoLaudo, anexosDoLaudo, documentosAfericao, espessuras, memoria, geoDe, fmt, dimsImg, grade1mais2, indicadoMedio, logoEngetap: LOGO_ENGETAP, seloEngetap: SELO_ENGETAP, cidadeLaudo, prazoReduzido, prazosNorma, prazoRotulo, prazosRedTxt, pressaoAbaixo, tipoRec, semFrase, pressaoVars, dataAfericao, versao: 'R06a-S187-2026-12-03', dadosEscondidos };
 if (typeof module !== 'undefined' && module.exports) module.exports = LaudoPDF; else raiz.LaudoPDF = LaudoPDF;
 })(typeof window !== 'undefined' ? window : globalThis);
