@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1">
 <meta name="theme-color" content="#1B6FA9">
-<title>TapField · S77</title>
+<title>TapField · S78</title>
 
 <!-- ── app instalável (PWA) ──────────────────────────────────────────────────
      Instalado, o app abre sem a barra do navegador, sobrevive a fechar a aba e
@@ -144,6 +144,12 @@ main{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:12px 12px 2
 .etapa b{display:block;font-size:14.5px;line-height:1.3}
 .etapa small{display:block;font-size:12.5px;color:var(--ink-3);margin:2px 0 7px;line-height:1.4}
 .chip.alt{background:var(--warn-soft);color:var(--warn)}
+/* S78 (issue 319, D4): a OS em espera pela revisão da proposta */
+.chip.espera{background:var(--warn-soft);color:var(--warn);font-weight:600}
+.painel.espFaixa{background:var(--warn-soft);border-color:transparent}
+.painel.espFaixa .et{color:var(--warn)}
+.painel.espFaixa .btn[disabled]{background:#E4E7E9;border-color:#E4E7E9;color:#6B757B;cursor:not-allowed}
+.espNota{font-size:13px;color:var(--ink-3);line-height:1.5;margin:4px 2px 0}
 .chip.risc{background:var(--warn-soft);color:var(--warn)}
 .osCard.sitAtr{border-left-color:var(--crit)}
 .osCard.sitRis{border-left-color:var(--warn)}
@@ -711,7 +717,8 @@ main{padding-bottom:28px}   /* S36: sem o botão flutuante */
 const SUPABASE_URL      = 'https://ewthwgkgwzgutvxkwqfd.supabase.co';
 const SUPABASE_ANON_KEY = 'sb_publishable_W987XKBK3Oo2aQ7FJyq9_w_qWrSg_E4';   // a "Publishable key" (sb_publishable_...)
 
-const APP_VERSION = 'S77';   // S77 (S257 · issue 281): ao abrir com sinal, o celular baixa sozinho as OS no nome da pessoa e a coleta do TapDoc de cada OS em que ela está na T06 (a página do TapDoc escondida, uma por vez; a mesma OS de novo só depois de 30 min)
+const APP_VERSION = 'S78';   // S78 (S271 · issue 319 parte 1, D4): a OS em espera pela revisão da proposta aparece na lista com "Aguardando revisão da proposta" e o "Iniciar" fica cinza; a coleta já guardada no celular continua (o escritório decide o que aproveitar)
+// const APP_VERSION = 'S77';   // S77 (S257 · issue 281): ao abrir com sinal, o celular baixa sozinho as OS no nome da pessoa e a coleta do TapDoc de cada OS em que ela está na T06 (a página do TapDoc escondida, uma por vez; a mesma OS de novo só depois de 30 min)
 // const APP_VERSION = 'S76';   // S76 (S256 · issue 280): sem sinal, o Trabalho e a OS abrem do que ficou guardado no celular (a faixa "Sem sinal · lista de HH:MM"), e as coletas do TapDoc guardadas aparecem em "Inspeções guardadas neste celular"; o guardado é por pessoa e sai no "Sair"
 // const APP_VERSION = 'S75';   // S75 (S235 · issue 257): a visita de contrato abre o TapDoc — o cartão "Dia de campo" do Hoje e a T06 "Executar a inspeção" da OS de contrato ganham "Abrir a inspeção (TapDoc)" (antes só a OS de inspeção comum tinha o botão)
 // const APP_VERSION = 'S74';   // S74 (S227): Rodada R29 (issue 237 parte 3, FE4) — a sugestão do TapDoc na medição: a válvula ou o manômetro que vai para "substituir" (aferição reprovada) aparece em "Item a orçar" com o selo "Sugestão do TapDoc", o que falta e "Completar"/"Conferir" (tf_osmed_orcar_completar, pela fila); a foto do acessório vem do TapDoc
@@ -776,6 +783,7 @@ const LS = {
 // sem uso há 30 dias é apagado na abertura. Só lista e OS: nada de RH, ponto ou documentos.
 const K_OFF = 'tff_off_';          // + id da pessoa → { em, lista, dia, atr, apo, nomes, os: { <os_id>: {...} } }
 const OFF_OS_MAX = 15;             // as 15 OS abertas mais recentes
+let ESPERA_F = {};   // S78 (issue 319, D4): as OS em espera pela revisão da proposta (tf_os_esperas), guardadas para abrir sem sinal
 let OFF_EM = null;                 // a hora da lista guardada que está na tela (null = a lista veio do servidor)
 function offChave(){ const id = meuId(); return id ? K_OFF + id : null; }
 function offLer(){ const k = offChave(); return k ? LS.get(k, null) : null; }
@@ -1522,7 +1530,9 @@ async function carregar(silencioso){
       rpc('tf_ponto_meu_dia', {}).then(ptGuardar).catch(() => null),
       ptCarregarPend(), ptCarregarDatas(), ptCarregarFech(), ptCarregarSaude(), ptPushEstado(), ptCarregarGov(),
       rpc('tf_insp_participacao_pendentes', {}).then(x => { PARTIC = Array.isArray(x) ? x : []; }).catch(() => { PARTIC = []; }),   // S57 · A8 (sem a 421, nada aparece)   // S43 · ponto (sem a 601, nada aparece) · S45 · datas a negociar (sem a 606, nada aparece)
-      carregarEscaladas() ]).then(x => ({ x }), e => ({ e }));   // S15 · ela trata o próprio erro
+      carregarEscaladas(),
+      rpc('tf_os_esperas', {}).then(x => { const mm = {}; (x || []).forEach(o => { mm[o.os_id] = o; }); ESPERA_F = mm; }).catch(() => {})   // S78 · issue 319 (sem a 325, nada muda)
+    ]).then(x => ({ x }), e => ({ e }));   // S15 · ela trata o próprio erro
     const [lst, dia, atr, reag, seg, apo] = await Promise.all([
       get('v_os_campo?select=*&order=coluna_ordem,numero'),
       get('v_meu_dia?select=*').catch(() => []),   // sem roteiro, o app segue igual
@@ -1555,7 +1565,7 @@ async function carregar(silencioso){
     falhaCarga = null;
     // S76 · OF1: a lista que acabou de chegar fica guardada no aparelho (por pessoa) para abrir sem sinal
     OFF_EM = null;
-    offGravar(g => { g.em = Date.now(); g.lista = listaOS; g.dia = MEU_DIA; g.atr = ATRASADAS; g.apo = APOIO_ATR; });
+    offGravar(g => { g.em = Date.now(); g.lista = listaOS; g.dia = MEU_DIA; g.atr = ATRASADAS; g.apo = APOIO_ATR; g.espera = ESPERA_F; });
     setTimeout(() => { offPreBaixar().catch(e => console.error('[preBaixar]', e)); }, 1500);   // S77 · OF5
     pararRecon(); setConn('ok','conectado');
     if (tela === 'lista') pintarLista();
@@ -1572,7 +1582,7 @@ async function carregar(silencioso){
     else if (!listaOS.length || OFF_EM){
       const g = offLer();
       if (g && g.lista){
-        listaOS = g.lista || []; MEU_DIA = g.dia || []; ATRASADAS = g.atr || []; APOIO_ATR = g.apo || [];
+        listaOS = g.lista || []; MEU_DIA = g.dia || []; ATRASADAS = g.atr || []; APOIO_ATR = g.apo || []; ESPERA_F = g.espera || {};
         OFF_EM = g.em || Date.now();
         if (g.nomes && !Object.keys(NOMES).length) Object.assign(NOMES, g.nomes);
         setConn('off', 'sem sinal');
@@ -2200,6 +2210,7 @@ function cardOS(o, outro){
     else if (d === 0) chips.push('<span class="chip atr">vence hoje</span>');
   }
   if (o.tarefa_atual_lock) chips.push('<span class="chip eu">assumida</span>');
+  if (ESPERA_F[o.os_id]) chips.unshift('<span class="chip espera">⏸ aguardando revisão da proposta</span>');   // S78 · issue 319 (D4)
   // S36 · N1d2: a etapa aparece UMA vez (a linha da tarefa, abaixo); sem o
   // chip da coluna e sem o "Nd" de dias na coluna
 
@@ -2697,10 +2708,29 @@ function pintarOS(){
   // S15: as outras etapas vêm por último, depois da etapa atual. Não entram
   // quando o levantamento está na fila (a tela inteira é o aviso da fila).
   try{
-    if (tela !== 'os' || !atual || document.getElementById('bFl')) return;
+    if (tela !== 'os' || !atual || document.getElementById('bFl') || document.getElementById('espFaixa')) return;   // S78: na espera, sem etapas
     const pe = painelEtapas();
     if (pe) document.getElementById('main').appendChild(pe);
   }catch(e){ console.error('[etapas]', e); }
+}
+
+/** S78 (S271 · issue 319, D4): a faixa da OS em espera e o "Iniciar" cinza. A coleta que o celular já tinha guardado
+ *  continua (o banco não recusa o que sobe da fila): o escritório vê "coleta feita depois da espera" e decide. */
+function pintarOSEspera(m, os, t){
+  const e = ESPERA_F[os.os_id] || {};
+  const f = document.createElement('div');
+  f.className = 'painel espFaixa'; f.id = 'espFaixa';
+  f.innerHTML = '<div class="et">Aguardando revisão da proposta</div><h2></h2><p></p>'
+    + '<button class="btn" type="button" id="bIniciarEsp" disabled>Iniciar</button>';
+  f.querySelector('h2').textContent = t ? t.nome : (os.tarefa_atual || 'OS ' + os.numero);
+  f.querySelector('p').textContent = 'Os itens desta OS podem mudar (' + (e.revisao || 'revisão da proposta')
+    + '). Não inicie: o escritório libera quando o cliente responder.';
+  m.appendChild(f);
+  const n = document.createElement('p');
+  n.className = 'espNota';
+  n.textContent = 'Sem sinal: se você já tinha baixado esta OS, a coleta feita continua guardada no celular. '
+    + 'Ao sincronizar, o escritório recebe o aviso e decide o que aproveitar.';
+  m.appendChild(n);
 }
 
 function pintarOSBase(){
@@ -2708,6 +2738,8 @@ function pintarOSBase(){
   const t = tarefas.find(x => x.tarefa_id === os.tarefa_atual_id);
   const m = document.getElementById('main');
   m.innerHTML = '';
+  // S78 (S271 · issue 319, D4): a OS em espera pela revisão da proposta — os itens podem mudar; o campo não inicia
+  if (ESPERA_F[os.os_id]){ pintarOSEspera(m, os, t); return; }
   // S39 · os extras vêm PRIMEIRO na inspeção: é o que o inspetor tem na mão
   // enquanto anda pela planta, e não pode depender de em que etapa a OS está.
   // S73 (R26, issue 237, FE3): o "Lançar extra" saiu — o que precisa de orçamento vai na medição ("+ Item a orçar").
