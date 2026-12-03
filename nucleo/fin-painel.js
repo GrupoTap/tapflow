@@ -1,4 +1,5 @@
-/* nucleo/fin-painel.js · FP7 (S247, issue 264: no "Precisa de ação", as contas do cartão numa linha por fatura — o clique abre Cartões
+/* nucleo/fin-painel.js · FP8 (S276, issue 324: o saldo da conta pré-paga do combustível — o Infleet Pay — aparece ao lado da reserva, fora do
+   "Saldo nas contas"; banco 538) · FP7 (S247, issue 264: no "Precisa de ação", as contas do cartão numa linha por fatura — o clique abre Cartões
    nela —, a conta que espera a fatura fora dos vencidos e o "conferir este canhoto" depois de 2 faturas; banco 535) · FP6 (S245, issue 263: o "A faturar" no "Vai faltar dinheiro?" — toda OS aberta e a conta sem nota faturadas até o fim do mês ou até o dia limite da nota do cliente e recebidas pelo prazo dele; o cartão da meta) · FP5 (S236) · FP4 (S213, Rodada R16: os avisos sem número de SQL, issue 97) · FP3 (S209, Rodada R14: a reserva = a soma das caixinhas, issue 93; os botões que voltavam ao Painel e o "Precisa de ação" com clique, issue 188) · FP2 (S189: a linha da meta de recebimento no "Entrou × saiu", só quando FINPM.metaEntrou existe) · FP1 (S188) — os quadros do Painel Financeiro e das Projeções do TapFin.
  * Movido do fin/index.html (F21) sem mudar o código, para o TapGestão (aba Reunião) usar os MESMOS gráficos
  * (decisão RE9 do Bruno, 17/11/2026, processos/tapgestao-reuniao-desenho.md). Mudou um gráfico? Muda aqui, e vale
@@ -278,8 +279,11 @@ const fpmProjSemData = () => fpmProjLista().filter(o => !o.m);   // FP6: na regr
 const fpmReservas = () => {
   const R = FINPM.pm && FINPM.pm.reserva;
   if (R && Array.isArray(R.caixinhas)) return [{ nome: 'caixinhas', papel: 'reserva', saldo: Number(R.total) || 0, saldo_inicial: 1, caixinhas: R.caixinhas }];
-  return (FINPM.pm.contas || []).filter(c => c.papel !== 'operacional');
+  return (FINPM.pm.contas || []).filter(c => c.papel === 'reserva');
 };
+// FP8 (S276, issue 324, IP1/IP5): a conta pré-paga do combustível (o Infleet Pay) fica ao lado da reserva, fora do "Saldo nas contas"
+const fpmPrePagas = () => (FINPM.pm.contas || []).filter(c => c.papel === 'pre_paga');
+const fpmPreTxt = c => 'pré-pago ' + esc(c.nome) + ' ' + esc(fpmK(Number(c.saldo) || 0)) + (Number(c.saldo_inicial) ? '' : ' <small>(sem saldo inicial)</small>');
 // o nome de cada caixinha com o saldo (ao passar o mouse)
 const fpmResTip = c => c.caixinhas ? c.caixinhas.map(x => x.nome + ': ' + BRL(Number(x.saldo) || 0)).join(' · ') || 'nenhuma caixinha' : c.nome + ': ' + BRL(Number(c.saldo) || 0);
 const fpmResNome = c => c.caixinhas ? 'nas caixinhas' : c.nome.replace(/^Banco /, '');
@@ -1076,7 +1080,8 @@ function fpmTiles(k){
     + t('', 'Saldo nas contas', atual ? esc(BRL(saldo)) : '—', '',
         atual ? barraContas + '<span class="fpmCmp">' + contas.map((c, j) => '<i class="fpmDot" style="background:' + (segs.find(g => g.nome === c.nome.replace(/^Banco /, '')) || { cor: '#C7DCEB' }).cor + ';width:7px;height:7px"></i> ' + esc(c.nome.replace(/^Banco /, '')) + ' ' + esc(fpmK(Number(c.saldo) || 0))
                   + (Number(c.saldo_inicial) ? '' : ' <small>(sem saldo inicial)</small>')).join(' · ')
-                  + fpmReservas().map(c => '<br><span data-tip="' + esc(fpmResTip(c)) + '" title="' + esc(fpmResTip(c)) + '">reserva ' + esc(fpmResNome(c)) + ' ' + esc(fpmK(Number(c.saldo) || 0)) + fpmResSemIni(c) + '</span>').join('') + '</span>'
+                  + fpmReservas().map(c => '<br><span data-tip="' + esc(fpmResTip(c)) + '" title="' + esc(fpmResTip(c)) + '">reserva ' + esc(fpmResNome(c)) + ' ' + esc(fpmK(Number(c.saldo) || 0)) + fpmResSemIni(c) + '</span>').join('')
+                  + fpmPrePagas().map(c => '<br><span class="fpmPre" title="Só para combustível: fica fora do saldo nas contas">' + fpmPreTxt(c) + '</span>').join('') + '</span>'
               : '<span class="fpmCmp">o saldo só existe a partir da data de corte</span>');
 }
 
@@ -1359,7 +1364,8 @@ function fpmPagar(){
     + (R30.n ? '<div class="fpmChamada" style="margin-top:8px"><div>⚠ Ainda <b>não lançadas</b> e vencendo nestes 30 dias: ' + finPlural(R30.n, 'recorrência', 'recorrências') + ' (' + esc(BRL(R30.v)) + ') — '
         + esc(R30.nomes) + '. Não estão somadas aqui.</div><button type="button" class="btn" data-ir="fincr">Ver em Projeções →</button></div>' : '')
     + (D.P.length ? '<p class="fpmPq" style="margin:6px 0 0">Maiores a pagar: ' + D.P.slice().sort((a, b) => b.v - a.v).slice(0, 4).map(a => esc(a.q) + ' ' + esc(fpmK(a.v))).join(' · ') + '. A provisão mensal (reserva) não entra.</p>' : '')
-    + (fpmReservas().length ? '<p class="fpmPq" style="margin:4px 0 0">Fora daqui: ' + fpmReservas().map(c => '<span data-tip="' + esc(fpmResTip(c)) + '">' + (c.caixinhas ? 'a reserva nas caixinhas' : esc(c.nome)) + ' ' + esc(fpmK(Number(c.saldo) || 0)) + fpmResSemIni(c) + '</span>').join(' · ') + '.</p>' : '')
+    + (fpmReservas().length || fpmPrePagas().length ? '<p class="fpmPq" style="margin:4px 0 0">Fora daqui: ' + fpmReservas().map(c => '<span data-tip="' + esc(fpmResTip(c)) + '">' + (c.caixinhas ? 'a reserva nas caixinhas' : esc(c.nome)) + ' ' + esc(fpmK(Number(c.saldo) || 0)) + fpmResSemIni(c) + '</span>')
+        .concat(fpmPrePagas().map(c => '<span class="fpmPre">o ' + fpmPreTxt(c) + ' (só para combustível)</span>')).join(' · ') + '.</p>' : '')
     + '</div>';
 }
 
