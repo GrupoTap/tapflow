@@ -232,7 +232,8 @@ table.afLeit input{width:72px} table.afLeit td,table.afLeit th{padding:3px 6px;t
 
 <script>
 'use strict';
-const VERSAO = 'TapDoc E79';   // E79 (S277 · issue 273; banco 470): a placa de desenquadramento no quadro "Placas" da OS (placa-pdf.js P3: 140 × 90 mm, amarelo e preto, a frase e a transcrição do item aprovadas pelo PLH em Textos do laudo, a faixa com a identificação, o tipo, o nº R e a data, o QR code do TapWeb), só com a Nota Técnica assinada; baixar a placa conclui a T15 da OS de desenquadramento
+const VERSAO = 'TapDoc E80';   // E80 (S279 · issue 327; banco 472): a aferição NÃO CONFORME não fala em lacre — o cartão da revisão e da conferência, o "Corrigir dados" e a lista de acessórios sem o lacre; laudo-pdf.js S188: o certificado e o relatório só citam o lacre com resultado CONFORME
+// const VERSAO = 'TapDoc E79';   // E79 (S277 · issue 273; banco 470): a placa de desenquadramento no quadro "Placas" da OS (placa-pdf.js P3: 140 × 90 mm, amarelo e preto, a frase e a transcrição do item aprovadas pelo PLH em Textos do laudo, a faixa com a identificação, o tipo, o nº R e a data, o QR code do TapWeb), só com a Nota Técnica assinada; baixar a placa conclui a T15 da OS de desenquadramento
 // const VERSAO = 'TapDoc E78';   // E78 (S274 · issue 260, parte 2; banco 469): o PDF do laudo anterior preenche também o opcional — a PMTA de plaqueta (só do laudo novo), o S, o material (pelo catálogo) e as listas de componentes (costado e tampos com R/L/d, E e t mín) e de válvulas com o ajuste (leitor-laudo.js L2; lista já digitada e diferente: "o PDF traz N"); laudo-pdf.js S187 grava esses campos escondidos no laudo novo (LP13)
 // const VERSAO = 'TapDoc E77';   // E77 (S273 · issue 321; banco 468): na preparação, "O que aferir em cada vaso" — as caixas marcadas pelas linhas de calibração da OS; a linha sem vaso ligada aqui aos vasos (a preparação não conclui com linha solta); o vaso com mais acessórios do que a linha escolhe quais
 // const VERSAO = 'TapDoc E76';   // E76 (S269 · issue 315; banco 467): no desenho do vaso, "Mais cores…" abre o seletor de cores do navegador; a cor personalizada (o código #rrggbb) fica gravada no vaso ou no modelo e aparece como "● Personalizada"; mapa-3d.js M4
@@ -1327,7 +1328,7 @@ function afCorForm(x){
     + '<option value="' + esc(x.padrao_id || '') + '" selected>' + esc(x.padrao || 'sem padrão') + '</option></select></label>'
     + ent('marca', 'Marca', x.marca, 130)
     + (x.tipo === 'manometro' ? ent('faixa_ini', 'Escala de', x.faixa_ini, 70) + ent('faixa_fim', 'até', x.faixa_fim, 70) + ent('resolucao', 'Resolução', x.resolucao, 70) : '')
-    + ent('lacre_colocado', 'Lacre colocado', x.lacre_colocado, 100) + ent('validade_meses', 'Lembrete (meses)', x.validade_meses || 24, 70)
+    + (x.resultado === 'reprovado' ? '' : ent('lacre_colocado', 'Lacre colocado', x.lacre_colocado, 100)) + ent('validade_meses', 'Lembrete (meses)', x.validade_meses || 24, 70)
     + '<button class="btn mini" data-afexc="' + esc(x.id) + '" style="margin-left:auto">Excluir aferição</button></div>'
     + '<p class="muted" style="margin:4px 0 0">Grava ao sair do campo. Fica registrado o antes, o depois, quem e quando. O padrão só troca por outro válido na data da aferição; trocar o padrão, a escala ou o lacre refaz a conta.</p>'
     + afCorLeiturasHtml(x);
@@ -1440,7 +1441,8 @@ async function cartaoAfericoes(ins){
     return '<div class="afCard ' + (vv ? 'valvula' : 'manometro') + '" id="afcard-' + esc(x.id) + '"' + (x.grave ? ' style="background:#FDECEA"' : '') + '><table class="afRes">'
       + '<tr class="afCab" data-aftog="' + esc(x.id) + '" aria-expanded="' + (ab ? 'true' : 'false') + '"><td style="width:130px">' + afNumCel(x) + '</td><td>'
       + '<div class="afTit">' + (vv ? 'Válvula de segurança' : 'Manômetro') + '</div>' + esc(x.acessorio || '') + '<div class="muted">' + esc(x.por || '') + '</div>'
-      + '<div class="afLacre">Lacre colocado: <b>' + esc(x.lacre_colocado || 'não informado') + '</b>' + '</div></td><td>' + res(x)
+      // E80 · issue 327 (Bruno, 04/12): o reprovado não é lacrado — o cartão não fala em lacre
+      + (x.resultado === 'reprovado' ? '' : '<div class="afLacre">Lacre colocado: <b>' + esc(x.lacre_colocado || 'não informado') + '</b>' + '</div>') + '</td><td>' + res(x)
       + (x.grave ? ' <span class="chip s-grave">grave</span>' : '') + ((x.correcoes || []).length ? ' <span class="chip s-em_conferencia">corrigido</span>' : '') + '</td><td>' + esc(x.padrao || '—') + '</td><td>'
       // E72 · issue 293: o lembrete interno também na válvula (24 meses de padrão); nunca sai no certificado
       + (x.cancelada_em ? '—' : (x.validade_meses || 24) + ' meses<div class="muted">não sai no relatório</div>' + (x.validade_anterior ? '<div class="muted">antes: ' + x.validade_anterior + '</div>' : '')
@@ -3965,7 +3967,7 @@ function pintarRevisao(){
         + esc([semNaoHa(a.marca), a.conexao].filter(Boolean).join(' · ') || '—')
         + (VALV_SERIE.indexOf(a.tipo) >= 0 ? '<div class="muted" data-acnserie="' + esc(a.id) + '">' + (a.numero_serie ? 'nº de série ' + esc(a.numero_serie) : 'sem nº de série') + '</div>'
             + (eu.pode ? '<button class="btn mini" data-acserie="' + esc(a.id) + '" style="margin-top:2px">' + (a.numero_serie ? 'Mudar o nº de série' : 'Pôr o nº de série') + '</button>' : '') : '')   // E54 · issue 216
-        + '</td><td>' + esc((a.afericao && a.afericao.lacre) || a.lacre_num || '—') + (a.afericao && a.afericao.lacre ? '<div class="muted">na aferição</div>' : '') + '</td><td>' + (a.pressao_ajuste_mpa != null ? pr(a.pressao_ajuste_mpa) : '—') + '</td><td>'
+        + '</td><td>' + (a.afericao && a.afericao.resultado === 'reprovado' ? '—' : esc((a.afericao && a.afericao.lacre) || a.lacre_num || '—') + (a.afericao && a.afericao.lacre ? '<div class="muted">na aferição</div>' : '')) + '</td><td>' + (a.pressao_ajuste_mpa != null ? pr(a.pressao_ajuste_mpa) : '—') + '</td><td>'
         + (a.afericao ? '<span' + (ct || pe ? ' class="problema"' : '') + '>' + esc(a.afericao.codigo || 'sem número') + ' · ' + (a.afericao.resultado === 'aprovado' ? 'aprovado' : '<b style="color:var(--crit)">' + esc(a.afericao.resultado || '') + '</b>') + '</span>' + (a.afericao.grave ? ' <span class="chip s-grave">grave</span>' : '')
             + (a.afericao.codigo ? '<div><button class="btn mini" data-acnum="' + esc(a.id) + '">Número da planilha</button></div>' : '') : '<span class="muted">—</span>')   // E66 · issue 272
         + (pe ? '<div class="muted" style="color:var(--crit)">leituras espalhadas: confira</div>' : '')
@@ -5501,7 +5503,7 @@ function libsLaudo(){
     if (!window.pdfMake) await carregarScript('vendor/pdfmake.min.js?v=0.2.20');
     if (!window.pdfMake.vfs || !Object.keys(window.pdfMake.vfs).length) await carregarScript('vendor/vfs_fonts.js?v=0.2.20');
     if (!window.PDFLib) await carregarScript('vendor/pdf-lib.min.js?v=1.17.1');
-    if (!window.LaudoPDF) await carregarScript('laudo-pdf.js?v=S187');
+    if (!window.LaudoPDF) await carregarScript('laudo-pdf.js?v=S188');
     if (!window.DocumentosPDF) await carregarScript('documentos-pdf.js?v=D12');   // E35 · issue 30: o Resumo e os nomes dos arquivos
     if (!window.AssinaturaPDF) await carregarScript('assinatura-pdf.js?v=S221');
     return true;

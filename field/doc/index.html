@@ -222,7 +222,8 @@ input.t.suspeita{border-color:var(--crit);background:var(--crit-soft);color:var(
 
 <script>
 'use strict';
-const VERSAO = 'TapDoc 44';   // S273 · issue 321 (468): na inspeção completa, o que aferir vem dos itens da OS — o acessório não contratado aparece em destaque como "Fora do escopo desta visita (não contratado)", com o caso "não aferido nesta inspeção" já escolhido e "Aferir mesmo assim" (vira adicional na medição); o contratado só se dispensa por defeito; o envio confere
+const VERSAO = 'TapDoc 45';   // S279 · issue 327 (472): aferição NÃO CONFORME na etapa 2 não pede o lacre (o campo some e volta se o resultado virar CONFORME)
+// const VERSAO = 'TapDoc 44';   // S273 · issue 321 (468): na inspeção completa, o que aferir vem dos itens da OS — o acessório não contratado aparece em destaque como "Fora do escopo desta visita (não contratado)", com o caso "não aferido nesta inspeção" já escolhido e "Aferir mesmo assim" (vira adicional na medição); o contratado só se dispensa por defeito; o envio confere
 // const VERSAO = 'TapDoc 43';   // S260 · issue 284: sem internet, o campo de leitura da aferição passa sozinho para o próximo 1,5 s depois do último número (o microfone do teclado não precisa de toque no próximo campo)
 // const VERSAO = 'TapDoc 42';   // S259 · issue 283: sem internet, os campos de leitura da aferição abrem o teclado de letras (o microfone do teclado funciona sem internet; no de números ele fica cinza) e o número ditado pelo teclado ("oito vírgula dois", "8,2.") vira 8,2
 // const VERSAO = 'TapDoc 41';   // S258 · issue 282: "Ditar leituras" na aferição do manômetro e da válvula (VZ1–VZ11): o número falado entra no campo e o app passa para o próximo, sem confirmar; o número estranho para; "voltar" e "parar"; sem internet, digita (o áudio não é guardado)
@@ -2871,7 +2872,10 @@ function resultadoAf(v, a, af){
     }
   }
   if (!af.padrao_id && !e1Reprovada(af)) r.faltas.push('Escolha o manômetro padrão.');   // S150: a etapa 1 reprovada não usa o padrão nem lacra
-  if (!(af.lacre_colocado || '').trim() && !e1Reprovada(af)) r.faltas.push('Informe o lacre colocado.');
+  // TapDoc 45 · issue 327 (Bruno, 04/12): reprovado não se lacra — nem na etapa 1, nem na etapa 2 (as leituras completas e NÃO CONFORME);
+  // o lacre só é exigido quando a conta não reprovou (o banco, 472, faz a mesma conta)
+  r.naoLacra = e1Reprovada(af) || (!(r.faltas || []).length && !r.aprovadaOk);
+  if (!(af.lacre_colocado || '').trim() && !r.naoLacra) r.faltas.push('Informe o lacre colocado.');
   r.completo = !r.faltas.length;
   r.resultado = !r.completo ? 'incompleto' : r.aprovadaOk ? 'aprovado' : 'reprovado';
   return r;
@@ -3576,7 +3580,9 @@ function telaAfericao(v){
     h += '<div class="card" id="afPorPonto"' + (pts.length && (r.pontos || []).length ? '' : ' hidden') + '>' + htmlPorPonto(r, pts, un, af) + '</div>';
   }
   // S140 · item 56: sem a validade (não sai no relatório; o prazo é lembrete interno, mudado no escritório)
-  h += '<div class="card">' + campoTexto('Número do lacre', 'afLc', af.lacre_colocado, 'inputmode="numeric"') + '</div>';
+  // TapDoc 45 · issue 327: com a etapa 2 NÃO CONFORME, o campo some (não se lacra o reprovado); volta se o resultado virar CONFORME
+  h += '<div class="card" id="afLcCx"' + (r.naoLacra ? ' hidden' : '') + '>' + campoTexto('Número do lacre', 'afLc', af.lacre_colocado, 'inputmode="numeric"') + '</div>'
+    + '<p class="muted" id="afLcNao"' + (r.naoLacra ? '' : ' hidden') + ' style="margin:0 0 8px">Reprovado: não lacrar.</p>';
   }   // S150 · fim da etapa 2
   h += '<div class="card" id="afResultado">' + htmlResAf(r, vv) + '</div>';
   $('tela').innerHTML = h;
@@ -3592,6 +3598,7 @@ function telaAfericao(v){
     $('afChip').innerHTML = chipAf(rr.resultado); $('afResultado').innerHTML = htmlResAf(rr, vv);
     const cA = $('afCxAc'), cB = $('afCxAb'); if (cA) cA.hidden = (!rr.acimaPMTA || rr.repetir) && !(af.leituras.motivo_acima || '').trim(); if (cB) cB.hidden = (!rr.abaixoOperacao || rr.repetir) && !(af.leituras.motivo_abaixo || '').trim();   // S150 · V4
     const cR = $('afCxRep'); if (cR) cR.hidden = !rr.repetir;   // TapDoc 40 · issue 279
+    const cL = $('afLcCx'), cN = $('afLcNao'); if (cL) cL.hidden = !!rr.naoLacra; if (cN) cN.hidden = !rr.naoLacra;   // TapDoc 45 · issue 327
     if (!vv) rcAtualizar(af, rr);   // TapDoc 40 · issue 278: as linhas de resumo dos quadros
     const pp = $('afPorPonto'); if (pp){ const t = htmlPorPonto(rr, (af.leituras && af.leituras.pontos) || [], af.unidade || 'bar', af); pp.innerHTML = t; pp.hidden = !t; }
     if (!vv) pintarSuspeitas(af, () => { salvar(); adiarAf('af:' + af.id, v, a, af); });   // S162 · issue 23
