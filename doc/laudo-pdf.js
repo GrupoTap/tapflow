@@ -348,7 +348,9 @@ function documentosAfericao(d, opc) {
   const zebra = { hLineWidth: (i, n) => (i === 0 || i === n.table.body.length ? 0 : 0.5), vLineWidth: () => 0, hLineColor: () => LIN,
     fillColor: (i, n) => (i === 0 && n.table.headerRows ? NAVY : i % 2 === (n.table.headerRows ? 1 : 0) ? ZEB : null),
     paddingLeft: () => 6, paddingRight: () => 6, paddingTop: () => 2.5, paddingBottom: () => 2.5 };   // S189 · issue 329: linhas mais baixas (antes 4)
-  const zebraJusta = Object.assign({}, zebra, { paddingTop: () => 1.5, paddingBottom: () => 1.5 });   // S189: a tabela do manômetro com mais de 12 pontos
+  const zebraJusta = Object.assign({}, zebra, { paddingTop: () => 1.5, paddingBottom: () => 1.5 });   // S189: a tabela do manômetro com mais de 12 pontos (S190: mais de 10)
+  const zebraMinima = Object.assign({}, zebra, { paddingTop: () => 0.5, paddingBottom: () => 0.5 });   // S190 · issue 332: mais de 12 pontos
+  const ALT_ASSIN = 70;   // S190 · issue 332: a altura do espaço da assinatura digital, acima da linha
   const pares = { hLineWidth: () => 0, vLineWidth: () => 0, paddingLeft: () => 0, paddingRight: () => 6, paddingTop: () => 2, paddingBottom: () => 2 };
   const caixa = (fundo, borda) => ({ hLineWidth: () => 0.8, vLineWidth: () => 0.8, hLineColor: () => borda, vLineColor: () => borda,
     fillColor: () => fundo, paddingLeft: () => 10, paddingRight: () => 10, paddingTop: () => 5, paddingBottom: () => 5 });
@@ -413,7 +415,7 @@ function documentosAfericao(d, opc) {
         .concat((cal.pontos || []).map(p => [fmt(p.nominal, 2), fmt(indicadoSentido(L, p, 'carga'), 2), fmt(indicadoSentido(L, p, 'descarga'), 2), fmt(indicadoMedio(p), 2),
           (p.erro_medio > 0 ? '+' : '') + fmt(p.erro_medio, 2), '±' + fmt(p.tol, 2), fmt(p.U, 2),
           { text: p.ok ? 'Sim' : 'NÃO', bold: true, color: p.ok ? VERDE : VERM }].map(x => typeof x === 'object' ? Object.assign({ style: 'td', alignment: 'center' }, x) : { text: x, style: 'td', alignment: 'center' })));
-      C.push({ table: { headerRows: 1, widths: [34, '*', '*', '*', '*', '*', '*', 56], body: corpo }, layout: (cal.pontos || []).length > 12 ? zebraJusta : zebra, margin: [0, 2, 0, 4] },
+      C.push({ table: { headerRows: 1, widths: [34, '*', '*', '*', '*', '*', '*', 56], body: corpo }, layout: (cal.pontos || []).length > 12 ? zebraMinima : (cal.pontos || []).length > 10 ? zebraJusta : zebra, margin: [0, 2, 0, 4] },
              { text: 'Valores em ' + un + '. Incerteza pela EA-4/02: raiz da soma dos quadrados da repetição, da resolução e do padrão, vezes k = 2.', style: 'nota' });
     }
     if (!e1 && vv) {
@@ -448,7 +450,9 @@ function documentosAfericao(d, opc) {
     if (f.lacre_colocado && ok) res.push({ text: 'Lacre colocado nº ' + f.lacre_colocado + '. A violação do lacre implica a perda desta aferição.', style: 'par', margin: [0, 2, 0, 0] });
     C.push({ table: { widths: ['*'], body: [[{ stack: res }]] }, layout: ok ? caixa('#F1F9F3', '#A9D3B5') : caixa('#FDF3F2', '#F1B5AE'), margin: [0, 6, 0, 0], unbreakable: true });
     // a assinatura, no centro (S189 · issue 329: o vão de 22 para 10 e a imagem de 60 para 50 de altura)
-    C.push({ margin: [0, 10, 0, 0], unbreakable: true, columns: [{ width: '*', text: '' }, { width: 260, stack: (CAR ? [{ image: CAR.imagem, fit: [150, 50], alignment: 'center' }] : [{ text: ' ' }]).concat([
+    // S190 · issue 332 (Bruno, 04/12): um espaço livre de ALT_ASSIN acima da linha, para o PLH assinar digitalmente em cima dela
+    // (com o desenho da assinatura, ele fica no fundo desse espaço, junto da linha)
+    C.push({ margin: [0, 10, 0, 0], unbreakable: true, columns: [{ width: '*', text: '' }, { width: 260, stack: (CAR ? [{ image: CAR.imagem, fit: [150, 50], alignment: 'center', margin: [0, ALT_ASSIN - 50, 0, 0] }] : [{ canvas: [{ type: 'rect', x: 0, y: 0, w: 1, h: ALT_ASSIN, color: '#FFFFFF' }] }]).concat([
       { canvas: [{ type: 'line', x1: 0, y1: 0, x2: 260, y2: 0, lineWidth: 0.6, lineColor: '#1A2433' }] },
       { text: plh ? plh.nome + (plh.registro ? ' · ' + plh.registro : '') : 'Profissional Legalmente Habilitado', style: 'assin', alignment: 'center' },
       { text: CAR ? CAR.texto : 'Profissional Legalmente Habilitado (PLH)', style: 'nota', alignment: 'center' }]) }, { width: '*', text: '' }] });
@@ -1525,6 +1529,6 @@ function montar(d, opc) {
   };
 }
 
-const LaudoPDF = { motivoEtapa1, obsEtapa1, ciclosFeitos, textoUmCiclo, montar, fotosDoLaudo, anexosDoLaudo, documentosAfericao, espessuras, memoria, geoDe, fmt, dimsImg, grade1mais2, indicadoMedio, logoEngetap: LOGO_ENGETAP, seloEngetap: SELO_ENGETAP, cidadeLaudo, prazoReduzido, prazosNorma, prazoRotulo, prazosRedTxt, pressaoAbaixo, tipoRec, semFrase, pressaoVars, dataAfericao, versao: 'R06a-S189-2026-12-04', dadosEscondidos };
+const LaudoPDF = { motivoEtapa1, obsEtapa1, ciclosFeitos, textoUmCiclo, montar, fotosDoLaudo, anexosDoLaudo, documentosAfericao, espessuras, memoria, geoDe, fmt, dimsImg, grade1mais2, indicadoMedio, logoEngetap: LOGO_ENGETAP, seloEngetap: SELO_ENGETAP, cidadeLaudo, prazoReduzido, prazosNorma, prazoRotulo, prazosRedTxt, pressaoAbaixo, tipoRec, semFrase, pressaoVars, dataAfericao, versao: 'R06a-S190-2026-12-04', dadosEscondidos };
 if (typeof module !== 'undefined' && module.exports) module.exports = LaudoPDF; else raiz.LaudoPDF = LaudoPDF;
 })(typeof window !== 'undefined' ? window : globalThis);
