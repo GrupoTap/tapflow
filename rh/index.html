@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>TapRH 28 · Recursos Humanos</title>
+<title>TapRH 29 · Recursos Humanos</title>
 <meta name="theme-color" content="#1B6FA9">
 <!-- o ícone da aba: o "E" da Engetap dentro do arquivo (SVG), aparece em qualquer pasta; o app instalado usa os PNG de field/icons/ -->
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 512 512%22%3E%3Crect width=%22512%22 height=%22512%22 rx=%22104%22 fill=%22%231B6FA9%22/%3E%3Cg transform=%22translate(0,512) scale(1,-1) translate(256,256.5) scale(1.3) translate(-256,-256.5)%22 fill=%22%23fff%22 stroke=%22%23fff%22 stroke-width=%2222%22 stroke-linejoin=%22round%22 stroke-linecap=%22round%22%3E%3Cpath d=%22M117 414 l-1 0 0 -121 0 -120 19 0 19 0 0 -37 0 -38 121 0 121 0 -45 45 -44 45 -69 0 -69 0 0 12 0 11 90 0 89 0 0 1 0 1 -44 44 -45 44 -45 0 -45 0 0 12 0 11 99 0 99 0 0 1 0 0 -45 45 -44 45 -81 0 -80 0 0 -1z m184 -44 l30 -29 0 -1 0 -1 -88 0 -89 0 0 -75 0 -76 -11 0 -12 0 0 105 0 106 1 0 0 1 70 0 69 0 30 -30z m-19 -113 l30 -29 0 -1 0 -1 -67 0 -67 0 0 30 0 30 1 0 0 1 37 0 36 0 30 -30z m47 -114 l30 -29 0 -1 0 0 -95 0 -95 0 0 30 0 30 65 0 66 0 29 -30z%22/%3E%3C/g%3E%3C/svg%3E">
@@ -1159,7 +1159,8 @@ const _CFG = window.TF_CONFIG || {};
 const SUPABASE_URL      = _CFG.SUPABASE_URL || '';
 const SUPABASE_ANON_KEY = _CFG.SUPABASE_ANON_KEY || '';
 const DEMO = !SUPABASE_URL || !SUPABASE_ANON_KEY;
-const APP_VERSION = 'RH28';   // TapRH 28 (S270): issues 316 (o {batida} no texto do ajuste do escritório), 317 (o nome da batida pela posição no dia, no espelho) e 318 (o espelho de várias páginas é um documento só na Folha de Ponto)
+const APP_VERSION = 'RH29';   // TapRH 29 (S285): issue 334 (o botão "Gerar os espelhos de outubro" na Folha de Ponto: o TapRH gera o espelho de quem falta e manda direto para a conferência)
+// const APP_VERSION = 'RH28';   // TapRH 28 (S270): issues 316 (o {batida} no texto do ajuste do escritório), 317 (o nome da batida pela posição no dia, no espelho) e 318 (o espelho de várias páginas é um documento só na Folha de Ponto)
 // const APP_VERSION = 'RH27';   // TapRH 27 (S267): o espelho de outubro (mês da data-base do EzPoint) com "Pago na folha" e "Banco em 31/10" (o saldo que passou para o TapRH, tf_ponto_ez_fecho, banco 620); antes dele, sem os cartões de banco do EzPoint
 // const APP_VERSION = 'RH26';   // TapRH 26 (S231): issue 249 — o espelho dos meses do EzPoint (até outubro/2026) pronto para assinar na Folha de Ponto: "folga (banco de horas)" no lugar de falta, o banco do EzPoint no PDF, Nome/Matrícula/Período e as linhas "Como Funcionário"/"Como Empregador"
 // const APP_VERSION = 'RH25';   // TapRH 25 (S225): Rodada R32 — issue 88 (Ponto › Fechamento: "Mensagem para a contabilidade", o texto do mês no formato do WhatsApp, com "Copiar"); núcleo N18 (issue 235)
@@ -3378,8 +3379,10 @@ function docDesenhar(tipo){
   const barra = document.createElement('div'); barra.className = 'rhBarra';
   barra.appendChild(s49SeletorMes(S.mes, m => { S.mes = m; S.mesEscolhido = true; pintarRHDocs(tipo); }));
   const pontoNovo = tipo === 'ponto' && S.mes > (P.ponto_ate || DOC_PONTO_ATE);   // RH20 (118): o espelho é o do ponto próprio
+  const faltamEsp = docEspFaltam(tipo);   // RH29 (S285): os espelhos do mês da data-base que o TapRH gera sozinho
   barra.insertAdjacentHTML('beforeend',
-      (pontoNovo ? '' : '<label class="btn pri" style="cursor:pointer">Subir PDFs de ' + esc(S49_MES(S.mes))
+      (faltamEsp ? '<button class="btn pri" type="button" id="docGerarEsp">Gerar os espelhos de ' + esc(S49_MES(S.mes)) + ' (' + faltamEsp.length + ')</button>' : '')
+    + (pontoNovo ? '' : '<label class="btn' + (faltamEsp ? '' : ' pri') + '" style="cursor:pointer">Subir PDFs de ' + esc(S49_MES(S.mes))
     + '<input type="file" id="docArq" accept="application/pdf" multiple hidden></label>')
     + '<button class="btn" type="button" id="docZip">Baixar assinados (.zip)</button>'
     + '<button class="btn" type="button" id="docXlsx">Planilha</button>'
@@ -3420,6 +3423,7 @@ function docDesenhar(tipo){
   corpo.querySelectorAll('[data-reab]').forEach(b => b.addEventListener('click', () => docReabrir(tipo, b.dataset.reab)));
   const arq = document.getElementById('docArq');
   if (arq) arq.addEventListener('change', () => { const fs = [...(arq.files || [])]; arq.value = ''; if (fs.length) docSubir(tipo, fs); });
+  const bge = document.getElementById('docGerarEsp'); if (bge) bge.addEventListener('click', () => _semDuploEnvio_(bge, () => docGerarEspelhos(tipo)));
   const bip = document.getElementById('docIrPonto'); if (bip) bip.addEventListener('click', () => { PT.aba = 'fechamento'; irPara('rhpt'); });
   corpo.querySelectorAll('[data-carimbo]').forEach(b => b.addEventListener('click', () => _semDuploEnvio_(b, async () => {
     await docCarimbar(tipo, [b.dataset.carimbo]); pintarRHDocs(tipo); })));
@@ -3606,6 +3610,40 @@ const bytesParaDataUrl = (u8, mime) => new Promise((ok, er) => {
 const dataUrlParaBytes = (url) => { const b = atob(String(url).split(',')[1]); const u = new Uint8Array(b.length);
   for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return u; };
 
+/** RH29 (S285, issue 334): no mês da data-base do EzPoint (outubro/2026, o último da Folha de Ponto), o TapRH gera o espelho
+ *  (o mesmo do "PDF do espelho" em Ponto › Espelhos, com "Pago na folha" e "Banco em 31/10") de quem deve receber e ainda não tem
+ *  folha no mês, e manda tudo para a conferência, como se os PDFs tivessem sido subidos. Só quem aprova o ponto (o espelho pede).
+ *  Devolve a lista de quem falta, ou null quando o botão não se aplica. */
+function docEspFaltam(tipo){
+  const S = DOC[tipo], P = S.dados || {}, R = S.rasc || {};
+  if (tipo !== 'ponto' || !PONTO_APR || String(S.mes || '').slice(0, 7) !== String(P.ponto_ate || DOC_PONTO_ATE).slice(0, 7)) return null;
+  const L = (R.funcionarios || []).filter(f => f.deve !== false && !f.tem);
+  return L.length ? L : null;
+}
+async function docGerarEspelhos(tipo){
+  const S = DOC[tipo], L = docEspFaltam(tipo); if (!L) return;
+  const prog = document.getElementById('docProg');
+  const diz = t => { if (prog) prog.textContent = t; };
+  const guarda = { sel: PT.sel, mes: PT.mes, esp: PT.esp, espPed: PT.espPed, ezFecho: PT.ezFecho };
+  const files = [], falhas = [];
+  try{
+    for (let i = 0; i < L.length; i++){
+      const f = L[i];
+      diz('Gerando o espelho ' + (i + 1) + ' de ' + L.length + ' (' + f.nome + ')…');
+      try{
+        PT.sel = f.usuario_id; PT.mes = S.mes;
+        [PT.esp, PT.espPed, PT.ezFecho] = await Promise.all([rpc('tf_ponto_espelho', { p_usuario: f.usuario_id, p_mes: S.mes }),
+          rpc('tf_ponto_espelho_pedidos', { p_usuario: f.usuario_id, p_mes: S.mes }), rpc('tf_ponto_ez_fecho', { p_usuario: f.usuario_id, p_mes: S.mes })]);
+        const r = await ptEspelhoPdf(true);
+        if (!r) throw new Error('o espelho veio vazio');
+        files.push(new File([r.blob], r.nome, { type: 'application/pdf' }));
+      }catch(e){ falhas.push(f.nome + ' (' + e.message + ')'); }
+    }
+  } finally { Object.assign(PT, guarda); diz(''); }
+  if (falhas.length) toast('Não consegui gerar ' + falhas.length + ' espelho(s): ' + falhas.join('; ') + '. Os outros seguem para a conferência.', 'err', { fixo: true });
+  if (files.length) await docSubir(tipo, files);
+  else pintarRHDocs(tipo);
+}
 async function docSubir(tipo, files){
   const S = DOC[tipo];
   const prog = document.getElementById('docProg');
@@ -4972,7 +5010,9 @@ function ptAusRot(a){
   const nome = { ferias: 'férias', folga: 'folga', atestado: 'atestado', recesso: 'recesso' }[a.tipo] || a.tipo;
   return nome + (a.parte ? (a.ini ? ' ' + a.ini + '–' + a.fim : ' (parte do dia)') : '') + (a.tipo === 'folga' ? ' (banco)' : '');
 }
-async function ptEspelhoPdf(){
+/** RH29 (S285, issue 334): com `lote === true` (o botão da Folha de Ponto que gera os espelhos de todos), não baixa nem redesenha:
+ *  devolve { blob, nome } e o erro sobe para quem chamou. Sem ele, é o botão "PDF do espelho" de sempre. */
+async function ptEspelhoPdf(lote){
   const E = PT.esp; if (!E) return;
   try{
     const pm = await ptPdfLib(), P = E.pessoa || {}, T = E.totais || {}, PED = (PT.espPed || []).filter(x => x.status !== 'cancelado');
@@ -5111,11 +5151,12 @@ async function ptEspelhoPdf(){
     const g = await rpc('tf_ponto_espelho_gravar', { p_usuario: PT.sel, p_mes: E.mes, p_pdf_path: caminho, p_hash: hash,
       p_resumo: { feitos_min: T.feitos_min, carga_min: T.carga_min, pedidos: PED.length } });
     // RH28 (issue 318): o espelho de mais de uma página vai à Folha de Ponto como um documento só (a assinatura fica na 1ª página)
-    toast('Espelho salvo (versão ' + g.versao + ').' + (ez ? ' Para assinar: TapRH › Folha de Ponto › ' + ptMesRot(E.mes) + ' › subir este PDF.' : ''));
+    if (lote === true) return { blob, nome: ptNomeArq(P.arquivo, E.mes, P.nome) };
+    toast('Espelho salvo (versão ' + g.versao + ').' + (ez ? ' Para assinar: TapRH › Folha de Ponto › ' + ptMesRot(E.mes) + ' › "Gerar os espelhos" (ou subir este PDF).' : ''));
     const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = ptNomeArq(P.arquivo, E.mes, P.nome);
     document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 4000);
     ptEspelhoCarregar();
-  }catch(e){ toast('Não consegui gerar o PDF: ' + e.message, 'err'); }
+  }catch(e){ if (lote === true) throw e; toast('Não consegui gerar o PDF: ' + e.message, 'err'); }
 }
 // o nome vem do banco (605); sem ele (banco antigo), monta aqui no mesmo padrão
 function ptNomeArq(arq, mes, nome){
