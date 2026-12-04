@@ -344,13 +344,14 @@ function documentosAfericao(d, opc) {
   const emp = d.empresa || {}, V = d.vaso || {}, I = d.inspecao || {};
   const plh = opc.plh || d.plh || null, CAR = opc.carimbo && opc.carimbo.imagem ? opc.carimbo : null;
   const LARG = 505;   // A4 (595) menos as margens de 45
-  const sec = (t, w) => ({ stack: [{ text: t.toUpperCase(), style: 'sec' }, { canvas: [{ type: 'line', x1: 0, y1: 0, x2: w || LARG, y2: 0, lineWidth: 1.5, lineColor: AZ }] }], margin: [0, 10, 0, 5] });
+  const sec = (t, w) => ({ stack: [{ text: t.toUpperCase(), style: 'sec' }, { canvas: [{ type: 'line', x1: 0, y1: 0, x2: w || LARG, y2: 0, lineWidth: 1.5, lineColor: AZ }] }], margin: [0, 7, 0, 3] });   // S189 · issue 329: uma página só (antes 10 e 5)
   const zebra = { hLineWidth: (i, n) => (i === 0 || i === n.table.body.length ? 0 : 0.5), vLineWidth: () => 0, hLineColor: () => LIN,
     fillColor: (i, n) => (i === 0 && n.table.headerRows ? NAVY : i % 2 === (n.table.headerRows ? 1 : 0) ? ZEB : null),
-    paddingLeft: () => 6, paddingRight: () => 6, paddingTop: () => 4, paddingBottom: () => 4 };
+    paddingLeft: () => 6, paddingRight: () => 6, paddingTop: () => 2.5, paddingBottom: () => 2.5 };   // S189 · issue 329: linhas mais baixas (antes 4)
+  const zebraJusta = Object.assign({}, zebra, { paddingTop: () => 1.5, paddingBottom: () => 1.5 });   // S189: a tabela do manômetro com mais de 12 pontos
   const pares = { hLineWidth: () => 0, vLineWidth: () => 0, paddingLeft: () => 0, paddingRight: () => 6, paddingTop: () => 2, paddingBottom: () => 2 };
   const caixa = (fundo, borda) => ({ hLineWidth: () => 0.8, vLineWidth: () => 0.8, hLineColor: () => borda, vLineColor: () => borda,
-    fillColor: () => fundo, paddingLeft: () => 10, paddingRight: () => 10, paddingTop: () => 7, paddingBottom: () => 7 });
+    fillColor: () => fundo, paddingLeft: () => 10, paddingRight: () => 10, paddingTop: () => 5, paddingBottom: () => 5 });
   const out = [];
   (d.acessorios || []).forEach(a => {
     const f = a.afericao;
@@ -364,13 +365,13 @@ function documentosAfericao(d, opc) {
     // o cabeçalho: o logo, o título e o selo
     C.push({ columns: [{ image: LOGO_ENGETAP, width: 132, margin: [0, 6, 0, 0] },
       { width: '*', stack: [{ text: titulo, style: 'titulo' }], margin: [8, 14, 8, 0] },   // S185 · issue 298: sem a linha que repetia o título
-      { image: SELO_ENGETAP, width: 58 }], columnGap: 6, margin: [0, 0, 0, 10] });
+      { image: SELO_ENGETAP, width: 58 }], columnGap: 6, margin: [0, 0, 0, 6] });
     // a faixa: o número, a data e o resultado
     const cel = (r, v, cor, fundo) => ({ stack: [{ text: r.toUpperCase(), style: 'faixaRot', color: cor === VERDE || cor === VERM ? cor : CZ }, { text: v, style: 'faixaVal', color: cor || NAVY }], fillColor: fundo || ZEB });
     C.push({ table: { widths: ['*', '*', '*'], body: [[cel(vv ? 'Certificado nº' : 'Relatório nº', f.codigo || 'a numerar'),
         cel('Data da aferição', dataBR(dataAfericao(f, I))),   // S177 · issue 74, item 5: a de quando terminou
         cel('Resultado', ok ? 'CONFORME' : 'NÃO CONFORME', ok ? VERDE : VERM, ok ? '#E8F5EC' : '#FDECEA')]] },
-      layout: { hLineWidth: () => 0.8, vLineWidth: () => 0.8, hLineColor: () => LIN, vLineColor: () => LIN, paddingLeft: () => 10, paddingRight: () => 10, paddingTop: () => 6, paddingBottom: () => 6 } });
+      layout: { hLineWidth: () => 0.8, vLineWidth: () => 0.8, hLineColor: () => LIN, vLineColor: () => LIN, paddingLeft: () => 10, paddingRight: () => 10, paddingTop: () => 4, paddingBottom: () => 4 } });
     // o solicitante e o instrumento, lado a lado
     const solic = [linha('Cliente', emp.razao_social || emp.nome_fantasia), linha('Vaso de pressão', [V.tag, V.numero_tap ? 'Número TAP ' + V.numero_tap : null].filter(Boolean).join(' · '))];
     const instr = [linha(vv ? 'Válvula' : 'Manômetro', [TIPOS_ACESS[a.tipo] || a.tipo, a.tag, !vazio(a.marca) ? 'marca ' + a.marca : null,
@@ -396,14 +397,15 @@ function documentosAfericao(d, opc) {
     if (!vv && !e1) C.push({ text: [{ text: 'Critério: ', bold: true, color: CZ }, 'ASME B40.100, Grau D (±5% do fundo de escala, em qualquer ponto).'], style: 'par' });
     // os resultados
     C.push(sec('Resultados obtidos'));
-    C.push({ text: [{ text: 'Etapa 1 · inspeção visual e funcional: ', bold: true }, { text: e1 ? 'reprovado' : 'aprovado', bold: true, color: e1 ? VERM : VERDE }], style: 'par' });
+    // S189 · issue 329: a etapa 1 aprovada numa linha só, com o que foi conferido entre parênteses
+    C.push({ text: [{ text: 'Etapa 1 · inspeção visual e funcional: ', bold: true }, { text: e1 ? 'reprovado' : 'aprovado', bold: true, color: e1 ? VERM : VERDE }, e1 ? '' : (vv ? ' (sem dano aparente, desmontada, inspecionada e limpa).' : ' (visor, ponteiro, retorno ao zero, escala legível, rosca e lacre em condições).')], style: 'par' });
     if (e1) {
       // S185 · issue 301: o que o inspetor marcou (o motivo) separado do que ele digitou (as observações, como escreveu)
       const mot = motivoEtapa1(L.etapa1), obs = obsEtapa1(L.etapa1);
       if (mot) C.push({ text: [{ text: 'Motivo: ', bold: true }, mot + '.'], style: 'par' });
       if (obs) C.push({ text: [{ text: 'Observações do inspetor: ', bold: true }, obs + '.'], style: 'par' });
       C.push({ text: 'Etapa 2 (comparação com o padrão): não aplicável.', style: 'par', color: CZ });
-    } else C.push({ text: vv ? 'Aprovada: sem dano aparente, desmontada, inspecionada e limpa.' : 'Aprovado: visor, ponteiro, retorno ao zero, escala legível, rosca e lacre em condições.', style: 'par' });
+    }
     if (!e1 && !vv) {
       C.push({ text: 'Etapa 2 · comparação com o padrão', style: 'h2' });
       // S178 · issue 226 (opção A do Bruno): as leituras do manômetro em carga e em descarga (a média das 3 de cada sentido) antes da média
@@ -411,7 +413,7 @@ function documentosAfericao(d, opc) {
         .concat((cal.pontos || []).map(p => [fmt(p.nominal, 2), fmt(indicadoSentido(L, p, 'carga'), 2), fmt(indicadoSentido(L, p, 'descarga'), 2), fmt(indicadoMedio(p), 2),
           (p.erro_medio > 0 ? '+' : '') + fmt(p.erro_medio, 2), '±' + fmt(p.tol, 2), fmt(p.U, 2),
           { text: p.ok ? 'Sim' : 'NÃO', bold: true, color: p.ok ? VERDE : VERM }].map(x => typeof x === 'object' ? Object.assign({ style: 'td', alignment: 'center' }, x) : { text: x, style: 'td', alignment: 'center' })));
-      C.push({ table: { headerRows: 1, widths: [34, '*', '*', '*', '*', '*', '*', 56], body: corpo }, layout: zebra, margin: [0, 2, 0, 4] },
+      C.push({ table: { headerRows: 1, widths: [34, '*', '*', '*', '*', '*', '*', 56], body: corpo }, layout: (cal.pontos || []).length > 12 ? zebraJusta : zebra, margin: [0, 2, 0, 4] },
              { text: 'Valores em ' + un + '. Incerteza pela EA-4/02: raiz da soma dos quadrados da repetição, da resolução e do padrão, vezes k = 2.', style: 'nota' });
     }
     if (!e1 && vv) {
@@ -442,10 +444,11 @@ function documentosAfericao(d, opc) {
     const res = [{ text: [{ text: 'Resultado: ' }, { text: ok ? 'CONFORME' : 'NÃO CONFORME', color: ok ? VERDE : VERM }, { text: e1 ? ' (reprovado na etapa 1).' : '.' }], style: 'resultado' }];
     if (!ok && f.acima_adotada) res.push({ text: 'Recomendação: reajustar a válvula para abrir em pressão igual ou inferior à PMTA adotada e testá-la de novo, ou substituí-la por outra ajustada e testada (NR-13, item 13.5.1.2, alínea "a").', style: 'par', margin: [0, 3, 0, 0] });
     else if (!ok) res.push({ text: 'Recomendação: substituir ' + (vv ? 'a válvula por outra em condições e testada' : 'o manômetro por outro em condições e aferido') + ' (NR-13, item 13.3.6).', style: 'par', margin: [0, 3, 0, 0] });
-    C.push({ table: { widths: ['*'], body: [[{ stack: res }]] }, layout: ok ? caixa('#F1F9F3', '#A9D3B5') : caixa('#FDF3F2', '#F1B5AE'), margin: [0, 10, 0, 6], unbreakable: true });
-    if (f.lacre_colocado && ok) C.push({ text: 'Lacre colocado nº ' + f.lacre_colocado + '. A violação do lacre implica a perda desta aferição.', style: 'par' });
-    // a assinatura, no centro
-    C.push({ margin: [0, 22, 0, 0], unbreakable: true, columns: [{ width: '*', text: '' }, { width: 260, stack: (CAR ? [{ image: CAR.imagem, fit: [170, 60], alignment: 'center' }] : [{ text: ' ' }]).concat([
+    // S189 · issue 329: o lacre dentro do quadro do resultado (o reprovado continua sem lacre, S188)
+    if (f.lacre_colocado && ok) res.push({ text: 'Lacre colocado nº ' + f.lacre_colocado + '. A violação do lacre implica a perda desta aferição.', style: 'par', margin: [0, 2, 0, 0] });
+    C.push({ table: { widths: ['*'], body: [[{ stack: res }]] }, layout: ok ? caixa('#F1F9F3', '#A9D3B5') : caixa('#FDF3F2', '#F1B5AE'), margin: [0, 6, 0, 0], unbreakable: true });
+    // a assinatura, no centro (S189 · issue 329: o vão de 22 para 10 e a imagem de 60 para 50 de altura)
+    C.push({ margin: [0, 10, 0, 0], unbreakable: true, columns: [{ width: '*', text: '' }, { width: 260, stack: (CAR ? [{ image: CAR.imagem, fit: [150, 50], alignment: 'center' }] : [{ text: ' ' }]).concat([
       { canvas: [{ type: 'line', x1: 0, y1: 0, x2: 260, y2: 0, lineWidth: 0.6, lineColor: '#1A2433' }] },
       { text: plh ? plh.nome + (plh.registro ? ' · ' + plh.registro : '') : 'Profissional Legalmente Habilitado', style: 'assin', alignment: 'center' },
       { text: CAR ? CAR.texto : 'Profissional Legalmente Habilitado (PLH)', style: 'nota', alignment: 'center' }]) }, { width: '*', text: '' }] });
@@ -1522,6 +1525,6 @@ function montar(d, opc) {
   };
 }
 
-const LaudoPDF = { motivoEtapa1, obsEtapa1, ciclosFeitos, textoUmCiclo, montar, fotosDoLaudo, anexosDoLaudo, documentosAfericao, espessuras, memoria, geoDe, fmt, dimsImg, grade1mais2, indicadoMedio, logoEngetap: LOGO_ENGETAP, seloEngetap: SELO_ENGETAP, cidadeLaudo, prazoReduzido, prazosNorma, prazoRotulo, prazosRedTxt, pressaoAbaixo, tipoRec, semFrase, pressaoVars, dataAfericao, versao: 'R06a-S188-2026-12-04', dadosEscondidos };
+const LaudoPDF = { motivoEtapa1, obsEtapa1, ciclosFeitos, textoUmCiclo, montar, fotosDoLaudo, anexosDoLaudo, documentosAfericao, espessuras, memoria, geoDe, fmt, dimsImg, grade1mais2, indicadoMedio, logoEngetap: LOGO_ENGETAP, seloEngetap: SELO_ENGETAP, cidadeLaudo, prazoReduzido, prazosNorma, prazoRotulo, prazosRedTxt, pressaoAbaixo, tipoRec, semFrase, pressaoVars, dataAfericao, versao: 'R06a-S189-2026-12-04', dadosEscondidos };
 if (typeof module !== 'undefined' && module.exports) module.exports = LaudoPDF; else raiz.LaudoPDF = LaudoPDF;
 })(typeof window !== 'undefined' ? window : globalThis);
