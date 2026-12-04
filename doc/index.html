@@ -55,6 +55,8 @@ main{flex:1;overflow-y:auto;padding:16px 16px 48px}
 .abas{position:sticky;top:-16px;z-index:30;box-shadow:0 6px 10px -8px rgba(15,23,25,.25)}   /* E56 · issue 240: as abas ficam presas ao rolar (o main tem 16px de respiro no alto) */
 .abas button{flex:1 1 auto;border:0;background:none;padding:9px 6px;border-radius:5px;font-weight:600;color:var(--ink-2)}
 .abas button.on{background:var(--accent);color:#fff}
+.abas button.grp{margin-left:16px;position:relative}   /* E84 · issue 333: o espaço e o traço que separam os três grupos do menu */
+.abas button.grp::before{content:'';position:absolute;left:-11px;top:8px;bottom:8px;border-left:1px solid var(--rule)}
 .abas .bolha{display:inline-block;min-width:20px;padding:0 6px;border-radius:10px;background:var(--crit);color:#fff;font-size:12px;margin-left:4px}
 .card{background:var(--surface);border:1px solid var(--rule);border-radius:7px;padding:14px 16px;box-shadow:var(--sh);margin-bottom:12px}
 h2{font-size:13px;font-weight:700;color:var(--ink-3);letter-spacing:.04em;text-transform:uppercase;margin:18px 2px 8px}
@@ -236,7 +238,8 @@ table.afLeit input{width:72px} table.afLeit td,table.afLeit th{padding:3px 6px;t
 
 <script>
 'use strict';
-const VERSAO = 'TapDoc E83';   // E83 (S283 · issue 332, sem SQL): no certificado de aferição, um espaço livre de 70 pt acima da linha do PLH para a assinatura digital (laudo-pdf.js S190; continua em uma página: linhas mais baixas com mais de 10 pontos)
+const VERSAO = 'TapDoc E84';   // E84 (S284 · issue 333, sem SQL): o menu na ordem do trabalho, em três grupos separados por um traço — A preparar, Em campo, A revisar, Laudos · Laudos anteriores, Divergências graves, Trocas · Textos do laudo, Instrumentos, Materiais; duas abas mudaram só de nome (as telas por dentro são as mesmas)
+// const VERSAO = 'TapDoc E83';   // E83 (S283 · issue 332, sem SQL): no certificado de aferição, um espaço livre de 70 pt acima da linha do PLH para a assinatura digital (laudo-pdf.js S190; continua em uma página: linhas mais baixas com mais de 10 pontos)
 // const VERSAO = 'TapDoc E82';   // E82 (S281 · issue 329, sem SQL): os certificados de aferição (manômetro e válvula, conforme e não conforme) cabem em uma página — laudo-pdf.js S189: linhas das tabelas mais baixas, menos espaço entre as seções, a etapa 1 numa linha, o lacre dentro do quadro do resultado, a assinatura mais perto
 // const VERSAO = 'TapDoc E81';   // E81 (S280 · issue 328; banco 473): na Revisão 2 da aferição, "Voltar para a Revisão 1" (com o motivo; sem passar pelo campo); na revisão do laudo o "Devolver" passa a se chamar "Voltar para a Revisão 1/2"; "Reabrir para o campo" recusado quando a T06 da OS já foi concluída e não reabre (o vaso sumiria do celular); o PDF na tela (rascunho da aferição, laudo, certificados, Nota Técnica) numa janela quase do tamanho da tela, já na largura do quadro, com "Abrir em tela cheia"
 // const VERSAO = 'TapDoc E80';   // E80 (S279 · issue 327; banco 472): a aferição NÃO CONFORME não fala em lacre — o cartão da revisão e da conferência, o "Corrigir dados" e a lista de acessórios sem o lacre; laudo-pdf.js S188: o certificado e o relatório só citam o lacre com resultado CONFORME
@@ -550,9 +553,11 @@ async function telaListas(aba){
   const [nRev, nLaudo, CAMPO, nTex, nTroca] = await Promise.all([pRev, pLaudo, pCampo, pTex, pTroca]);
   if (!vigente(vez)) return;   // E48 · issue 65, item 11: outra tela foi aberta enquanto as listas vinham
   OS_EM_CAMPO = {}; CAMPO.forEach(o => { OS_EM_CAMPO[o.numero] = true; });   // E62 · issue 267
-  const abas = [['os','A preparar', (L.os || []).length], ['campo','Em campo', CAMPO.length], ['conf','Laudos a conferir', (L.a_conferir || []).length], ['plh','Para o PLH', nPlh], ['rev','A revisar', nRev],
-                ['laudos','Laudos', nLaudo], ['textos','Textos do laudo', nTex], ['trocas','Trocas', nTroca], ['inst','Instrumentos', 0], ['mat','Materiais', 0]];   // E60: Trocas   // S146 · item 79   // E2 (S80) · E9 (Laudos)
-  let h = '<div class="abas">' + abas.map(([k, r, n]) => '<button data-a="' + k + '" class="' + (aba === k ? 'on' : '') + '">' + r
+  // E84 · issue 333: o menu na ordem do trabalho, em três grupos — o fluxo da OS, as pendências à parte e os cadastros (o 4º item marca o começo de um grupo)
+  const abas = [['os','A preparar', (L.os || []).length], ['campo','Em campo', CAMPO.length], ['rev','A revisar', nRev], ['laudos','Laudos', nLaudo],
+                ['conf','Laudos anteriores', (L.a_conferir || []).length, 1], ['plh','Divergências graves', nPlh], ['trocas','Trocas', nTroca],
+                ['textos','Textos do laudo', nTex, 1], ['inst','Instrumentos', 0], ['mat','Materiais', 0]];
+  let h = '<div class="abas">' + abas.map(([k, r, n, g]) => '<button data-a="' + k + '" class="' + (aba === k ? 'on' : '') + (g ? ' grp' : '') + '">' + r
     + (n ? '<span class="bolha">' + n + '</span>' : '') + '</button>').join('') + '</div>';
   if (aba === 'rev') return abaRevisao(h);   // E8 · R05a
   if (aba === 'laudos') return abaLaudos(h);   // E9 · R06a
@@ -574,7 +579,7 @@ async function telaListas(aba){
                 + (rv ? ' <button class="btn mini" data-revir="' + esc(rv.id) + '">Revisar</button>' : '') + '</div>'; }).join('') + '</td></tr>').join('') + '</table>'
         : '<p class="vazio">Nenhuma OS em campo agora.</p>') + '</div>';
   } else if (aba === 'conf'){
-    h += '<div class="card"><h3>Laudos pegos em campo, a conferir</h3><p class="muted">A equipe que esteve no cliente digita e confere o laudo a partir das fotos.</p>'
+    h += '<div class="card"><h3>Laudos anteriores a conferir</h3><p class="muted">A equipe que esteve no cliente digita e confere o laudo a partir das fotos.</p>'
       + ((L.a_conferir || []).length ? '<table><tr><th>Vaso</th><th>Cliente</th><th>OS</th><th>Origem</th></tr>'
         + L.a_conferir.map(x => '<tr class="lin" data-os="' + esc(x.os_id || '') + '" data-v="' + esc(x.equipamento_id) + '"><td><b>' + esc(x.tag) + '</b></td><td>'
           + esc(x.cliente || '') + '</td><td>' + esc(x.os || '—') + '</td><td>' + (x.origem === 'pdf' ? 'PDF' : 'fotos do campo') + '</td></tr>').join('') + '</table>'
@@ -3167,7 +3172,7 @@ async function previa(){
   const RES = { confere:'confere', diverge:'diverge', grave:'GRAVE', informativo:'informativo', aviso:'aviso', nao_informado:'sem dado' };
   let h = '<h3>2 · Conferência</h3>';
   if ((P.falta || []).length) h += '<div class="alerta falta"><b>Falta para concluir:</b> ' + P.falta.map(esc).join(', ') + '.</div>';
-  if (P.grave) h += '<div class="alerta" style="background:var(--plh-soft);color:var(--plh)"><b>Divergência grave:</b> ' + esc(P.resumo) + '. Vai para a lista do PLH; a visita segue.</div>';
+  if (P.grave) h += '<div class="alerta" style="background:var(--plh-soft);color:var(--plh)"><b>Divergência grave:</b> ' + esc(P.resumo) + '. Vai para a aba "Divergências graves", para o PLH decidir; a visita segue.</div>';
   h += '<table class="conf"><tr><th>Conferência</th><th>O laudo diz</th><th>O sistema calcula</th><th>Resultado</th></tr>'
     + P.itens.map(i => { const ant = conf.find(c => c.item === i.item);
       return '<tr><td>' + esc(i.rotulo) + '</td><td>' + esc(i.declarado || '—') + '</td><td>' + esc(i.calculado || '—') + '</td><td class="r-' + esc(i.resultado) + '">' + RES[i.resultado]
