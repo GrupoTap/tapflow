@@ -104,6 +104,10 @@ textarea.t{min-height:60px;resize:vertical}
 .visor{position:sticky;top:0}
 .visor iframe{width:100%;height:72vh;border:1px solid var(--rule);border-radius:6px;background:#fff}
 .visor img{max-width:100%;border:1px solid var(--rule);border-radius:6px;display:block;margin-bottom:8px}
+/* E81 · issue 328, parte 3: o PDF na janela quase do tamanho da tela (a letra maior para quem usa óculos) */
+.tfn-janela.largo.pdfCheia{width:calc(100vw - 16px);max-height:none;height:calc(100vh - 16px)}
+.tfn-janela.largo.pdfCheia .m-b{flex:1;display:flex;flex-direction:column;min-height:0}
+.tfn-janela.largo.pdfCheia iframe{flex:1;min-height:0;height:auto !important}
 .pdfcel{padding:12px 0} .pdfbtn{display:block;text-align:center;padding:16px 14px;font-size:16px;text-decoration:none}   /* E62 · issue 266 */
 .arqs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px}
 .arqs button{border:1px solid var(--rule);background:#fff;border-radius:4px;padding:4px 9px;font-size:12.5px}
@@ -232,7 +236,8 @@ table.afLeit input{width:72px} table.afLeit td,table.afLeit th{padding:3px 6px;t
 
 <script>
 'use strict';
-const VERSAO = 'TapDoc E82';   // E82 (S281 · issue 329, sem SQL): os certificados de aferição (manômetro e válvula, conforme e não conforme) cabem em uma página — laudo-pdf.js S189: linhas das tabelas mais baixas, menos espaço entre as seções, a etapa 1 numa linha, o lacre dentro do quadro do resultado, a assinatura mais perto (E81 é do S280)
+const VERSAO = 'TapDoc E82';   // E82 (S281 · issue 329, sem SQL): os certificados de aferição (manômetro e válvula, conforme e não conforme) cabem em uma página — laudo-pdf.js S189: linhas das tabelas mais baixas, menos espaço entre as seções, a etapa 1 numa linha, o lacre dentro do quadro do resultado, a assinatura mais perto
+// const VERSAO = 'TapDoc E81';   // E81 (S280 · issue 328; banco 473): na Revisão 2 da aferição, "Voltar para a Revisão 1" (com o motivo; sem passar pelo campo); na revisão do laudo o "Devolver" passa a se chamar "Voltar para a Revisão 1/2"; "Reabrir para o campo" recusado quando a T06 da OS já foi concluída e não reabre (o vaso sumiria do celular); o PDF na tela (rascunho da aferição, laudo, certificados, Nota Técnica) numa janela quase do tamanho da tela, já na largura do quadro, com "Abrir em tela cheia"
 // const VERSAO = 'TapDoc E80';   // E80 (S279 · issue 327; banco 472): a aferição NÃO CONFORME não fala em lacre — o cartão da revisão e da conferência, o "Corrigir dados" e a lista de acessórios sem o lacre; laudo-pdf.js S188: o certificado e o relatório só citam o lacre com resultado CONFORME
 // const VERSAO = 'TapDoc E79';   // E79 (S277 · issue 273; banco 470): a placa de desenquadramento no quadro "Placas" da OS (placa-pdf.js P3: 140 × 90 mm, amarelo e preto, a frase e a transcrição do item aprovadas pelo PLH em Textos do laudo, a faixa com a identificação, o tipo, o nº R e a data, o QR code do TapWeb), só com a Nota Técnica assinada; baixar a placa conclui a T15 da OS de desenquadramento
 // const VERSAO = 'TapDoc E78';   // E78 (S274 · issue 260, parte 2; banco 469): o PDF do laudo anterior preenche também o opcional — a PMTA de plaqueta (só do laudo novo), o S, o material (pelo catálogo) e as listas de componentes (costado e tampos com R/L/d, E e t mín) e de válvulas com o ajuste (leitor-laudo.js L2; lista já digitada e diferente: "o PDF traz N"); laudo-pdf.js S187 grava esses campos escondidos no laudo novo (LP13)
@@ -1300,10 +1305,19 @@ async function afRascunho(ins, x, btn){
 // E74 · issue 296 (Bruno, 02/12): o PDF numa janela larga, na própria tela (no computador); no celular, o botão (regra 75)
 function afVerPdf(url, nome, tit){
   if (celularSemQuadroPdf()){ janela(tit, '<div id="afPdfVis"></div>', [{ rotulo:'Fechar' }]); pdfComBotao($('afPdfVis'), url, nome); return; }
-  janela(tit, '<div class="linha" style="justify-content:flex-end;margin-bottom:6px"><a class="btn sec" id="afPdfBaixar">Baixar</a></div>'
-    + '<iframe title="' + esc(tit) + '" id="afPdfIfr" style="width:100%;height:72vh;border:1px solid var(--rule);border-radius:6px;background:#fff"></iframe>', [{ rotulo:'Fechar' }]);
-  const m = $('modal'); if (m) m.classList.add('largo');
-  $('afPdfIfr').src = url; $('afPdfBaixar').href = url; $('afPdfBaixar').download = nome;
+  // E81 · issue 328, parte 3: a janela quase do tamanho da tela, o PDF já na largura dela e o botão "Abrir em tela cheia"
+  janela(tit, '<div class="linha" style="justify-content:flex-end;margin-bottom:6px"><button class="btn sec" type="button" id="afPdfCheia">Abrir em tela cheia</button><a class="btn sec" id="afPdfBaixar">Baixar</a></div>'
+    + '<iframe title="' + esc(tit) + '" id="afPdfIfr" style="width:100%;height:80vh;border:1px solid var(--rule);border-radius:6px;background:#fff"></iframe>', [{ rotulo:'Fechar' }]);
+  const m = $('modal'); if (m) m.classList.add('largo', 'pdfCheia');
+  $('afPdfIfr').src = url + PDF_LARGURA; $('afPdfBaixar').href = url; $('afPdfBaixar').download = nome;
+  $('afPdfCheia').addEventListener('click', () => pdfTelaCheia($('afPdfIfr'), url));
+}
+// E81 · issue 328, parte 3 (Bruno, 04/12): o PDF abre já na largura do quadro (o leitor do Chrome e do Edge: view=FitH; o do Firefox: zoom=page-width)
+const PDF_LARGURA = '#zoom=page-width&view=FitH';
+function pdfTelaCheia(ifr, url){
+  try{ const f = ifr && (ifr.requestFullscreen || ifr.webkitRequestFullscreen);
+    if (f){ const p = f.call(ifr); if (p && p.catch) p.catch(() => window.open(url + PDF_LARGURA, '_blank', 'noopener')); return; } }catch(e){}
+  window.open(url + PDF_LARGURA, '_blank', 'noopener');
 }
 // E72 · issues 288 e 290 (Bruno, 01/12): na revisão, quem está na etapa da vez corrige o padrão (só outro válido na data), a marca,
 // a escala, a resolução, o lacre e o lembrete da aferição (tf_insp_revisao_afericao_corrigir: o antes, o depois, quem e quando;
@@ -3613,7 +3627,9 @@ function pintarAfericaoConf(){
   if (Object.keys(semAc).filter(k => /^afer:/.test(k)).length) h += '<div class="card"><p class="muted" style="margin:0">Sem foto (com o motivo): ' + esc(Object.keys(semAc).filter(k => /^afer:/.test(k)).map(k => semAc[k]).join(' · ')) + '</p></div>';
   h += '<div class="card linha acoesrev">' + (conf ? (podeAf ? '<button class="btn pri" id="afcLiberar">' + (etapaAf === 1 ? 'Concluir a Revisão 1' : 'Concluir a Revisão 2 e liberar') + '</button>'
         : '<span class="alerta" id="afcNaoPode">Você pode ver. ' + (etapaAf === 1 ? 'A Revisão 1 é de quem esteve em campo.' : 'A Revisão 2 é de quem tem o TapDoc e não fez a Revisão 1' + (I.rev1 && I.rev1.nome ? ' (' + esc(I.rev1.nome) + ')' : '') + '.') + '</span>')
-        + (etapaAf === 2 && I.rev1 && I.rev1.nome ? '<span class="muted">Revisão 1 por ' + esc(I.rev1.nome) + '.</span>' : '') + '<button class="btn" id="afcCampo">Reabrir para o campo</button>'
+        + (etapaAf === 2 && I.rev1 && I.rev1.nome ? '<span class="muted">Revisão 1 por ' + esc(I.rev1.nome) + '.</span>' : '')
+        + (etapaAf === 2 && podeAf ? '<button class="btn" id="afcVoltar1">Voltar para a Revisão 1</button>' : '')   // E81 · issue 328, parte 1
+        + '<button class="btn" id="afcCampo">Reabrir para o campo</button>'
       : sit === 'liberada' ? '<span class="muted">Revisada e liberada' + [I.rev1 && I.rev1.nome ? 'Revisão 1 por ' + esc(I.rev1.nome) : '', I.rev2 && I.rev2.nome ? 'Revisão 2 por ' + esc(I.rev2.nome) : ''].filter(Boolean).map((t, k) => (k ? ' e ' : ' (') + t).join('') + ((I.rev1 && I.rev1.nome) || (I.rev2 && I.rev2.nome) ? ')' : '') + '. O PLH prepara os certificados na aba Laudos.</span> <a class="btn" href="#laudo=' + esc(id) + '">Abrir os certificados</a>'
       : '<span class="muted">Nada a conferir agora.</span>') + '<span class="muted" id="afcAviso"></span></div>';
   $('tela').innerHTML = h;
@@ -3624,8 +3640,18 @@ function pintarAfericaoConf(){
       U.toast(o && o.situacao === 'liberada' ? 'Revisão 2 concluída e liberada. O PLH prepara os certificados (aba Laudos).' : 'Revisão 1 concluída. A Revisão 2 é de outra pessoa.', 'ok'); await telaRevisao(id, true); }
     catch(e){ erro(e); }
   }));
+  // E81 · issue 328, parte 1 (Bruno, 04/12): a Revisão 2 devolve à Revisão 1 sem passar pelo campo (tf_insp_revisao_devolver, a mesma do laudo)
+  const bv = $('afcVoltar1'); if (bv) bv.addEventListener('click', () => {
+    janela('Voltar para a Revisão 1', '<p>A aferição volta para a Revisão 1 (quem esteve em campo) sem passar pelo campo: a equipe não precisa reenviar. Depois, a Revisão 2 recomeça.</p>'
+      + '<label class="f">O que precisa ser revisto<textarea class="t" id="afcVoltarMot" rows="3"></textarea></label>',
+      [{ rotulo:'Cancelar' }, { rotulo:'Voltar para a Revisão 1', classe:'pri', acao:async () => {
+        if (($('afcVoltarMot').value || '').trim().length < 5){ U.toast('Diga o que precisa ser revisto (mínimo de 5 letras).', 'err'); return false; }
+        try{ await rpc('tf_insp_revisao_devolver', { p_id:id, p_comentario:$('afcVoltarMot').value }); U.toast('Voltou para a Revisão 1.', 'ok'); location.hash = 'aba=rev'; }
+        catch(e){ erro(e); return false; } } }]);
+  });
   const bc = $('afcCampo'); if (bc) bc.addEventListener('click', () => {
     janela('Reabrir para o campo', '<p>A equipe volta a poder alterar o que coletou. Depois do novo envio, a conferência recomeça.</p>'
+      + '<p class="muted">Se a T06 "Executar a inspeção" desta OS já foi concluída e não puder reabrir, o sistema recusa (o vaso sumiria do celular).' + (etapaAf === 2 ? ' Para refazer a conferência, use "Voltar para a Revisão 1".' : '') + '</p>'
       + '<label class="f">Motivo<textarea class="t" id="afcMot" rows="3" placeholder="o que o inspetor deve corrigir"></textarea></label>',
       [{ rotulo:'Cancelar' }, { rotulo:'Reabrir', classe:'pri', acao:async () => {
         if (!($('afcMot').value || '').trim()){ U.toast('Diga o motivo.', 'err'); return false; }
@@ -4074,7 +4100,7 @@ function pintarRevisao(){
   h += '<div class="card linha acoesrev">';
   if (eu.pode && (e === 1 || e === 2)) h += '<button class="btn pri" id="revConcluir">Concluir a ' + (e === 1 ? 'Revisão 1' : 'Revisão 2') + '</button>';
   if (eu.pode && e === 3) h += '<button class="btn pri' + (nV ? ' bloq' : '') + '" id="revAprovar"' + (nV ? ' title="Há pendência em vermelho"' : '') + '>Aprovar e liberar para o laudo</button>';   // E33 · issue 15: o clique leva até a pendência
-  if (eu.pode && (e === 2 || e === 3)) h += '<button class="btn" id="revDevolver">Devolver à ' + (e === 2 ? 'Revisão 1' : 'Revisão 2') + '</button>';
+  if (eu.pode && (e === 2 || e === 3)) h += '<button class="btn" id="revDevolver">Voltar para a ' + (e === 2 ? 'Revisão 1' : 'Revisão 2') + '</button>';   // E81 · issue 328: o mesmo nome da aferição
   if (eu.pode && ['enviada','em_revisao'].indexOf(I.situacao) >= 0) h += '<button class="btn sec" id="revReabrirCampo">Reabrir para o campo</button>';
   h += '<span class="muted">' + (e === 3 ? 'Aprovar grava o cálculo oficial e libera a inspeção para o laudo (R06).' : 'Para corrigir o que veio do campo: o "Corrigir" de cada quadro, ou ' + (eu.pode && ['enviada','em_revisao'].indexOf(I.situacao) >= 0 ? '"Reabrir para o campo" (ao lado)' : 'quem revisa reabre para o campo')   // E48 · issue 65, item 4
       + ', e a equipe corrige no celular.') + '</span></div>';
@@ -5227,9 +5253,9 @@ function ligarRevisao(){
     try{ await rpc('tf_insp_revisao_concluir', { p_id:id }); U.toast('Revisão concluída.', 'ok'); location.hash = 'aba=rev'; }catch(e){ problemaRev(e); }
   }));
   const bd = $('revDevolver'); if (bd) bd.addEventListener('click', () => {
-    janela('Devolver', '<label class="f">O que precisa ser revisto<textarea class="t" id="dvTxt" rows="3"></textarea></label>', [{ rotulo:'Cancelar' }, { rotulo:'Devolver', classe:'pri', acao:() => {
+    janela(bd.textContent, '<p>Volta para a etapa anterior sem passar pelo campo: a equipe não precisa reenviar.</p><label class="f">O que precisa ser revisto<textarea class="t" id="dvTxt" rows="3"></textarea></label>', [{ rotulo:'Cancelar' }, { rotulo:'Voltar', classe:'pri', acao:() => {
       return rpc('tf_insp_revisao_devolver', { p_id:id, p_comentario:$('dvTxt').value })   // E48 · issue 65, item 5
-        .then(() => { N.janela.fechar(); U.toast('Devolvida.', 'ok'); location.hash = 'aba=rev'; return false; }, e => { erro(e); return false; }); } }]);
+        .then(() => { N.janela.fechar(); U.toast('Voltou para a etapa anterior.', 'ok'); location.hash = 'aba=rev'; return false; }, e => { erro(e); return false; }); } }]);
   });
   const ba = $('revAprovar'); if (ba) ba.addEventListener('click', () => U.semDuploEnvio(ba, async () => {
     revAtualizarPend();   // E45: as pendências da PMTA com o que está digitado agora
@@ -5687,8 +5713,10 @@ function mostrarPdf(bytes, nome){
     cx.innerHTML = '<div class="linha" style="margin-bottom:6px"><a class="btn pri pdfbtn" id="ldBaixar" target="_blank" rel="noopener">Abrir o PDF · ' + esc(nome) + '</a></div><p class="muted">O celular não mostra o PDF aqui dentro: o botão abre no leitor do aparelho.</p>';
     $('ldBaixar').href = url; $('ldBaixar').download = nome; return;
   }
-  cx.innerHTML = '<div class="linha" style="margin-bottom:6px"><a class="btn sec" id="ldBaixar">Baixar ' + esc(nome) + '</a></div><iframe title="Laudo" style="width:100%;height:78vh;border:1px solid var(--rule);border-radius:6px;background:#fff"></iframe>';
-  $('ldBaixar').href = url; $('ldBaixar').download = nome; cx.querySelector('iframe').src = url;
+  // E81 · issue 328, parte 3: o PDF já na largura do quadro, mais alto, e o botão "Abrir em tela cheia"
+  cx.innerHTML = '<div class="linha" style="margin-bottom:6px"><button class="btn sec" type="button" id="ldCheia">Abrir em tela cheia</button><a class="btn sec" id="ldBaixar">Baixar ' + esc(nome) + '</a></div><iframe title="Laudo" style="width:100%;height:88vh;border:1px solid var(--rule);border-radius:6px;background:#fff"></iframe>';
+  $('ldBaixar').href = url; $('ldBaixar').download = nome; const ifr = cx.querySelector('iframe'); ifr.src = url + PDF_LARGURA;
+  $('ldCheia').addEventListener('click', () => pdfTelaCheia(ifr, url));
 }
 /** E35 · issue 30: os outros documentos do rascunho, para baixar (a minuta de cada um). */
 function mostrarDocs(docs, d, o){
