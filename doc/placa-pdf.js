@@ -1,4 +1,5 @@
-/* placa-pdf.js · P1 (S155 · issue 8) — a arte da PLACA DE IDENTIFICAÇÃO do vaso, para a gráfica.
+/* placa-pdf.js · P3 (S277 · issue 273) — a arte da PLACA DE IDENTIFICAÇÃO do vaso e a da PLACA DE DESENQUADRAMENTO, para a gráfica.
+   (P1, S155 · issue 8: a placa de identificação; P3: o modelo 'desenquadramento', 140 × 90 mm, amarelo e preto — gerarDesenq.)
    Puro: dados do vaso + contornos das letras (vendor/placa-letras.js) + biblioteca de QR code (vendor/qrcode.js)
    → os bytes de um PDF de 120 × 100 mm.
 
@@ -16,7 +17,8 @@
    As pressões chegam em MPa (regra 4 do TapDoc) e saem na placa em kgf/cm², como no modelo de hoje. */
 (function (raiz) {
 'use strict';
-const VERSAO = 'P2';   // P2 (S210 · issue 215): o QR code pela imagem baixada do TapWeb (lerQR guarda os módulos; a placa os desenha em vetor); sem ela, pelo link, como no P1
+const VERSAO = 'P3';   // P3 (S277 · issue 273, PL1–PL6): o modelo 'desenquadramento' (gerarDesenq, faltasDesenq, camposDesenq), 140 × 90 mm, amarelo e preto, com a frase e a transcrição do item aprovadas pelo PLH (placa_desenq), a portaria pelo nr13_portaria e a faixa com a identificação, o tipo, o nº R e a data
+// const VERSAO = 'P2';   // P2 (S210 · issue 215): o QR code pela imagem baixada do TapWeb (lerQR guarda os módulos; a placa os desenha em vetor); sem ela, pelo link, como no P1
 const MM = 72 / 25.4, W = 120 * MM, H = 100 * MM;
 const KGF = 10.197162;                                   // 1 MPa em kgf/cm²
 
@@ -198,6 +200,38 @@ function lerQR(img){
 }
 
 // ── o desenho ───────────────────────────────────────────────────────────────
+/** P3: o logo oficial (com o ®) em vetor, com o canto de baixo à esquerda em (lx, ly) e a largura dada (pontos). */
+function logoOps(o, L, lx, ly, largura){
+  const s = largura / LOGO_L;
+  o.push('q', [s, 0, 0, s, lx, ly].map(v => (Math.round(v * 100000) / 100000).toString()).join(' ') + ' cm');
+  (L.logo.formas || []).forEach(f => {
+    const d = f.d.replace(/([MLCZ])/g, ' $1 ').trim().split(/\s+/), ops = []; let i = 0;
+    while (i < d.length){
+      const c = d[i++];
+      if (c === 'M'){ ops.push(d[i] + ' ' + d[i + 1] + ' m'); i += 2; }
+      else if (c === 'L'){ ops.push(d[i] + ' ' + d[i + 1] + ' l'); i += 2; }
+      else if (c === 'C'){ ops.push(d.slice(i, i + 6).join(' ') + ' c'); i += 6; }
+      else if (c === 'Z') ops.push('h');
+    }
+    if (f.g) o.push('q', ops.join('\n'), 'W n', f.g.join(' ') + ' cm', '/Sh0 sh', 'Q');
+    else { o.push((f.c === 'nome' ? NOME : AZUL).map(n2).join(' ') + ' k'); o.push(ops.join('\n'), 'f'); }
+  });
+  o.push('Q');
+}
+/** P3: o QR code em quadradinhos (com a margem branca de 1 módulo), no quadrado (qx, qy) de lado ql (pontos). */
+function qrOps(o, qr, qx, qy, ql){
+  const mod = ql / (qr.n + 2), ret = (x, y, w, h) => o.push([x, y, w, h].map(n2).join(' ') + ' re');
+  o.push(BRANCO.map(n2).join(' ') + ' k'); ret(qx, qy, ql, ql); o.push('f'); o.push(PRETO.map(n2).join(' ') + ' k');
+  qr.linhas.forEach((l, rr) => {
+    let c = 0;
+    while (c < qr.n){
+      if (!l[c]){ c++; continue; }
+      let f = c; while (f < qr.n && l[f]) f++;
+      ret(qx + (c + 1) * mod, qy + ql - (rr + 2) * mod - 0.02, (f - c) * mod, mod + 0.02); c = f;      // corridas na linha; 0,02 pt de sobra tira o fio branco entre linhas
+    }
+  });
+  o.push('f');
+}
 /** Monta o conteúdo da página (texto de operadores PDF). */
 function conteudo(C, L, qr){
   const T = Letras(L), o = [], trocas = [], apertos = [];
@@ -247,21 +281,8 @@ function conteudo(C, L, qr){
     [bx, by + r - k, bx + r - k, by, bx + r, by].map(n2).join(' ') + ' c', 'h B');
 
   // logo oficial (com o ®), em vetor: 50 mm de largura, no alto à esquerda
-  const s = 50 * MM / LOGO_L, lx = 5 * MM, ly = H - 19 * MM + (14 * MM - LOGO_A * s) / 2;
-  o.push('q', [s, 0, 0, s, lx, ly].map(v => (Math.round(v * 100000) / 100000).toString()).join(' ') + ' cm');
-  (L.logo.formas || []).forEach(f => {
-    const d = f.d.replace(/([MLCZ])/g, ' $1 ').trim().split(/\s+/), ops = []; let i = 0;
-    while (i < d.length){
-      const c = d[i++];
-      if (c === 'M'){ ops.push(d[i] + ' ' + d[i + 1] + ' m'); i += 2; }
-      else if (c === 'L'){ ops.push(d[i] + ' ' + d[i + 1] + ' l'); i += 2; }
-      else if (c === 'C'){ ops.push(d.slice(i, i + 6).join(' ') + ' c'); i += 6; }
-      else if (c === 'Z') ops.push('h');
-    }
-    if (f.g) o.push('q', ops.join('\n'), 'W n', f.g.join(' ') + ' cm', '/Sh0 sh', 'Q');
-    else { cor(f.c === 'nome' ? NOME : AZUL); o.push(ops.join('\n'), 'f'); }
-  });
-  o.push('Q');
+  const s = 50 * MM / LOGO_L;
+  logoOps(o, L, 5 * MM, H - 19 * MM + (14 * MM - LOGO_A * s) / 2, 50 * MM);
 
   // cabeçalho: a Engetap
   const cx = 81 * MM;
@@ -270,17 +291,8 @@ function conteudo(C, L, qr){
   if (C.emissora.site) texto(C.emissora.site, cx, H - 17 * MM, { negrito: true, tam: 6.6, al: 'c', max: 52 * MM });
 
   // QR code: 21 mm com a margem branca de 1 módulo
-  const ql = 21 * MM, qx = 95 * MM, qy = H - 45 * MM, mod = ql / (qr.n + 2);
-  cor(BRANCO); ret(qx, qy, ql, ql); o.push('f'); cor(PRETO);
-  qr.linhas.forEach((l, rr) => {
-    let c = 0;
-    while (c < qr.n){
-      if (!l[c]){ c++; continue; }
-      let f = c; while (f < qr.n && l[f]) f++;
-      ret(qx + (c + 1) * mod, qy + ql - (rr + 2) * mod - 0.02, (f - c) * mod, mod + 0.02); c = f;      // corridas na linha; 0,02 pt de sobra tira o fio branco entre linhas
-    }
-  });
-  o.push('f');
+  const ql = 21 * MM, qx = 95 * MM, qy = H - 45 * MM;
+  qrOps(o, qr, qx, qy, ql);
 
   // os campos
   let y = H - 26 * MM; rot(5 * MM, y, 'FABRICANTE:'); caixa(30 * MM, y, 58 * MM, C.fabricante);
@@ -308,10 +320,154 @@ function conteudo(C, L, qr){
   return { ops: o.join('\n') + '\n', trocas, apertos };
 }
 
+// ── P3 · S277 · issue 273: a PLACA DE DESENQUADRAMENTO ──────────────────────
+// Decisões do Bruno (03/12/2026, PL1–PL6; desenho aprovado no Claude Design): 140 × 90 mm, fundo amarelo e texto preto (PL4);
+// a logomarca só da Engetap (PL1); o título da arte "Equipamento DESENQUADRADO DA NR-13" e, por motivo, uma frase curta e a
+// transcrição do item, os dois do texto que o PLH aprova em Textos do laudo (blocos.placa_desenq, proposta s277p; PL2); a
+// faixa embaixo com a identificação, o tipo, o nº R e a data (PL3); o QR code da nota técnica daquele equipamento no TapWeb
+// (PL5: a imagem baixada do TapWeb ou o link gravado no equipamento); a portaria pelo texto único nr13_portaria (PL6).
+// Mesmas regras da gráfica (letras em curvas, CMYK, sem margem de corte). Só sai com a Nota Técnica assinada.
+const DQ_W = 140 * MM, DQ_H = 90 * MM;
+const AMARELO = [0, 0.05, 1, 0];                                      // o amarelo de processo da arte de hoje
+const TIPO_DQ = { vaso: 'Vaso de pressão', veiculo: 'Veículo', aspirador: 'Aspirador / equipamento a vácuo', outro: 'Equipamento' };
+const MOTIVOS_DQ = ['nao_vaso', 'pv_b', 'pv_d', 'vacuo_s', 'outro'];
+const PORTARIA_PADRAO = 'Portaria MTP nº 1.846, de 1º de julho de 2022, alterada pela Portaria MTP nº 4.219, de 20 de dezembro de 2022';
+const TITULO_DQ = ['Equipamento ', 'DESENQUADRADO DA NR-13'];
+/** As aspas e os travessões tipográficos viram os simples (as letras da placa são do Latin-1). */
+const latin1 = (t) => String(t == null ? '' : t).replace(/[“”„″]/g, '"').replace(/[‘’‚′]/g, "'").replace(/[–—‒]/g, '-').replace(/…/g, '...');
+const preencher = (t, vars) => limpo(latin1(String(t == null ? '' : t).replace(/\{\{\s*(\w+)\s*\}\}/g, (m, k) => vars[k] != null ? vars[k] : '')));
+const dataDQ = (d) => { const t = String(d || ''); return /^\d{4}-\d{2}-\d{2}/.test(t) ? t.slice(8, 10) + '/' + t.slice(5, 7) + '/' + t.slice(0, 4) : limpo(t); };
+
+/** O que impede a placa de desenquadramento de sair. v = um item de tf_placa_desenq_dados; ctx = { textos, nr13, alineas }. */
+function faltasDesenq(v, ctx){
+  ctx = ctx || {}; const f = [], X = ctx.textos, m = v && v.motivo;
+  if (!v || !v.assinada){ f.push('A Nota Técnica ainda não foi assinada: a placa sai depois da assinatura.'); return f; }
+  if (MOTIVOS_DQ.indexOf(m) < 0) f.push('A Nota Técnica não tem o motivo do desenquadramento.');
+  if (!X || typeof X !== 'object') f.push('Os textos da placa de desenquadramento ainda não foram aprovados pelo PLH (Textos do laudo › "Placa de desenquadramento").');
+  else if (m && (!limpo(X['frase_' + m]) || !limpo(X['item_' + m]))) f.push('Falta o texto da placa para este motivo (Textos do laudo › "Placa de desenquadramento").');
+  if (m === 'outro' && !(ctx.alineas || {})[String(v.alinea || '').toLowerCase()]) f.push('Falta o texto da alínea do 13.2.2 escolhida pelo PLH.');
+  if (!limpo(v.identificacao || v.tag)) f.push('Falta a identificação do equipamento (TAG ou placa).');
+  if (!limpo(v.numero)) f.push('Falta o número da Nota Técnica.');
+  if (!limpo(v.tapweb_link) && !qrDeTexto(v.tapweb_qr)) f.push('Falta o QR code da nota técnica no TapWeb (a imagem baixada do TapWeb ou o link do equipamento).');
+  return f;
+}
+/** Os textos como saem na placa de desenquadramento (a tela mostra e os testes conferem). */
+function camposDesenq(v, ctx){
+  ctx = ctx || {}; const X = ctx.textos || {}, m = v.motivo, al = String(v.alinea || '').toLowerCase(), avisos = [];
+  const vars = { alinea: al, alinea_texto: (ctx.alineas || {})[al] || '' };
+  const c = { modelo: 'desenquadramento', identificacao: limpo(v.identificacao || v.tag), tipo: TIPO_DQ[v.tipo_equip] || 'Equipamento',
+    numero: limpo(v.numero), data: dataDQ(v.data), frase: preencher(X['frase_' + m], vars), item: preencher(X['item_' + m], vars),
+    portaria: preencher(ctx.nr13 || PORTARIA_PADRAO, {}), titulo: TITULO_DQ.slice(), qr: limpo(v.tapweb_link) };
+  if (!ctx.nr13) avisos.push('Sem o texto da portaria aprovado (nr13_portaria): sai a portaria em vigor escrita no sistema.');
+  if (!c.data){ c.data = '—'; avisos.push('Sem a data da assinatura: sai um traço.'); }
+  return { campos: c, avisos };
+}
+/** Quebra as palavras ([{ t, b }]) em linhas de até max pontos. */
+function quebrar(T, palavras, tam, max){
+  const linhas = []; let l = [], w = 0; const esp = T.largura(' ', 'n', tam);
+  palavras.forEach(p => { const pw = T.largura(p.t, p.b ? 'b' : 'n', tam);
+    if (l.length && w + esp + pw > max){ linhas.push(l); l = []; w = 0; }
+    w += (l.length ? esp : 0) + pw; l.push(p); });
+  if (l.length) linhas.push(l);
+  return linhas;
+}
+const palavrasDe = (t, b) => String(t || '').split(/\s+/).filter(Boolean).map(x => ({ t: x, b: !!b }));
+/** A transcrição do item: o rótulo antes do ")" ou do ":" (até 24 letras) sai em negrito, como na arte. */
+function palavrasItem(t){
+  const m = /^(.{1,24}?[):])\s/.exec(t || '');
+  return m ? palavrasDe(m[1], true).concat(palavrasDe(t.slice(m[0].length))) : palavrasDe(t);
+}
+function conteudoDesenq(C, L, qr){
+  const T = Letras(L), o = [], trocas = [], apertos = [], W2 = DQ_W, H2 = DQ_H;
+  const cor = (c) => o.push(c.map(n2).join(' ') + ' k');
+  const ret = (x, y, w, h) => o.push([x, y, w, h].map(n2).join(' ') + ' re');
+  const Y = (mm) => H2 - mm * MM;                                      // as medidas de cima para baixo, em mm
+  /** uma linha de palavras: alinhamento 'e' (esquerda), 'd' (direita) ou 'c' (centro); encolhe até max e, no limite, achata */
+  function linha(pals, x, y, tam, o2){
+    o2 = o2 || {}; const esp = T.largura(' ', 'n', tam);
+    let w = pals.reduce((s, p, i) => s + (i ? esp : 0) + T.largura(p.t, p.b ? 'b' : 'n', tam), 0), ex = 1;
+    if (o2.max && w > o2.max){ ex = o2.max / w; w = o2.max; apertos.push(pals.map(p => p.t).join(' ')); }
+    let px = o2.al === 'd' ? x - w : o2.al === 'c' ? x - w / 2 : x;
+    cor(PRETO);
+    let subIni = null;                                                 // o sublinhado corre por baixo das palavras e dos espaços entre elas
+    const fechaSub = (fim) => { if (subIni != null){ ret(subIni, y - tam * 0.12, fim - subIni, Math.max(0.5, tam * 0.06)); o.push('f'); subIni = null; } };
+    pals.forEach((p, i) => { const fimAnt = px; if (i) px += esp * ex; const pw = T.largura(p.t, p.b ? 'b' : 'n', tam) * ex;
+      if (!p.sub) fechaSub(fimAnt); else if (subIni == null) subIni = px;
+      T.caminho(p.t, p.b ? 'b' : 'n', tam, px, y, ex, trocas).forEach(l => o.push(l)); o.push('f');
+      px += pw; });
+    fechaSub(px);
+    return w;
+  }
+  /** um parágrafo que cabe em max × altura: diminui a letra até caber (mínimo tamMin); devolve a altura usada (pontos) */
+  function paragrafo(pals, x, yTopo, tam, max, altura, tamMin, o2){
+    let t = tam, ls = quebrar(T, pals, t, max);
+    while (altura && ls.length * t * 1.18 > altura && t > tamMin){ t = Math.max(tamMin, t - 0.25); ls = quebrar(T, pals, t, max); }
+    if (altura && ls.length * t * 1.18 > altura) apertos.push(pals.map(p => p.t).join(' ').slice(0, 60) + '…');
+    ls.forEach((l, i) => linha(l, x, yTopo - t * 0.82 - i * t * 1.18, t, Object.assign({ max }, o2 || {})));
+    return ls.length * t * 1.18;
+  }
+
+  // o fundo amarelo até a borda (adesivo sem margem de corte) e a moldura preta arredondada
+  cor(AMARELO); ret(0, 0, W2, H2); o.push('f');
+  const r = 2.6 * MM, bx = 1.6 * MM, by = 1.6 * MM, bw = W2 - 3.2 * MM, bh = H2 - 3.2 * MM, k = 0.5523 * r;
+  o.push(PRETO.map(n2).join(' ') + ' K', n2(0.55 * MM) + ' w');
+  o.push(n2(bx + r) + ' ' + n2(by) + ' m', n2(bx + bw - r) + ' ' + n2(by) + ' l',
+    [bx + bw - r + k, by, bx + bw, by + r - k, bx + bw, by + r].map(n2).join(' ') + ' c', n2(bx + bw) + ' ' + n2(by + bh - r) + ' l',
+    [bx + bw, by + bh - r + k, bx + bw - r + k, by + bh, bx + bw - r, by + bh].map(n2).join(' ') + ' c', n2(bx + r) + ' ' + n2(by + bh) + ' l',
+    [bx + r - k, by + bh, bx, by + bh - r + k, bx, by + bh - r].map(n2).join(' ') + ' c', n2(bx) + ' ' + n2(by + r) + ' l',
+    [bx, by + r - k, bx + r - k, by, bx + r, by].map(n2).join(' ') + ' c', 'h S');
+
+  const XL = 6 * MM, XR = 134 * MM, LARG = XR - XL;
+  // a logomarca da Engetap (PL1), 40 mm, no alto à esquerda; a portaria à direita (PL6)
+  const logoL = 40 * MM, logoA = LOGO_A * logoL / LOGO_L;
+  logoOps(o, L, XL, Y(5.5) - logoA, logoL);
+  paragrafo(palavrasDe(C.portaria), XR, Y(5.8), 6.6, 80 * MM, 9.6 * MM, 5, { al: 'd' });
+  // o título da arte (PL2): "Equipamento" e o "DESENQUADRADO DA NR-13" sublinhado
+  const tit = palavrasDe(C.titulo[0], true).concat(palavrasDe(C.titulo[1], true).map(p => Object.assign(p, { sub: true })));
+  let tt = 20; while (tt > 12 && quebrar(T, tit, tt, LARG).length > 1) tt -= 0.5;
+  linha(tit, XL, Y(22.3), tt, { max: LARG });
+  // a frase do motivo, em negrito, até 3 linhas
+  const hFrase = paragrafo(palavrasDe(C.frase, true), XL, Y(24.6), 9.6, LARG, 12.5 * MM, 7);
+  // embaixo: a faixa (PL3) à esquerda e o QR code (PL5) à direita
+  const QX = 110 * MM, QL = 23 * MM, QTOP = 54.5;
+  qrOps(o, qr, QX, Y(QTOP) - QL, QL);
+  linha(palavrasDe('Leia este QR code para'), QX + QL / 2, Y(QTOP + 26.3), 6, { al: 'c', max: 27 * MM });
+  linha(palavrasDe('consultar a nota técnica'), QX + QL / 2, Y(QTOP + 28.7), 6, { al: 'c', max: 27 * MM });
+  const GX = XL, GW = 100 * MM, GT = 66.4, RH = 9;            // a faixa: 2 × 2 células brancas, 9 mm de altura cada
+  cor(BRANCO); o.push(PRETO.map(n2).join(' ') + ' K', n2(0.4 * MM) + ' w'); ret(GX, Y(GT + 2 * RH), GW, 2 * RH * MM); o.push('B');
+  o.push(n2(0.26 * MM) + ' w', n2(GX) + ' ' + n2(Y(GT + RH)) + ' m', n2(GX + GW) + ' ' + n2(Y(GT + RH)) + ' l',
+    n2(GX + GW / 2) + ' ' + n2(Y(GT)) + ' m', n2(GX + GW / 2) + ' ' + n2(Y(GT + 2 * RH)) + ' l', 'S');
+  [['Identificação', C.identificacao, 10.5], ['Tipo', C.tipo, 9], ['Nota técnica nº', C.numero, 9.5], ['Data', C.data, 9.5]].forEach((cel, i) => {
+    const cx = GX + (i % 2) * GW / 2 + 2 * MM, cy = GT + Math.floor(i / 2) * RH, mx = GW / 2 - 4 * MM;
+    linha(palavrasDe(cel[0]), cx, Y(cy + 3.3), 6.5, { max: mx });
+    let tv = cel[2]; const pv = palavrasDe(cel[1], true);
+    while (tv > 6.5 && pv.reduce((s, p, j) => s + (j ? T.largura(' ', 'n', tv) : 0) + T.largura(p.t, 'b', tv), 0) > mx) tv -= 0.25;
+    linha(pv, cx, Y(cy + 7.4), tv, { max: mx });
+  });
+  // a transcrição do item, no espaço entre a frase e a faixa (a letra diminui até caber)
+  const topoItem = Y(24.6) - hFrase - 2 * MM, alturaItem = topoItem - Y(GT - 1.6);
+  paragrafo(palavrasItem(C.item), XL, topoItem, 9, GW, alturaItem, 5.5);
+  return { ops: o.join('\n') + '\n', trocas, apertos };
+}
+function nomeArquivoDesenq(id){ return 'Placa desenquadramento ' + (limpo(id).replace(/[\\/:*?"<>|]+/g, '-') || 'sem identificação') + '.pdf'; }
+/** Gera a placa de desenquadramento. v = um item de tf_placa_desenq_dados; ctx = { textos, nr13, alineas }; libs = { letras, qrcode }.
+    Devolve { bytes, nome, modelo, campos, avisos }; se algo impede, lança um erro com a lista (use faltasDesenq() antes). */
+function gerarDesenq(v, ctx, libs){
+  libs = libs || {}; const L = libs.letras || raiz.PlacaLetras, Q = libs.qrcode || raiz.qrcode;
+  if (!L || !L.n || !L.logo) throw new Error('Faltam os contornos das letras (vendor/placa-letras.js).');
+  if (typeof Q !== 'function') throw new Error('Falta a biblioteca do QR code (vendor/qrcode.js).');
+  const f = faltasDesenq(v, ctx); if (f.length) throw new Error('A placa de desenquadramento do ' + (limpo(v.identificacao || v.tag) || 'equipamento') + ' não pode ser gerada: ' + f.join(' '));
+  const cc = camposDesenq(v, ctx), C = cc.campos, avisos = cc.avisos.slice();
+  const d = conteudoDesenq(C, L, qrDeTexto(v.tapweb_qr) || qrModulos(Q, C.qr));
+  if (d.trocas.length) avisos.push('Letra(s) que a placa não tem e foram trocadas: ' + Array.from(new Set(d.trocas)).join(' ') + '.');
+  if (d.apertos.length) avisos.push('Texto comprido demais (saiu apertado ou com a letra pequena): ' + d.apertos.join(' · ') + '.');
+  return { bytes: pdf(d.ops, 'Placa de desenquadramento ' + C.identificacao, DQ_W, DQ_H), nome: nomeArquivoDesenq(C.identificacao), modelo: 'desenquadramento', campos: C, avisos };
+}
+
 // ── o arquivo PDF ───────────────────────────────────────────────────────────
 function hexUtf16(s){ let h = 'FEFF'; for (let i = 0; i < s.length; i++) h += ('0000' + s.charCodeAt(i).toString(16).toUpperCase()).slice(-4); return '<' + h + '>'; }
-function pdf(ops, titulo){
-  const cx = '[0 0 ' + n2(W) + ' ' + n2(H) + ']';
+function pdf(ops, titulo, w, h){
+  const cx = '[0 0 ' + n2(w || W) + ' ' + n2(h || H) + ']';
   const obj = [
     '<< /Type /Catalog /Pages 2 0 R >>',
     '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
@@ -346,6 +502,7 @@ function gerar(v, ctx, libs){
   return { bytes: pdf(d.ops, 'Placa ' + C.tag), nome: nomeArquivo(C.tag), modelo: C.modelo, campos: C, avisos };
 }
 
-const PlacaPDF = { gerar, faltas, campos, modelo, nomeArquivo, kgf, lerQR, qrDeTexto, versao: VERSAO, LARGURA_MM: 120, ALTURA_MM: 100 };
+const PlacaPDF = { gerar, faltas, campos, modelo, nomeArquivo, kgf, lerQR, qrDeTexto, gerarDesenq, faltasDesenq, camposDesenq, TIPO_DQ,
+  versao: VERSAO, LARGURA_MM: 120, ALTURA_MM: 100, DESENQ_LARGURA_MM: 140, DESENQ_ALTURA_MM: 90 };
 if (typeof module !== 'undefined' && module.exports) module.exports = PlacaPDF; else raiz.PlacaPDF = PlacaPDF;
 })(typeof window !== 'undefined' ? window : globalThis);
