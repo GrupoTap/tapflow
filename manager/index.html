@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>TapFlow · S273</title>
+<title>TapFlow · S278</title>
 <meta name="theme-color" content="#1B6FA9">
 <!-- ── favicon ────────────────────────────────────────────────────────────────────────
      O "E" da Engetap DENTRO do arquivo, como data-URI. Por que embutido e não
@@ -1614,7 +1614,7 @@ th.num .tfThFixo{text-align:right}
 <script src="../nucleo/modulos.js?v=M4"></script>
 <script src="../nucleo/documentos.js?v=D3"></script>
 <!-- S119 · CRM1 · C2: as propostas, comuns ao Manager e ao TapCRM (crm/). Mudou o ?v=? Troque no sw.js da raiz também. -->
-<script src="../nucleo/propostas.js?v=PR2"></script>
+<script src="../nucleo/propostas.js?v=PR3"></script>
 </head>
 <body>
 
@@ -1720,7 +1720,8 @@ const SUPABASE_ANON_KEY = 'sb_publishable_W987XKBK3Oo2aQ7FJyq9_w_qWrSg_E4';   //
 // ordenação, listras/faixas, grupos por mês e menu "⋯"; Editar no Contas a
 // Receber e depois da baixa no Contas a Pagar; Relatórios com o mesmo
 // componente de período — precisa do 103_ajustes_s48.sql no banco.
-const APP_VERSION = 'S273';   // S273 (issue 321): o histórico da OS mostra "Aferição fora do escopo (TapDoc)" — a aferição feita em campo que a OS não contratou entra na medição como adicional (banco 468 e 326)
+const APP_VERSION = 'S278';   // S278 (issue 245): no contrato, o equipamento "fora da NR-13" não se inclui (aparece na lista, sem caixa) e, com a Nota Técnica assinada, sai sozinho do contrato ("Vasos que saíram", com o motivo); a medição da visita não leva o equipamento só de desenquadramento (banco 327)
+// const APP_VERSION = 'S273';   // S273 (issue 321): o histórico da OS mostra "Aferição fora do escopo (TapDoc)" — a aferição feita em campo que a OS não contratou entra na medição como adicional (banco 468 e 326)
 // const APP_VERSION = 'S272';   // S272 (issue 319 parte 2): a OS em espera pela aprovação desfeita por engano (a faixa diz que espera a resposta do cliente no TapCRM; recusada, a OS é encerrada como aberta por engano); banco 705
 // const APP_VERSION = 'S271';   // S271 (issue 319 parte 1): a OS em espera pela revisão da proposta aprovada (o chip no card e a faixa na gaveta); "Conferir a troca dos itens" (sai, muda, entra, continua) com o item já feito em campo e a medição fechada travando; "Seguir com os itens da proposta aprovada antes" quando o cliente recusa a revisão; banco 325 e 704
 // const APP_VERSION = 'S266';   // S266 (issue 275, IM10): na aba Custos, o pedágio do dia de campo diz "(pago, Veloe)" quando vem do extrato (e "dividido entre N OS no dia"); a conta mora no banco (324)
@@ -12464,7 +12465,7 @@ function ctrAbaVasos(el){
   }));
 }
 async function ctrEquipamentosCliente(clienteId){
-  if (!CTR.equip[clienteId]) CTR.equip[clienteId] = await get('equipamentos?select=id,tag,nome,tipo,volume_m3&cliente_id=eq.' + clienteId + '&ativo=eq.true&order=tag&limit=1000');
+  if (!CTR.equip[clienteId]) CTR.equip[clienteId] = await get('equipamentos?select=id,tag,nome,tipo,volume_m3,nr13_situacao,nr13_documento&cliente_id=eq.' + clienteId + '&ativo=eq.true&order=tag&limit=1000');
   return CTR.equip[clienteId];
 }
 async function modalVasoContrato(c){
@@ -12479,7 +12480,11 @@ async function modalVasoContrato(c){
     + '<div class="dupla"><div class="campo"><label for="vsBusca">Buscar pela TAG ou nome</label><input id="vsBusca" type="search" autocomplete="off" placeholder="ex.: VP-1"></div>'
     + '<div class="campo"><label>&nbsp;</label><button class="btn" type="button" id="vsTodos">Marcar todos os que aparecem</button></div></div>'
     + '<p class="nota" id="vsConta" style="margin:0 0 6px"></p><div class="ctrMarcas">'
-    + livres.map(e => '<label class="ctrMarca" data-busca="' + esc(norm([e.tag, e.nome, e.tipo].join(' '))) + '"><input type="checkbox" value="' + esc(e.id) + '"> <b class="mono">' + esc(e.tag) + '</b> ' + esc(e.nome || e.tipo || '')
+    // S278 (issue 245, DQ3): o "fora da NR-13" aparece sem caixa (o banco não o deixa entrar no contrato)
+    + livres.map(e => e.nr13_situacao === 'fora'
+      ? '<label class="ctrMarca" data-nr13="fora" style="opacity:.6" data-busca="' + esc(norm([e.tag, e.nome, e.tipo].join(' '))) + '"><b class="mono">' + esc(e.tag) + '</b> ' + esc(e.nome || e.tipo || '')
+        + ' · <b>fora da NR-13</b>' + (e.nr13_documento ? ' (Nota Técnica ' + esc(e.nr13_documento) + ')' : '') + '</label>'
+      : '<label class="ctrMarca" data-busca="' + esc(norm([e.tag, e.nome, e.tipo].join(' '))) + '"><input type="checkbox" value="' + esc(e.id) + '"> <b class="mono">' + esc(e.tag) + '</b> ' + esc(e.nome || e.tipo || '')
       + (e.volume_m3 ? ' · ' + esc(ctrQtd(e.volume_m3)) + ' m³' : ' · <i>sem volume</i>') + '</label>').join('') + '</div>',
     [{ label: 'Cancelar', onClick: fecharModal }, { label: 'Incluir', pri: true, onClick: async () => {
       const ids = [...document.querySelectorAll('#mBody .ctrMarcas input:checked')].map(i => i.value);
@@ -12494,7 +12499,7 @@ async function modalVasoContrato(c){
     document.querySelectorAll('#mBody .ctrMarca[data-busca]').forEach(l => { l.hidden = !t.every(w => l.dataset.busca.includes(w)); }); };
   document.getElementById('vsBusca').addEventListener('input', filtra);
   document.getElementById('vsTodos').addEventListener('click', () => {
-    document.querySelectorAll('#mBody .ctrMarca[data-busca]').forEach(l => { if (!l.hidden) l.querySelector('input').checked = true; }); conta(); });
+    document.querySelectorAll('#mBody .ctrMarca[data-busca]').forEach(l => { const i = l.querySelector('input'); if (!l.hidden && i) i.checked = true; }); conta(); });
   document.querySelector('#mBody .ctrMarcas').addEventListener('change', conta);
 }
 
