@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>TapRH 31 · Recursos Humanos</title>
+<title>TapRH 32 · Recursos Humanos</title>
 <meta name="theme-color" content="#1B6FA9">
 <!-- o ícone da aba: o "E" da Engetap dentro do arquivo (SVG), aparece em qualquer pasta; o app instalado usa os PNG de field/icons/ -->
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 512 512%22%3E%3Crect width=%22512%22 height=%22512%22 rx=%22104%22 fill=%22%231B6FA9%22/%3E%3Cg transform=%22translate(0,512) scale(1,-1) translate(256,256.5) scale(1.3) translate(-256,-256.5)%22 fill=%22%23fff%22 stroke=%22%23fff%22 stroke-width=%2222%22 stroke-linejoin=%22round%22 stroke-linecap=%22round%22%3E%3Cpath d=%22M117 414 l-1 0 0 -121 0 -120 19 0 19 0 0 -37 0 -38 121 0 121 0 -45 45 -44 45 -69 0 -69 0 0 12 0 11 90 0 89 0 0 1 0 1 -44 44 -45 44 -45 0 -45 0 0 12 0 11 99 0 99 0 0 1 0 0 -45 45 -44 45 -81 0 -80 0 0 -1z m184 -44 l30 -29 0 -1 0 -1 -88 0 -89 0 0 -75 0 -76 -11 0 -12 0 0 105 0 106 1 0 0 1 70 0 69 0 30 -30z m-19 -113 l30 -29 0 -1 0 -1 -67 0 -67 0 0 30 0 30 1 0 0 1 37 0 36 0 30 -30z m47 -114 l30 -29 0 -1 0 0 -95 0 -95 0 0 30 0 30 65 0 66 0 29 -30z%22/%3E%3C/g%3E%3C/svg%3E">
@@ -1159,7 +1159,8 @@ const _CFG = window.TF_CONFIG || {};
 const SUPABASE_URL      = _CFG.SUPABASE_URL || '';
 const SUPABASE_ANON_KEY = _CFG.SUPABASE_ANON_KEY || '';
 const DEMO = !SUPABASE_URL || !SUPABASE_ANON_KEY;
-const APP_VERSION = 'RH31';   // TapRH 31 (S287): issue 335 (o pedido "Bati por engano" do celular na caixa de pedidos; aprovado, a batida fica desconsiderada; "Desfazer" com motivo)
+const APP_VERSION = 'RH32';   // TapRH 32 (S289): issue 338 (o escritório lança a intenção combinada com o funcionário, na coluna Intenção do Fechamento; a etiqueta da Situação sem cortar)
+// const APP_VERSION = 'RH31';   // TapRH 31 (S287): issue 335 (o pedido "Bati por engano" do celular na caixa de pedidos; aprovado, a batida fica desconsiderada; "Desfazer" com motivo)
 // const APP_VERSION = 'RH30';   // TapRH 30 (S286): issue 336 (atestados que se cruzam, atestado pela quantidade de dias, o afastamento e o aviso dos 15 dias; o botão "+ Anexar arquivo" no atestado)
 // const APP_VERSION = 'RH29';   // TapRH 29 (S285): issue 334 (o botão "Gerar os espelhos de outubro" na Folha de Ponto: o TapRH gera o espelho de quem falta e manda direto para a conferência)
 // const APP_VERSION = 'RH28';   // TapRH 28 (S270): issues 316 (o {batida} no texto do ajuste do escritório), 317 (o nome da batida pela posição no dia, no espelho) e 318 (o espelho de várias páginas é um documento só na Folha de Ponto)
@@ -5532,6 +5533,40 @@ function ptMesesFech(inicio){
     if (iso < ini) break; L.push(iso); d.setMonth(d.getMonth() - 1); }
   return L;
 }
+/** RH32 (119, issue 338): o escritório lança a intenção combinada com o funcionário (banco, até o limite do IR ou horas).
+ *  Mês aberto: só grava. Liberado e sem a assinatura: o banco refaz a conta na hora ("até o limite do IR" volta a esperar o número do contador). */
+function ptIntencaoEscritorio(p, Z, corpo){
+  if (!p) return;
+  const ini = p.intencao || 'banco', iniMin = p.intencao === 'horas' ? Number(p.intencao_min) || 0 : 0, nome1 = p.nome.split(' ')[0];
+  const liberado = p.situacao === 'para_assinar';
+  const op = (v, rot) => '<label class="ptCampo" style="display:block"><input type="radio" name="pfIeT" value="' + v + '"' + (ini === v ? ' checked' : '') + '> ' + esc(rot) + '</label>';
+  abrirModal('Escolha combinada · ' + p.nome,
+    '<p>O que você combinou com ' + esc(nome1) + ' sobre as horas a mais de ' + esc(ptMesRot(PT.fmes)) + '? Fica registrado que foi lançado pelo escritório.</p>'
+    + op('banco', 'Tudo no banco') + op('limite_ir', 'Em dinheiro até o limite do IR (o contador diz quantas horas)') + op('horas', 'Em dinheiro: um número de horas')
+    + '<p id="pfIeHW"' + (ini === 'horas' ? '' : ' style="display:none"') + '><input type="number" id="pfIeH" min="0" step="1" inputmode="numeric" style="width:64px" value="'
+    + (iniMin ? Math.floor(iniMin / 60) : '') + '" aria-label="Horas"> h <select id="pfIeM" aria-label="Minutos"><option value="0">00</option><option value="30"'
+    + (iniMin % 60 === 30 ? ' selected' : '') + '>30</option></select> min</p>'
+    + (liberado ? '<p class="ptMenos">O mês já foi liberado e ' + esc(nome1) + ' ainda não assinou: a conta é refeita agora com esta escolha'
+      + ' (“até o limite do IR” volta a esperar o número do contador).</p>' : ''),
+    [{ label: 'Cancelar', onClick: fecharModal }, { label: 'Gravar a escolha', pri: true, onClick: async () => {
+      const tipo = (document.querySelector('input[name="pfIeT"]:checked') || {}).value;
+      let min = null;
+      if (tipo === 'horas'){
+        const h = String(document.getElementById('pfIeH').value).trim();
+        if (!/^\d+$/.test(h)){ toast('Informe as horas.', 'err'); return; }
+        min = Number(h) * 60 + (Number(document.getElementById('pfIeM').value) || 0);
+        if (min <= 0){ toast('Informe as horas (de 30 em 30 minutos).', 'err'); return; }
+      }
+      try{
+        const r = await rpc('tf_ponto_fech_intencao_escritorio', { p_usuario: p.usuario_id, p_mes: PT.fmes, p_tipo: tipo, p_min: min });
+        fecharModal();
+        toast(r && r.refeito ? (r.situacao === 'aberto' ? 'Escolha gravada: o mês espera o número do contador.' : 'Escolha gravada e conta refeita.') : 'Escolha gravada.');
+        ptFechamento(corpo);
+      }catch(e){ toast(e.message, 'err'); } } }]);
+  document.querySelectorAll('input[name="pfIeT"]').forEach(r => r.addEventListener('change', () => {
+    document.getElementById('pfIeHW').style.display = r.value === 'horas' && r.checked ? '' : (document.querySelector('input[name="pfIeT"]:checked').value === 'horas' ? '' : 'none');
+  }));
+}
 async function ptFechamento(corpo){
   let PAR = {}; try{ PAR = await rpc('tf_ponto_parametros_ver', {}); }catch(e){}
   const meses = ptMesesFech(PAR.calculo_inicio);
@@ -5546,6 +5581,8 @@ async function ptFechamento(corpo){
   catch(e){ return rhFalha(corpo, /tf_ponto_fech/.test(e.message) ? 'O fechamento ainda não abre: falta uma atualização do sistema: avise o administrador. (' + e.message + ')' : e.message, pintarPonto); }
   if (visao !== 'rhpt' || PT.aba !== 'fechamento') return;
   PT.fech = L;
+  // RH32 (119, issue 338): quem do escritório lançou a escolha combinada (sem a 119 no banco, a coluna fica como antes)
+  let IE = {}; try{ IE = await rpc('tf_ponto_fech_intencoes_escritorio', { p_mes: PT.fmes }) || {}; }catch(e){ IE = {}; }
   const Z = L.prazos || {}, P = L.pessoas || [], hoje = L.hoje;
   const abertos = P.filter(p => p.situacao === 'aberto').length;
   const semEmpresa = P.filter(p => !['aberto', 'em_andamento'].includes(p.situacao) && !p.empresa_em);
@@ -5566,6 +5603,9 @@ async function ptFechamento(corpo){
     const st = PT_FST[p.situacao] || [p.situacao, ''], C = p.calculo || {}, M = p.mes || {};
     const intTxt = !p.acordo ? '<span class="ptSem">sem acordo</span>' : p.intencao ? esc(PT_INT[p.intencao] + (p.intencao === 'horas' ? ptHm(p.intencao_min) : ''))
       : '<span class="ptSem">' + (hoje <= Z.intencao_ate ? 'ainda não escolheu' : 'não escolheu: banco') + '</span>';
+    const ieQ = p.intencao && IE[p.usuario_id], podeIE = p.acordo && (p.situacao === 'aberto' || (p.situacao === 'para_assinar' && !p.assinado_em));
+    const intCel = intTxt + (ieQ ? '<br><small>combinado com o escritório · ' + esc(ieQ.por) + '</small>' : '')
+      + (podeIE ? '<br><button class="btn mini" type="button" data-ie="' + esc(p.usuario_id) + '">Lançar a escolha combinada</button>' : '');
     // RH15 · issue 139: quantidade de horas (sem o teto de 23:59 do campo de hora); vazio nunca vira 0
     const pagIni = p.pagas_min !== null && p.pagas_min !== undefined && p.pagas_origem === 'escritorio' ? Number(p.pagas_min) : p.intencao === 'horas' ? Number(p.intencao_min) : null;
     const dispo = Number(p.disponivel_min ?? p.positivo_min) || 0, restoMin = dispo % 60;
@@ -5592,11 +5632,11 @@ async function ptFechamento(corpo){
     if (['para_assinar', 'fechado_sem_assinatura', 'contestado'].includes(p.situacao) && !p.assinado_em) acoes.push('<button class="btn mini" type="button" data-cob="' + esc(p.usuario_id) + '" data-t="assinatura">Cobrar pelo WhatsApp' + (p.cobrancas ? ' (' + p.cobrancas + ')' : '') + '</button>');
     if (!['aberto', 'em_andamento'].includes(p.situacao)) acoes.push('<button class="btn mini" type="button" data-pdfa="' + esc(p.usuario_id) + '">PDF assinado</button>', '<button class="btn mini" type="button" data-reab="' + esc(p.usuario_id) + '">Reabrir</button>');
     h += '<tr><td><b>' + esc(p.nome) + '</b>' + (p.funcao ? '<br><small>' + esc(p.funcao) + '</small>' : '') + '</td>'
-      + '<td><span class="ptSt ' + st[1] + '">' + esc(st[0]) + '</span></td>'
+      + '<td><span class="ptSit ' + st[1] + '">' + esc(st[0]) + '</span></td>'
       + '<td class="num">' + (p.acordo ? ptSaldo(C.banco_fim_min ?? p.saldo_min) + (p.situacao === 'aberto' ? '<br><small>disponível ' + ptHm(p.disponivel_min ?? p.positivo_min ?? 0) + '</small>' : '') : '—')
       + (extras ? '<br><small>' + esc(extras) + '</small>' : '')
       + (Number(p.batidas_depois) ? '<br><small class="ptMenos">chegou ' + p.batidas_depois + (Number(p.batidas_depois) === 1 ? ' batida' : ' batidas') + ' depois de liberar: não conta até reabrir</small>' : '') + '</td>'
-      + '<td>' + intTxt + '</td><td>' + pagas + '</td><td><small>' + ass + '</small></td><td class="ptAcoes">' + acoes.join(' ') + '</td></tr>';
+      + '<td>' + intCel + '</td><td>' + pagas + '</td><td><small>' + ass + '</small></td><td class="ptAcoes">' + acoes.join(' ') + '</td></tr>';
     (p.contestacoes || []).forEach(c => {
       h += '<tr class="ptCont"><td></td><td colspan="6"><b>Discordo</b> (' + ptDataBR(String(c.em).slice(0, 10)) + '): “' + esc(c.texto) + '”'
         + (c.resposta ? '<br><b>Resposta</b>: ' + esc(c.resposta) : ' <button class="btn mini" type="button" data-resp="' + esc(c.id) + '">Responder</button>') + '</td></tr>';
@@ -5641,6 +5681,8 @@ async function ptFechamento(corpo){
           fecharModal(); toast('Liberado para assinar.'); ptFechamento(corpo); }
         catch(e){ toast(e.message, 'err'); } } }]);
   }));
+  // RH32 (119, issue 338): o escritório lança a escolha combinada com o funcionário
+  corpo.querySelectorAll('[data-ie]').forEach(b => b.addEventListener('click', () => ptIntencaoEscritorio(P.find(x => x.usuario_id === b.dataset.ie), Z, corpo)));
   corpo.querySelectorAll('[data-cob]').forEach(b => b.addEventListener('click', ev => _semDuploEnvio_(ev.currentTarget, async () => {
     try{ const r = await rpc('tf_ponto_fech_cobrar', { p_usuario: b.dataset.cob, p_mes: PT.fmes, p_tipo: b.dataset.t });
          window.open('https://wa.me/' + r.celular + '?text=' + encodeURIComponent(r.mensagem), '_blank', 'noopener'); toast('Cobrança registrada.'); }
