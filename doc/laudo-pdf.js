@@ -452,14 +452,16 @@ function documentosAfericao(d, opc) {
     // a assinatura, no centro (S189 · issue 329: o vão de 22 para 10 e a imagem de 60 para 50 de altura)
     // S190 · issue 332 (Bruno, 04/12): um espaço livre de ALT_ASSIN acima da linha, para o PLH assinar digitalmente em cima dela
     // (com o desenho da assinatura, ele fica no fundo desse espaço, junto da linha)
-    C.push({ margin: [0, 10, 0, 0], unbreakable: true, columns: [{ width: '*', text: '' }, { width: 260, stack: (CAR ? [{ image: CAR.imagem, fit: [150, 50], alignment: 'center', margin: [0, ALT_ASSIN - 50, 0, 0] }] : [{ canvas: [{ type: 'rect', x: 0, y: 0, w: 1, h: ALT_ASSIN, color: '#FFFFFF' }] }]).concat([
+    // S292 · issue 339 (Bruno, 06/12): o desenho ocupa os 70 pt inteiros (antes 50; o desenho em pé saía com 1,5 cm de largura);
+    // o carimbo do rodapé saiu dos certificados (repetia a assinatura numa caixa branca sobre a faixa azul)
+    C.push({ margin: [0, 10, 0, 0], unbreakable: true, columns: [{ width: '*', text: '' }, { width: 260, stack: (CAR ? [{ image: CAR.imagem, fit: [240, ALT_ASSIN], alignment: 'center' }] : [{ canvas: [{ type: 'rect', x: 0, y: 0, w: 1, h: ALT_ASSIN, color: '#FFFFFF' }] }]).concat([
       { canvas: [{ type: 'line', x1: 0, y1: 0, x2: 260, y2: 0, lineWidth: 0.6, lineColor: '#1A2433' }] },
       { text: plh ? plh.nome + (plh.registro ? ' · ' + plh.registro : '') : 'Profissional Legalmente Habilitado', style: 'assin', alignment: 'center' },
       { text: CAR ? CAR.texto : 'Profissional Legalmente Habilitado (PLH)', style: 'nota', alignment: 'center' }]) }, { width: '*', text: '' }] });
     out.push({ codigo: f.codigo || null, resultado: f.resultado, etapa1: e1, tipo: f.tipo, def: {
       pageSize: 'A4', pageMargins: [45, 34, 45, 62], info: { title: titulo + ' ' + (f.codigo || ''), author: 'Engetap', creator: 'TapDoc' },
       watermark: opc.marca ? { text: opc.marca, color: VERM, opacity: 0.12, bold: true, fontSize: opc.marca.length > 12 ? 38 : 70 } : undefined,
-      // a faixa azul no alto, o logo-d'água e o rodapé azul-escuro (o carimbo do PLH entra por cima, no canto direito)
+      // a faixa azul no alto, o logo-d'água e o rodapé azul-escuro (sem o carimbo do PLH por cima desde o S292 · issue 339)
       background: (pag, tam) => [{ canvas: [{ type: 'rect', x: 0, y: 0, w: tam.width, h: 6, color: AZ }, { type: 'rect', x: 0, y: tam.height - 30, w: tam.width, h: 30, color: NAVY }] },
         { image: LOGO_ENGETAP, width: 420, opacity: 0.045, absolutePosition: { x: (tam.width - 420) / 2, y: tam.height / 2 - 70 } }],
       footer: (pag, total) => ({ margin: [45, 32, 45, 0], columns: [{ text: 'Engetap – Engenharia com Tecnologia Aplicada – Inspeções de Vasos de Pressão · www.engetap.com.br', style: 'rodape' },
@@ -1529,6 +1531,6 @@ function montar(d, opc) {
   };
 }
 
-const LaudoPDF = { motivoEtapa1, obsEtapa1, ciclosFeitos, textoUmCiclo, montar, fotosDoLaudo, anexosDoLaudo, documentosAfericao, espessuras, memoria, geoDe, fmt, dimsImg, grade1mais2, indicadoMedio, logoEngetap: LOGO_ENGETAP, seloEngetap: SELO_ENGETAP, cidadeLaudo, prazoReduzido, prazosNorma, prazoRotulo, prazosRedTxt, pressaoAbaixo, tipoRec, semFrase, pressaoVars, dataAfericao, versao: 'R06a-S190-2026-12-04', dadosEscondidos };
+const LaudoPDF = { motivoEtapa1, obsEtapa1, ciclosFeitos, textoUmCiclo, montar, fotosDoLaudo, anexosDoLaudo, documentosAfericao, espessuras, memoria, geoDe, fmt, dimsImg, grade1mais2, indicadoMedio, logoEngetap: LOGO_ENGETAP, seloEngetap: SELO_ENGETAP, cidadeLaudo, prazoReduzido, prazosNorma, prazoRotulo, prazosRedTxt, pressaoAbaixo, tipoRec, semFrase, pressaoVars, dataAfericao, versao: 'R06a-S191-2026-12-06', dadosEscondidos };
 if (typeof module !== 'undefined' && module.exports) module.exports = LaudoPDF; else raiz.LaudoPDF = LaudoPDF;
 })(typeof window !== 'undefined' ? window : globalThis);
