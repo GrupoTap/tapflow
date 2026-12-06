@@ -464,7 +464,8 @@ function documentosAfericao(d, opc) {
       // a faixa azul no alto, o logo-d'água e o rodapé azul-escuro (sem o carimbo do PLH por cima desde o S292 · issue 339)
       background: (pag, tam) => [{ canvas: [{ type: 'rect', x: 0, y: 0, w: tam.width, h: 6, color: AZ }, { type: 'rect', x: 0, y: tam.height - 30, w: tam.width, h: 30, color: NAVY }] },
         { image: LOGO_ENGETAP, width: 420, opacity: 0.045, absolutePosition: { x: (tam.width - 420) / 2, y: tam.height / 2 - 70 } }],
-      footer: (pag, total) => ({ margin: [45, 32, 45, 0], columns: [{ text: 'Engetap – Engenharia com Tecnologia Aplicada – Inspeções de Vasos de Pressão · www.engetap.com.br', style: 'rodape' },
+      // S292 · issue 339 (Bruno, 06/12): o texto do rodapé no meio da faixa (a faixa tem 30 pt: começa 32 pt abaixo do fim do conteúdo; o texto a 42 fica centrado)
+      footer: (pag, total) => ({ margin: [45, 42, 45, 0], columns: [{ text: 'Engetap – Engenharia com Tecnologia Aplicada – Inspeções de Vasos de Pressão · www.engetap.com.br', style: 'rodape' },
         { text: (f.codigo || '') + ' · página ' + pag + ' de ' + total, style: 'rodape', alignment: 'right', width: 'auto' }] }),
       content: C, defaultStyle: { fontSize: 9.5, color: '#1A2433' },
       styles: { titulo: { fontSize: 14, bold: true, color: NAVY, alignment: 'center' }, subtit: { fontSize: 10, color: CZ, alignment: 'center', margin: [0, 2, 0, 0] },
