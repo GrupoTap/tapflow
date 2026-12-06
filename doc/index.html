@@ -238,7 +238,8 @@ table.afLeit input{width:72px} table.afLeit td,table.afLeit th{padding:3px 6px;t
 
 <script>
 'use strict';
-const VERSAO = 'TapDoc E84';   // E84 (S284 · issue 333, sem SQL): o menu na ordem do trabalho, em três grupos separados por um traço — A preparar, Em campo, A revisar, Laudos · Laudos anteriores, Divergências graves, Trocas · Textos do laudo, Instrumentos, Materiais; duas abas mudaram só de nome (as telas por dentro são as mesmas)
+const VERSAO = 'TapDoc E85';   // E85 (S292 · issue 339, sem SQL): os certificados de aferição sem o carimbo do rodapé (a assinatura repetida numa caixa branca sobre a faixa azul) e o desenho da assinatura maior, ocupando os 70 pt do quadro (laudo-pdf S191)
+// const VERSAO = 'TapDoc E84';   // E84 (S284 · issue 333, sem SQL): o menu na ordem do trabalho, em três grupos separados por um traço — A preparar, Em campo, A revisar, Laudos · Laudos anteriores, Divergências graves, Trocas · Textos do laudo, Instrumentos, Materiais; duas abas mudaram só de nome (as telas por dentro são as mesmas)
 // const VERSAO = 'TapDoc E83';   // E83 (S283 · issue 332, sem SQL): no certificado de aferição, um espaço livre de 70 pt acima da linha do PLH para a assinatura digital (laudo-pdf.js S190; continua em uma página: linhas mais baixas com mais de 10 pontos)
 // const VERSAO = 'TapDoc E82';   // E82 (S281 · issue 329, sem SQL): os certificados de aferição (manômetro e válvula, conforme e não conforme) cabem em uma página — laudo-pdf.js S189: linhas das tabelas mais baixas, menos espaço entre as seções, a etapa 1 numa linha, o lacre dentro do quadro do resultado, a assinatura mais perto
 // const VERSAO = 'TapDoc E81';   // E81 (S280 · issue 328; banco 473): na Revisão 2 da aferição, "Voltar para a Revisão 1" (com o motivo; sem passar pelo campo); na revisão do laudo o "Devolver" passa a se chamar "Voltar para a Revisão 1/2"; "Reabrir para o campo" recusado quando a T06 da OS já foi concluída e não reabre (o vaso sumiria do celular); o PDF na tela (rascunho da aferição, laudo, certificados, Nota Técnica) numa janela quase do tamanho da tela, já na largura do quadro, com "Abrir em tela cheia"
@@ -5536,7 +5537,7 @@ function libsLaudo(){
     if (!window.pdfMake) await carregarScript('vendor/pdfmake.min.js?v=0.2.20');
     if (!window.pdfMake.vfs || !Object.keys(window.pdfMake.vfs).length) await carregarScript('vendor/vfs_fonts.js?v=0.2.20');
     if (!window.PDFLib) await carregarScript('vendor/pdf-lib.min.js?v=1.17.1');
-    if (!window.LaudoPDF) await carregarScript('laudo-pdf.js?v=S190');
+    if (!window.LaudoPDF) await carregarScript('laudo-pdf.js?v=S191');
     if (!window.DocumentosPDF) await carregarScript('documentos-pdf.js?v=D12');   // E35 · issue 30: o Resumo e os nomes dos arquivos
     if (!window.AssinaturaPDF) await carregarScript('assinatura-pdf.js?v=S221');
     return true;
@@ -5680,7 +5681,7 @@ async function gerarDocumentos(d, opc, aviso){
     const dc = lista[k], t = dc.tipo === 'valvula' ? 'cert_valvula' : 'cert_manometro';
     vez[t] = (vez[t] || 0) + 1;
     aviso('certificado ' + (k + 1) + ' de ' + lista.length, 'documentos', (k + 1) / (lista.length + 1));
-    await fim({ tipo:t, ordem:vez[t], total:total[t], numero:dc.codigo, acessorio_id:(comAf[k] || {}).id || null }, dc.def, true);
+    await fim({ tipo:t, ordem:vez[t], total:total[t], numero:dc.codigo, acessorio_id:(comAf[k] || {}).id || null }, dc.def, false);   // S292 · issue 339: sem o carimbo do rodapé (o certificado já traz o desenho no quadro da assinatura)
   }
   // E37 · issue 30, Parte 3 (DP10, DP11): o Prontuário (Reconstituído), das seções do próprio laudo-pdf.js (mesmas contas, mesmo mapa, mesmo texto),
   // da mesma fotografia, com o número P e o carimbo no rodapé de cada página. Sai com a caixa marcada (opc.prontuario).
@@ -6105,7 +6106,7 @@ let VEZ_TELA_LD = 0;
 // O PLH (logado, sem a digital, como o laudo desde o S221) prepara: tf_insp_afericao_preparar (a fotografia) → o carimbo
 // (tf_insp_afericao_carimbo, 455) → um PDF por aferição terminada (LaudoPDF.documentosAfericao, com o aviso sem PMTA) →
 // tf_insp_afericao_docs_gravar. Vão para o mesmo pacote "Para assinar" e voltam pela mesma devolução (o banco confere).
-/** Os certificados de uma fotografia (dados), cada um num PDF; com opc.carimbo, o carimbo do PLH em cada página. */
+/** Os certificados de uma fotografia (dados), cada um num PDF; com opc.carimbo, o desenho do PLH no quadro da assinatura (sem carimbo no rodapé desde o S292). */
 async function gerarCertificadosAfer(d, opc){
   opc = opc || {};
   await libsLaudo();
@@ -6117,7 +6118,7 @@ async function gerarCertificadosAfer(d, opc){
     const dc = lista[k], t = dc.tipo === 'valvula' ? 'cert_valvula' : 'cert_manometro';
     vez[t] = (vez[t] || 0) + 1;
     let bytes = await pdfBytes(dc.def);
-    if (opc.carimbo){ const doc = await PDFLib.PDFDocument.load(bytes); await carimbarPaginas(doc, 0, opc.carimbo); bytes = await doc.save(); }
+    // S292 · issue 339: o certificado não passa mais pelo carimbarPaginas (o desenho já está no quadro da assinatura)
     out.push({ tipo:t, ordem:vez[t], total:total[t], numero:dc.codigo, acessorio_id:(comAf[k] || {}).id || null, bytes,
       sha: hexDe(await crypto.subtle.digest('SHA-256', bytes)), paginas: (await PDFLib.PDFDocument.load(bytes)).getPageCount() });
   }
