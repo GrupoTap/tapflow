@@ -18,7 +18,12 @@
  */
 (function (raiz) {
 'use strict';
-const VERSAO = 'D12-S248-2026-11-28';   // D12 (S248 · issue 245, parte 1b): a Nota Técnica do desenquadramento da NR-13 (notaTecnica(d, opc), uma por equipamento: cabeçalho com o número R, a ART e a data; I Objetivo · II Normas · III Necessidade · IV Obrigatoriedade, com os dados levantados e o motivo · V Conclusões, com o 13.2.3 · as fotos com legenda · a assinatura do PLH; textos de blocos.nota_desenq, proposta s248n)
+// S294 · VD6: a empresa que emite (nome, marca, logo) vem de doc/empresa.js (EmpresaDoc), nunca daqui
+function EMP() { if (raiz.EmpresaDoc) return raiz.EmpresaDoc; try { if (typeof module !== 'undefined' && module.require) return module.require('./empresa.js'); } catch (e) {} return {}; }
+const MARCA = () => EMP().marca || EMP().nome || '';
+const logoEmp = opc => opc.logoEmpresa || EMP().logo || (raiz.LaudoPDF && raiz.LaudoPDF.logoEmpresa) || null;
+const VERSAO = 'D13-S294-2026-12-07';   // D13 (S294 · VD6): sem o nome e o logo de nenhuma empresa no código (doc/empresa.js)
+// const VERSAO = 'D12-S248-2026-11-28';   // D12 (S248 · issue 245, parte 1b): a Nota Técnica do desenquadramento da NR-13 (notaTecnica(d, opc), uma por equipamento: cabeçalho com o número R, a ART e a data; I Objetivo · II Normas · III Necessidade · IV Obrigatoriedade, com os dados levantados e o motivo · V Conclusões, com o 13.2.3 · as fotos com legenda · a assinatura do PLH; textos de blocos.nota_desenq, proposta s248n)
 // const VERSAO = 'D11-S228-2026-11-23';   // D11 (S228 · issues 242 parte 3 e 237 FE16, Rodada R30): o Registro de Segurança da aferição avulsa (d.so_afericao, blocos.registro_afericao) e a anotação da troca de acessório (d.troca, blocos.registro_troca), só a folha da anotação, com a mesma moldura e o mesmo rodapé
 // const VERSAO = 'D10-S210-2026-11-21';   // D10 (S210 · issues 215, 216 e 227, Rodada R19): a boroscopia feita conta como exame interno ("Inspeção … Interna e Externa"); a frase do teste hidrostático desaconselhado sem a "evidência de teste anterior"; a ART sem a OS; "executou-se" sem quebrar no hífen; o nº de série da válvula no Resumo; a lombada com o QR code da imagem do TapWeb
 // const VERSAO = 'D9-S208-2026-11-21';   // D9 (S208 · issue 218): a capa da pasta sai em toda inspeção — com a caixa "O cliente já tem o Registro de Segurança (livro)" marcada, o fichário é só a capa (fichario(d, { soCapa: true })); desmarcada, o kit completo
@@ -94,7 +99,7 @@ function cidadeUf(emp) {
 
 /**
  * O Resumo (DP7): cliente, endereço e cidade; título e Nº TAP; as faixas Dados do vaso, Dados da inspeção, e uma para
- * cada válvula e cada manômetro (com o resultado da aferição). opc: { numero, revisao, carimbo, plh, marca, logoEngetap }.
+ * cada válvula e cada manômetro (com o resultado da aferição). opc: { numero, revisao, carimbo, plh, marca, logoEmpresa }.
  * O carimbo (desenho + "Aprovado eletronicamente por …") vai no rodapé, como no relatório (DP4); sem número, o nome do PLH.
  */
 const aferido = a => !!(a.afericao && (a.afericao.resultado === 'aprovado' || a.afericao.resultado === 'reprovado'));
@@ -104,7 +109,7 @@ function resumo(d, opc) {
   const cams = V.camaras || [], rcams = d.resultado_camaras || [];
   const plh = opc.plh || d.plh || null;
   const CAR = opc.numero && opc.carimbo && /^data:image\/(png|jpe?g);base64,/i.test(opc.carimbo.imagem || '') && opc.carimbo.texto ? opc.carimbo : null;
-  const logoEng = opc.logoEngetap || (raiz.LaudoPDF && raiz.LaudoPDF.logoEngetap) || null;
+  const logoEmpD = logoEmp(opc);
   const logoCli = emp.logo && /^data:image\/(png|jpe?g);base64,/i.test(emp.logo) ? emp.logo : null;
   const empresaM = M.empresa_emissora || {};
   const numero = opc.numero ? opc.numero + (opc.revisao ? ' Rev. ' + opc.revisao : '') : null;
@@ -185,14 +190,14 @@ function resumo(d, opc) {
   const titulo = 'Resumo da inspeção ' + (numero || '') + ' · ' + (V.tag || '');
   return {
     pageSize: 'A4', pageMargins: [50, 46, 45, 100],
-    info: { title: titulo, author: empresaM.nome || 'Engetap', creator: 'TapFlow · TapDoc', producer: 'TapFlow · TapDoc (pdfmake)', subject: 'NR-13 · Resumo · ' + (V.tag || '') },
+    info: { title: titulo, author: empresaM.nome || EMP().nome || '', creator: 'TapFlow · TapDoc', producer: 'TapFlow · TapDoc (pdfmake)', subject: 'NR-13 · Resumo · ' + (V.tag || '') },
     watermark: opc.marca ? { text: opc.marca, color: '#B42318', opacity: 0.12, bold: true, fontSize: opc.marca.length > 12 ? 38 : 70 } : undefined,
-    // o rodapé do relatório (S161): linha fina, o logo, os dados da Engetap e o carimbo (ou o nome do PLH)
+    // o rodapé do relatório (S161): linha fina, o logo, os dados da empresa e o carimbo (ou o nome do PLH)
     footer: () => {
       const linha = { canvas: [{ type: 'line', x1: 0, y1: 0, x2: 595.28 - 95, y2: 0, lineWidth: 0.5, lineColor: '#9AA5AE' }], margin: [0, 0, 0, 6] };
       const texto = { stack: [{ text: empresaM.nome || '', style: 'rodBold' }, { text: empresaM.contato || '', style: 'rod' }, { text: empresaM.site || '', style: 'rod' }], alignment: 'center', margin: [0, 4, 0, 0] };
       return { margin: [50, 8, 45, 0], stack: [linha, { columns: [
-        logoEng ? { image: logoEng, width: 105 } : { width: 105, text: 'ENGETAP®', bold: true, color: AZUL },
+        logoEmpD ? { image: logoEmpD, width: 105 } : { width: 105, text: MARCA(), bold: true, color: AZUL },
         texto,
         CAR ? { width: 120, image: CAR.imagem, fit: [114, 46], alignment: 'right' }
             : { text: plh ? plh.nome + '\n' + (plh.registro || '') : '', style: 'rodCar', alignment: 'right', width: 150, margin: [0, 8, 0, 0] }] }]
@@ -282,7 +287,7 @@ function fatosRegistro(d) {
  * O texto vem de blocos.registro do modelo da fotografia (textos prontos aprovados pelo PLH, DP9); opc.textos troca o bloco
  * (a minuta com a proposta ainda não aprovada). Sem os textos, devolve null (o Registro não sai).
  * O "Esta anotação ocupa a página ___" fica em branco (o livro é do cliente) e a assinatura à mão continua na via impressa.
- * opc: { variante, numero, revisao, carimbo, plh, marca, logoEngetap, emitidoEm, textos }.
+ * opc: { variante, numero, revisao, carimbo, plh, marca, logoEmpresa, emitidoEm, textos }.
  */
 function registro(d, opc) {
   opc = opc || {};
@@ -295,7 +300,7 @@ function registro(d, opc) {
   const cams = V.camaras || [], rcams = d.resultado_camaras || [];
   const plh = opc.plh || d.plh || null;
   const CAR = opc.numero && opc.carimbo && /^data:image\/(png|jpe?g);base64,/i.test(opc.carimbo.imagem || '') && opc.carimbo.texto ? opc.carimbo : null;
-  const logoEng = opc.logoEngetap || (raiz.LaudoPDF && raiz.LaudoPDF.logoEngetap) || null;
+  const logoEmpD = logoEmp(opc);
   const numero = opc.numero ? opc.numero + (opc.revisao ? ' Rev. ' + opc.revisao : '') : null;
   const F = fatosRegistro(d);
   const { cidade, estado } = cidadeUf(emp);
@@ -369,7 +374,7 @@ function registro(d, opc) {
   if (R.proxima_externa || R.proxima_interna) C.push({ text: [{ text: 'Próximas inspeções: ', bold: true },
     { text: txt(X.proximas, { externa: dataBR(R.proxima_externa) || '—', interna: R.proxima_interna ? ' · interna até ' + dataBR(R.proxima_interna) : '' }) }], style: 'par' });
   par(X.pagina);
-  // D10 · issue 227: a linha da ART só com o número (a OS é só da Engetap)
+  // D10 · issue 227: a linha da ART só com o número (a OS é só da empresa)
   const art = d.art || {};
   C.push({ text: [{ text: 'ART: ', bold: true }, { text: art.numero || '—' }], style: 'par' });
   // a assinatura à mão na via impressa (o oficial é o PDF assinado com o token)
@@ -383,18 +388,18 @@ function registro(d, opc) {
 /** D11: a página do Registro (moldura, rodapé com o logo, a identificação, o carimbo ou o nome do PLH e a folha no livro). */
 function moldura(d, opc, C, titulo, rodTxt, livro, plh, CAR) {
   const M = (d.modelo && d.modelo.blocos) || {}, V = d.vaso || {};
-  const logoEng = opc.logoEngetap || (raiz.LaudoPDF && raiz.LaudoPDF.logoEngetap) || null;
+  const logoEmpD = logoEmp(opc);
   const W = 595.28, H = 841.89, B = 42;
   return {
     pageSize: 'A4', pageMargins: [B + 36, B + 36, B + 36, 122],
-    info: { title: titulo, author: (M.empresa_emissora || {}).nome || 'Engetap', creator: 'TapFlow · TapDoc', producer: 'TapFlow · TapDoc (pdfmake)', subject: 'NR-13 · Registro de Segurança · ' + (V.tag || '') },
+    info: { title: titulo, author: (M.empresa_emissora || {}).nome || EMP().nome || '', creator: 'TapFlow · TapDoc', producer: 'TapFlow · TapDoc (pdfmake)', subject: 'NR-13 · Registro de Segurança · ' + (V.tag || '') },
     watermark: opc.marca ? { text: opc.marca, color: '#B42318', opacity: 0.12, bold: true, fontSize: opc.marca.length > 12 ? 38 : 70 } : undefined,
     background: () => ({ canvas: [{ type: 'rect', x: B, y: B, w: W - 2 * B, h: H - 2 * B, lineWidth: 1.1, lineColor: '#1F2A33' }] }),
     // o rodapé dentro da moldura: o logo, a identificação do vaso, o carimbo (ou o nome do PLH) e a folha (só no livro)
     footer: (pag) => ({ margin: [B + 36, 6, B + 36, 0], stack: [
       { canvas: [{ type: 'line', x1: 0, y1: 0, x2: W - 2 * (B + 36), y2: 0, lineWidth: 0.5, lineColor: '#9AA5AE' }], margin: [0, 0, 0, 5] },
       { columns: [
-        logoEng ? { image: logoEng, width: 78 } : { width: 78, text: 'ENGETAP®', bold: true, color: AZUL },
+        logoEmpD ? { image: logoEmpD, width: 78 } : { width: 78, text: MARCA(), bold: true, color: AZUL },
         { text: rodTxt + (livro ? '\nFolha ' + pag : ''), style: 'rod', margin: [8, 4, 0, 0] },
         CAR ? { width: 120, stack: [{ image: CAR.imagem, fit: [110, 30], alignment: 'right' }, { text: CAR.texto, style: 'rodCar', alignment: 'right', margin: [0, 2, 0, 0] }] }
             : { width: 140, text: plh ? plh.nome + '\n' + (plh.registro || '') : '', style: 'rodCar', alignment: 'right', margin: [0, 4, 0, 0] }] }] }),
@@ -537,7 +542,7 @@ function desenqMotivoTexto(d, X) {
  * D12 · issue 245 (DQ7, P3): a Nota Técnica do desenquadramento, uma por equipamento. Os dados vêm da fotografia
  * (d = tf_laudo_dados + d.desenq, da tf_insp_desenq_preparar); os textos de blocos.nota_desenq (proposta s248n, aprovada
  * pelo PLH); opc.textos troca o bloco (a minuta). Sem os textos, devolve null. As fotos: d.fotos com item "desenq:…" e
- * opc.imagens { caminho: dataURL }. opc: { numero, revisao, carimbo, plh, marca, logoEngetap, textos, imagens, escolha }.
+ * opc.imagens { caminho: dataURL }. opc: { numero, revisao, carimbo, plh, marca, logoEmpresa, textos, imagens, escolha }.
  * opc.escolha ({ motivo, alinea, texto }) é a escolha do PLH ainda não gravada (o rascunho).
  */
 function notaTecnica(d, opc) {
@@ -547,7 +552,7 @@ function notaTecnica(d, opc) {
   if (opc.escolha) d = Object.assign({}, d, { desenq: Object.assign({}, d.desenq || {}, opc.escolha) });
   const emp = d.empresa || {}, V = d.vaso || {}, D = d.desenq || {}, K = D.coleta || {}, c = D.conta || {};
   const plh = opc.plh || d.plh || null, CAR = opc.numero && carimboOk(opc) ? opc.carimbo : null;
-  const logoEng = opc.logoEngetap || (raiz.LaudoPDF && raiz.LaudoPDF.logoEngetap) || null;
+  const logoEmpD = logoEmp(opc);
   const numero = opc.numero ? String(opc.numero) + (opc.revisao ? ' Rev. ' + opc.revisao : '') : (D.numero ? D.numero + ' (a confirmar)' : 'a numerar');
   const vars = Object.assign(desenqVars(d), { nr13: M.nr13_portaria || NR13_PADRAO });
   const { cidade, estado } = cidadeUf(emp);
@@ -555,7 +560,7 @@ function notaTecnica(d, opc) {
   const par = (t, extra) => { if (!vazio(t)) C.push(Object.assign({ text: presos(t), style: 'par' }, extra || {})); };
   const sec = t => C.push({ text: t, style: 'sec' });
   // o cabeçalho: o logo, o título com o tipo, o número, a ART, a data e o assunto
-  C.push({ columns: [logoEng ? { image: logoEng, width: 110 } : { width: 110, text: 'ENGETAP®', bold: true, color: AZUL, fontSize: 16 },
+  C.push({ columns: [logoEmpD ? { image: logoEmpD, width: 110 } : { width: 110, text: MARCA(), bold: true, color: AZUL, fontSize: 16 },
     { width: '*', stack: [{ text: 'NOTA TÉCNICA Nº ' + numero, style: 'num' }, { text: 'ART: ' + ((d.art || {}).numero || '—'), style: 'cab' },
       { text: 'Data: ' + (dataBR(opc.emitidoEm || D.emitido_em) || dataBR(new Date().toISOString().slice(0, 10))), style: 'cab' }], alignment: 'right' }] });
   C.push({ text: maiusPal(txt(X.titulo || 'Nota Técnica', vars)).replace(/\s+/g, ' ').trim(), style: 'titulo', margin: [0, 16, 0, 6] });
@@ -598,7 +603,7 @@ function notaTecnica(d, opc) {
   const rodTxt = ['Nota Técnica ' + numero, vars.identificacao].filter(Boolean).join(' · ');
   return {
     pageSize: 'A4', pageMargins: [50, 46, 45, 90],
-    info: { title: 'Nota Técnica ' + numero + ' · ' + vars.identificacao, author: (M.empresa_emissora || {}).nome || 'Engetap', creator: 'TapFlow · TapDoc',
+    info: { title: 'Nota Técnica ' + numero + ' · ' + vars.identificacao, author: (M.empresa_emissora || {}).nome || EMP().nome || '', creator: 'TapFlow · TapDoc',
       producer: 'TapFlow · TapDoc (pdfmake)', subject: 'NR-13 · desenquadramento · ' + vars.identificacao },
     watermark: opc.marca ? { text: opc.marca, color: '#B42318', opacity: 0.12, bold: true, fontSize: opc.marca.length > 12 ? 38 : 70 } : undefined,
     footer: (pag, total) => ({ margin: [50, 10, 45, 0], stack: [
@@ -634,7 +639,7 @@ const n1 = v => (Math.round(v * 100) / 100).toString();
 /** O que sai do fichário para o vaso (DP12): cliente que não imprime a pasta = nada; já tem o livro = kit de inserção
  *  (D9 · issue 218: só a capa, que sai em toda inspeção); não tem = kit completo (capa, folha de rosto e divisórias). Quem diz "já tem" é a caixa da regra 45. */
 function kit(imprime, jaTemPasta) { return imprime === false ? 'nao_imprime' : jaTemPasta ? 'insercao' : 'completo'; }
-/** O logo oficial da Engetap, com o ®, em vetor (os contornos de vendor/placa-letras.js, o mesmo da placa): o texto de um SVG.
+/** O logo oficial da empresa, com o ®, em vetor (os contornos de vendor/placa-letras.js, o mesmo da placa): o texto de um SVG.
  *  Sem os contornos, null (quem chama usa o logo em imagem, que não tem o ®). */
 function logoSvg(letras) {
   const G = (letras || raiz.PlacaLetras || {}).logo;
@@ -675,13 +680,13 @@ const fotoCapa = (d, opc) => ehImg(opc.foto) ? opc.foto : (() => { const img = o
  *  · folha de rosto: a função do vaso, a TAG, o Nº TAP e a lista das divisórias;
  *  · divisórias: Prontuário · Relatório de Inspeção · Certificados Válvula e Manômetro · Anexos · Registro de Segurança.
  * A folha de rosto e as divisórias deixam 30 mm na margem esquerda para os furos do fichário.
- * opc: { foto | imagens, prontuario, certificados, letras, logoEngetap, soCapa }. soCapa (D9): só a capa (o kit de inserção).
+ * opc: { foto | imagens, prontuario, certificados, letras, logoEmpresa, soCapa }. soCapa (D9): só a capa (o kit de inserção).
  */
 function fichario(d, opc) {
   opc = opc || {};
   const emp = d.empresa || {}, V = d.vaso || {};
-  const g = logoSvg(opc.letras), logoPng = opc.logoEngetap || (raiz.LaudoPDF && raiz.LaudoPDF.logoEngetap) || null;
-  const logo = (larg, extra) => Object.assign(g ? { svg: svgDoLogo(g), width: larg } : logoPng ? { image: logoPng, width: larg } : { text: 'ENGETAP®', bold: true, color: AZUL, fontSize: larg / 6 }, extra || {});
+  const g = logoSvg(opc.letras), logoPng = logoEmp(opc);
+  const logo = (larg, extra) => Object.assign(g ? { svg: svgDoLogo(g), width: larg } : logoPng ? { image: logoPng, width: larg } : { text: MARCA(), bold: true, color: AZUL, fontSize: larg / 6 }, extra || {});
   const FX = 30 * MM, FD = 13 * MM, FY = 13 * MM, PAD = 26;          // a moldura: 30 mm à esquerda (os furos), 13 mm nos outros lados
   const ML = FX + PAD, MR = FD + PAD, MT = FY + PAD, altura = A4H - 2 * MT;
   const divs = divisorias(d, opc), foto = fotoCapa(d, opc);
@@ -709,7 +714,7 @@ function fichario(d, opc) {
   }
   return {
     pageSize: 'A4', pageMargins: [ML, MT, MR, MT],
-    info: { title: 'Fichário · ' + (V.tag || ''), author: 'Engetap', creator: 'TapFlow · TapDoc', producer: 'TapFlow · TapDoc (pdfmake)', subject: 'NR-13 · Fichário · ' + (V.tag || '') },
+    info: { title: 'Fichário · ' + (V.tag || ''), author: EMP().nome || '', creator: 'TapFlow · TapDoc', producer: 'TapFlow · TapDoc (pdfmake)', subject: 'NR-13 · Fichário · ' + (V.tag || '') },
     background: (pag) => pag === 1 ? null : { canvas: [{ type: 'rect', x: FX, y: FY, w: A4W - FX - FD, h: A4H - 2 * FY, lineWidth: 1.1, lineColor: '#1F2A33' }] },
     content: C,
     styles: {
@@ -758,13 +763,13 @@ function qrModulos(qrcode, texto) {
 /**
  * As lombadas da OS (DP13): 2 por folha A4, cada uma com a largura escolhida para o vaso (40 ou 60 mm) e 265 mm de altura.
  * De cima para baixo: a logomarca do cliente; "TAG – Vaso de Pressão – Fluido" e "Local: …" em pé; o QR code do link do
- * TapWeb (o mesmo da placa); a foto do vaso; o logo da Engetap com o ®. Sem a logo antiga da Proper.
- * itens: os de lombadaDe(); opc: { qrcode (a biblioteca vendor/qrcode.js), letras, logoEngetap, os, cliente }. Sem itens, null.
+ * TapWeb (o mesmo da placa); a foto do vaso; o logo da empresa com o ®. Sem a logo antiga da Proper.
+ * itens: os de lombadaDe(); opc: { qrcode (a biblioteca vendor/qrcode.js), letras, logoEmpresa, os, cliente }. Sem itens, null.
  */
 function lombadas(itens, opc) {
   opc = opc || {}; itens = (itens || []).filter(Boolean);
   if (!itens.length) return null;
-  const Q = opc.qrcode || raiz.qrcode, g = logoSvg(opc.letras), logoPng = opc.logoEngetap || (raiz.LaudoPDF && raiz.LaudoPDF.logoEngetap) || null;
+  const Q = opc.qrcode || raiz.qrcode, g = logoSvg(opc.letras), logoPng = logoEmp(opc);
   const dims = raiz.LaudoPDF && raiz.LaudoPDF.dimsImg ? raiz.LaudoPDF.dimsImg : () => null;
   const y0 = (297 - LOMB_ALT) / 2 * MM, H = LOMB_ALT * MM, x0 = 15 * MM, VAO = 10 * MM, PAD = 3 * MM, ESP = 4 * MM;
   const C = [];
@@ -780,12 +785,12 @@ function lombadas(itens, opc) {
       // em cima: a logomarca do cliente
       const hLogo = 0.42 * W, yLogo = y0 + ESP;
       if (it.logoCliente) imgs.push(imagem(it.logoCliente, x + PAD, yLogo, util, hLogo));
-      // embaixo, de baixo para cima: o logo da Engetap, a foto do vaso e o QR code
+      // embaixo, de baixo para cima: o logo da empresa, a foto do vaso e o QR code
       let yb = y0 + H - ESP;
       const hEng = g ? util * g.h / g.w : util * 0.34; yb -= hEng;
       if (g) svg += '<g transform="translate(' + n1(x + PAD) + ' ' + n1(yb) + ') scale(' + (util / g.w).toFixed(5) + ')">' + g.corpo + '</g>';
       else if (logoPng) imgs.push(imagem(logoPng, x + PAD, yb, util, hEng));
-      else svg += '<text x="' + n1(cx) + '" y="' + n1(yb + hEng * 0.7) + '" text-anchor="middle" font-family="Roboto" font-weight="bold" font-size="' + n1(util / 6) + '" fill="' + AZUL + '">ENGETAP®</text>';
+      else svg += '<text x="' + n1(cx) + '" y="' + n1(yb + hEng * 0.7) + '" text-anchor="middle" font-family="Roboto" font-weight="bold" font-size="' + n1(util / 6) + '" fill="' + AZUL + '">' + MARCA().replace(/&/g, '&amp;').replace(/</g, '&lt;') + '</text>';
       if (it.foto) { const hF = 0.6 * W; yb -= ESP + hF; imgs.push(imagem(it.foto, x + PAD, yb, util, hF)); }
       if (it.qr || (it.link && typeof Q === 'function')) {
         const lado = 0.6 * W, qr = it.qr || qrModulos(Q, it.link), mod = lado / (qr.n + 4), qx = cx - lado / 2; yb -= ESP + lado;
@@ -813,7 +818,7 @@ function lombadas(itens, opc) {
   }
   const tit = 'Lombadas · ' + [opc.cliente, opc.os ? osRot(opc.os) : null].filter(Boolean).join(' · ');
   return { pageSize: 'A4', pageMargins: [0, 0, 0, 0],
-    info: { title: tit, author: 'Engetap', creator: 'TapFlow · TapDoc', producer: 'TapFlow · TapDoc (pdfmake)', subject: 'NR-13 · Lombadas do fichário' },
+    info: { title: tit, author: EMP().nome || '', creator: 'TapFlow · TapDoc', producer: 'TapFlow · TapDoc (pdfmake)', subject: 'NR-13 · Lombadas do fichário' },
     content: C, defaultStyle: { font: 'Roboto', fontSize: 10, color: '#1F2A33' } };
 }
 

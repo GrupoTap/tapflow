@@ -17,7 +17,8 @@
    As pressões chegam em MPa (regra 4 do TapDoc) e saem na placa em kgf/cm², como no modelo de hoje. */
 (function (raiz) {
 'use strict';
-const VERSAO = 'P3';   // P3 (S277 · issue 273, PL1–PL6): o modelo 'desenquadramento' (gerarDesenq, faltasDesenq, camposDesenq), 140 × 90 mm, amarelo e preto, com a frase e a transcrição do item aprovadas pelo PLH (placa_desenq), a portaria pelo nr13_portaria e a faixa com a identificação, o tipo, o nº R e a data
+const VERSAO = 'P4';   // P4 (S294 · VD6): sem o nome de nenhuma empresa no código (o aviso do cabeçalho diz "da empresa"); o logo em vetor segue em vendor/placa-letras.js
+// const VERSAO = 'P3';   // P3 (S277 · issue 273, PL1–PL6): o modelo 'desenquadramento' (gerarDesenq, faltasDesenq, camposDesenq), 140 × 90 mm, amarelo e preto, com a frase e a transcrição do item aprovadas pelo PLH (placa_desenq), a portaria pelo nr13_portaria e a faixa com a identificação, o tipo, o nº R e a data
 // const VERSAO = 'P2';   // P2 (S210 · issue 215): o QR code pela imagem baixada do TapWeb (lerQR guarda os módulos; a placa os desenha em vetor); sem ela, pelo link, como no P1
 const MM = 72 / 25.4, W = 120 * MM, H = 100 * MM;
 const KGF = 10.197162;                                   // 1 MPa em kgf/cm²
@@ -93,7 +94,7 @@ function campos(v, ctx){
   if (!c.volume){ c.volume = '—'; avisos.push('Sem o volume: sai um traço.'); }
   if (!c.fluido){ c.fluido = '—'; avisos.push('Sem o fluido: sai um traço.'); }
   if (!v.sem_codigo_construcao && !limpo(v.codigo_construcao)) avisos.push('Sem código de construção no cadastro: sai "ASME Seção VIII Divisão 1 - Adotado".');
-  if (!c.emissora.linhas.length || !c.emissora.cnpj) avisos.push('Faltam os dados da Engetap no cabeçalho da placa.');
+  if (!c.emissora.linhas.length || !c.emissora.cnpj) avisos.push('Faltam os dados da empresa no cabeçalho da placa.');
   return { campos: c, avisos };
 }
 
@@ -284,7 +285,7 @@ function conteudo(C, L, qr){
   const s = 50 * MM / LOGO_L;
   logoOps(o, L, 5 * MM, H - 19 * MM + (14 * MM - LOGO_A * s) / 2, 50 * MM);
 
-  // cabeçalho: a Engetap
+  // cabeçalho: a empresa que emite (placa_config)
   const cx = 81 * MM;
   C.emissora.linhas.forEach((t, i) => texto(t, cx, H - 8 * MM - i * 3 * MM, { negrito: true, tam: 7.2, al: 'c', max: 52 * MM }));
   if (C.emissora.cnpj) texto('CNPJ: ' + C.emissora.cnpj, cx, H - 14 * MM, { negrito: true, tam: 6.6, al: 'c', max: 52 * MM });
@@ -322,7 +323,7 @@ function conteudo(C, L, qr){
 
 // ── P3 · S277 · issue 273: a PLACA DE DESENQUADRAMENTO ──────────────────────
 // Decisões do Bruno (03/12/2026, PL1–PL6; desenho aprovado no Claude Design): 140 × 90 mm, fundo amarelo e texto preto (PL4);
-// a logomarca só da Engetap (PL1); o título da arte "Equipamento DESENQUADRADO DA NR-13" e, por motivo, uma frase curta e a
+// a logomarca só da empresa (PL1); o título da arte "Equipamento DESENQUADRADO DA NR-13" e, por motivo, uma frase curta e a
 // transcrição do item, os dois do texto que o PLH aprova em Textos do laudo (blocos.placa_desenq, proposta s277p; PL2); a
 // faixa embaixo com a identificação, o tipo, o nº R e a data (PL3); o QR code da nota técnica daquele equipamento no TapWeb
 // (PL5: a imagem baixada do TapWeb ou o link gravado no equipamento); a portaria pelo texto único nr13_portaria (PL6).
@@ -418,7 +419,7 @@ function conteudoDesenq(C, L, qr){
     [bx, by + r - k, bx + r - k, by, bx + r, by].map(n2).join(' ') + ' c', 'h S');
 
   const XL = 6 * MM, XR = 134 * MM, LARG = XR - XL;
-  // a logomarca da Engetap (PL1), 40 mm, no alto à esquerda; a portaria à direita (PL6)
+  // a logomarca da empresa (PL1), 40 mm, no alto à esquerda; a portaria à direita (PL6)
   const logoL = 40 * MM, logoA = LOGO_A * logoL / LOGO_L;
   logoOps(o, L, XL, Y(5.5) - logoA, logoL);
   paragrafo(palavrasDe(C.portaria), XR, Y(5.8), 6.6, 80 * MM, 9.6 * MM, 5, { al: 'd' });
