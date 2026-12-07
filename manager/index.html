@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>TapFlow · S278</title>
+<title>TapFlow · S295</title>
 <meta name="theme-color" content="#1B6FA9">
 <!-- ── favicon ────────────────────────────────────────────────────────────────────────
      O "E" da Engetap DENTRO do arquivo, como data-URI. Por que embutido e não
@@ -1603,6 +1603,10 @@ th.num .tfThFixo{text-align:right}
 .mdTt{text-align:right;font-family:var(--mono);font-size:13px}
 .mdSub{grid-column:2/-1;display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-size:12px}
 .mdSub select{max-width:150px}
+.mdOrc{margin-top:14px;border:1px solid var(--rule);border-radius:8px;background:var(--surface);padding:10px 12px}   /* S295 (329, issue 269 item 8): os itens a orçar da medição do contrato */
+.mdOrc h4{margin:0 0 4px;font-size:13px}.mdOrcL{display:flex;gap:10px;align-items:flex-start;justify-content:space-between;padding:8px 0;border-top:1px solid var(--rule-2);font-size:13px}
+.mdOrcL small{display:block;color:var(--ink-3);font-size:12px}.mdOrcL .orcFalta{color:#8A5A12}
+.orcSug{display:inline-block;font-size:11px;font-weight:600;padding:1px 6px;border-radius:8px;background:#FFF4D6;color:#8A5A12;margin-right:6px}
 </style>
 <!-- S63 · N1a: o núcleo comum (login, PIN, trava). O ?v= é de propósito: ver o cabeçalho do nucleo.js.
      S76 · ?v=N2, igual ao hub e ao Field (o N2 aceita tudo do N1: o Manager já rodava o N2 com o
@@ -1720,7 +1724,8 @@ const SUPABASE_ANON_KEY = 'sb_publishable_W987XKBK3Oo2aQ7FJyq9_w_qWrSg_E4';   //
 // ordenação, listras/faixas, grupos por mês e menu "⋯"; Editar no Contas a
 // Receber e depois da baixa no Contas a Pagar; Relatórios com o mesmo
 // componente de período — precisa do 103_ajustes_s48.sql no banco.
-const APP_VERSION = 'S278';   // S278 (issue 245): no contrato, o equipamento "fora da NR-13" não se inclui (aparece na lista, sem caixa) e, com a Nota Técnica assinada, sai sozinho do contrato ("Vasos que saíram", com o motivo); a medição da visita não leva o equipamento só de desenquadramento (banco 327)
+const APP_VERSION = 'S295';   // S295 (issue 269 item 8): a medição do contrato mostra os itens a orçar (a sugestão do TapDoc: válvula ou manômetro reprovado), fora do valor, com "Tirar"; ao fechar vão ao negócio do TapCRM (banco 329)
+// const APP_VERSION = 'S278';   // S278 (issue 245): no contrato, o equipamento "fora da NR-13" não se inclui (aparece na lista, sem caixa) e, com a Nota Técnica assinada, sai sozinho do contrato ("Vasos que saíram", com o motivo); a medição da visita não leva o equipamento só de desenquadramento (banco 327)
 // const APP_VERSION = 'S273';   // S273 (issue 321): o histórico da OS mostra "Aferição fora do escopo (TapDoc)" — a aferição feita em campo que a OS não contratou entra na medição como adicional (banco 468 e 326)
 // const APP_VERSION = 'S272';   // S272 (issue 319 parte 2): a OS em espera pela aprovação desfeita por engano (a faixa diz que espera a resposta do cliente no TapCRM; recusada, a OS é encerrada como aberta por engano); banco 705
 // const APP_VERSION = 'S271';   // S271 (issue 319 parte 1): a OS em espera pela revisão da proposta aprovada (o chip no card e a faixa na gaveta); "Conferir a troca dos itens" (sai, muda, entra, continua) com o item já feito em campo e a medição fechada travando; "Seguir com os itens da proposta aprovada antes" quando o cliente recusa a revisão; banco 325 e 704
@@ -13212,6 +13217,9 @@ async function ctrPintarMedicao(){
     CTRO.pend = CTRO.med && CTRO.med.situacao === 'rascunho' && CTRO.itens.length ? await rpc('tf_medicao_pendencias', { p_medicao: CTRO.med.id }) : [];
     const eqs = [...new Set(CTRO.itens.map(i => i.equipamento_id).filter(Boolean))];   // S130 · vaso a conferir (M7)
     CTRO.aConferir = new Set(eqs.length ? (await get('equipamentos?select=id&provisorio=is.true&id=in.(' + eqs.join(',') + ')')).map(e => e.id) : []);
+    // S295 (329, issue 269 item 8): os itens a orçar da medição (a sugestão do TapDoc), fora do valor
+    CTRO.orcar = null;
+    if (CTRO.med) try{ CTRO.orcar = await rpc('tf_medicao_orcar_ver', { p_os: card.os_id }); }catch(e){ CTRO.orcar = { erro: e.message }; }
   }catch(e){ body.innerHTML = ''; const p = document.createElement('p'); p.className = 'nota'; p.style.color = 'var(--crit)'; p.textContent = e.message; body.appendChild(p); return; }
   if (osAberta.card !== card || abaDrawer !== 'med') return;
   const m = CTRO.med, k02 = ctrTarefa('K02'), k03 = ctrTarefa('K03');
@@ -13250,6 +13258,7 @@ async function ctrPintarMedicao(){
          + (k03 && k03.status === 'completo' ? '<button class="btn" type="button" id="mdPed2">Corrigir o nº do pedido</button>' : '')
          + (sessao.admin ? '<button class="btn" type="button" id="mdReabre">Reabrir a medição</button>' : '') : '')
     + '</div>' + (fechada && !ctrModelo('boletim') ? '<p class="nota">Contrato sem modelo do cliente: o PDF sai no layout padrão e o Excel não é gerado.</p>' : '');
+  body.appendChild(ctrMedOrcar(card));
   const on = (id, f) => { const b = document.getElementById(id); if (b) b.addEventListener('click', f); };
   const grava = async d => { try{ await rpc('tf_medicao_item_gravar', { p_medicao: m.id, p_dados: d }); ctrPintarMedicao(); }catch(e){ toast(e.message, 'err'); ctrPintarMedicao(); } };
   body.querySelectorAll('[data-in]').forEach(c => c.addEventListener('change', () => grava({ id: c.dataset.in, incluido: c.checked })));
@@ -13272,6 +13281,51 @@ async function ctrPintarMedicao(){
   on('mdPdf', () => ctrGerarBoletim(m.id, { pdf: true }).catch(e => toast(e.message, 'err')));
   on('mdPed', () => modalPedido(m, false)); on('mdPed2', () => modalPedido(m, true));
   on('mdReabre', () => modalReabrirMedicao(m));
+}
+/** S295 (329, issue 269 item 8): os itens a orçar da medição do contrato — a válvula ou o manômetro que reprovou
+ *  (ou ficou em "substituir") no TapDoc. Fora do valor; ao fechar a medição vão ao negócio do TapCRM (um por visita),
+ *  onde o comercial completa o que faltou. Aqui só se vê e se tira (a equipe da visita ou o escritório, em rascunho). */
+const ORC_ROT_CTR = { valvula: 'Válvula', manometro: 'Manômetro', dreno: 'Dreno', dcbi: 'DCBI', outro: 'Outro' };
+function ctrMedOrcar(card){
+  const box = document.createElement('div');
+  const v = CTRO.orcar;
+  if (!v) return box;
+  if (v.erro){ box.className = 'nota'; box.textContent = 'Os itens a orçar não abriram: ' + v.erro; return box; }
+  const lista = v.orcar || [], neg = v.orcar_negocio;
+  if (!lista.length && !neg) return box;
+  box.className = 'mdOrc'; box.id = 'mdOrcar';
+  box.innerHTML = '<h4>Itens a orçar · fora do valor</h4><p class="nota" style="margin:0 0 4px"></p>';
+  const nota = box.querySelector('p');
+  if (neg){
+    nota.append('Foram para o comercial: negócio ');
+    const a = document.createElement('a'); a.className = 'lnk mono'; a.href = '../crm/?neg=' + encodeURIComponent(neg.id) + '&aba=proposta'; a.textContent = neg.numero;
+    nota.append(a, v.situacao === 'rascunho' && lista.some(x => !x.negocio_id) ? '. Os novos vão quando a medição fechar.' : '.');
+  } else nota.textContent = 'Não entram no valor desta medição. Ao fechar a medição, vão para o comercial cotar (um negócio para esta visita); o que faltou (dados, fotos) o comercial completa lá.';
+  lista.forEach(x => {
+    const l = document.createElement('div'); l.className = 'mdOrcL';
+    l.innerHTML = '<div><b></b><small class="oObr"></small><small class="oDe"></small><small class="orcFalta"></small></div>';
+    const b = l.querySelector('b');
+    b.textContent = (ORC_ROT_CTR[x.tipo] || x.tipo) + (x.tag ? ' · ' + x.tag : '') + (Number(x.quantidade) !== 1 ? ' ×' + ctrQtd(x.quantidade) : '');
+    if (x.origem === 'afericao'){ const sg = document.createElement('span'); sg.className = 'orcSug'; sg.textContent = 'Sugestão do TapDoc'; b.prepend(sg); }
+    l.querySelector('.oObr').textContent = (x.obrigatorio ? 'Obrigatório (NR-13)' : 'Opcional') + (x.negocio_id ? ' · no negócio' : '');
+    const de = l.querySelector('.oDe'); if (x.sugestao) de.textContent = x.sugestao + '.'; else de.remove();
+    const fa = l.querySelector('.orcFalta'); if (x.falta && !x.negocio_id) fa.textContent = 'Falta: ' + x.falta + ' (o comercial completa no negócio).'; else fa.remove();
+    if (v.pode_editar && !x.negocio_id){
+      const bt = document.createElement('button'); bt.type = 'button'; bt.className = 'btn mini'; bt.textContent = 'Tirar'; bt.dataset.orcTirar = x.id;
+      bt.addEventListener('click', function(){
+        _semDuploEnvio_(this, async () => {
+          if (!await confirmar('Tirar o item a orçar', '<p>Tira <b>' + esc(b.textContent) + '</b> da medição: não vai ao comercial. '
+            + (x.origem === 'afericao' ? 'A sugestão do TapDoc não volta sozinha, nem se o acessório reprovar de novo.' : '') + '</p>', 'Tirar', true)) return;
+          try{ await rpc('tf_medicao_orcar_tirar', { p_item: x.id }); toast('Item a orçar tirado.', 'ok'); }
+          catch(e){ toast(e.message, 'err'); }
+          if (osAberta && osAberta.card === card && abaDrawer === 'med') ctrPintarMedicao();
+        });
+      });
+      l.appendChild(bt);
+    }
+    box.appendChild(l);
+  });
+  return box;
 }
 /** Botão e situação do boletim no Drive (só quando o contrato tem a pasta das medições). */
 function ctrDriveBtnMed(m){
