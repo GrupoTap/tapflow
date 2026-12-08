@@ -11,6 +11,8 @@
  * A conta da espessura mínima e da PMTA é a do motor (motor-calculo-nr13.js);
  * aqui ela só é ESCRITA com os números (a memória de cálculo do laudo).
  *
+ * S193 · S297 · issue 344, parte 3 (07/12/2026): o nome, o contato e o site do rodapé (o "emissora") vêm do empresa.js v2,
+ *   não mais do modelo do laudo (doc_modelos.blocos.empresa_emissora); o PDF é o mesmo.
  * S192 · S294 · VD6 (07/12/2026): sem o nome, o logo e o selo de nenhuma empresa no código: vêm de doc/empresa.js (EmpresaDoc),
  *   carregado antes deste; o resultado é o mesmo. Exporta logoEmpresa, seloEmpresa e empresa() (o documentos-pdf.js usa).
  * S178 · S210 · Rodada R19 da auditoria (teste de 19/11; issues 216, 223, 224, 225, 226 e 228, 21/11/2026): o Quadro 1 com a 1ª
@@ -1460,7 +1462,7 @@ function montar(d, opc) {
 
   // ── a página ────────────────────────────────────────────────────────────
   const logoCli = emp.logo && /^data:image\/(png|jpe?g);base64,/i.test(emp.logo) ? emp.logo : null;
-  const empresaM = M.empresa_emissora || {};
+  const empresaM = EMP().emissora || {};   // S193 · issue 344: o nome, o contato e o site do rodapé vêm do empresa.js (antes, doc_modelos.blocos.empresa_emissora)
   return {
     // S153 · issue 6: o cabeçalho em letra 10 e o rodapé cerca de 1 cm mais alto (o carimbo legível); a mesma margem com e sem o carimbo,
     // para o rascunho quebrar as páginas como o laudo emitido
@@ -1535,6 +1537,6 @@ function montar(d, opc) {
   };
 }
 
-const LaudoPDF = { motivoEtapa1, obsEtapa1, ciclosFeitos, textoUmCiclo, montar, fotosDoLaudo, anexosDoLaudo, documentosAfericao, espessuras, memoria, geoDe, fmt, dimsImg, grade1mais2, indicadoMedio, get logoEmpresa() { return EMP().logo || null; }, get seloEmpresa() { return EMP().selo || null; }, empresa: EMP, cidadeLaudo, prazoReduzido, prazosNorma, prazoRotulo, prazosRedTxt, pressaoAbaixo, tipoRec, semFrase, pressaoVars, dataAfericao, versao: 'R06a-S192-2026-12-07', dadosEscondidos };
+const LaudoPDF = { motivoEtapa1, obsEtapa1, ciclosFeitos, textoUmCiclo, montar, fotosDoLaudo, anexosDoLaudo, documentosAfericao, espessuras, memoria, geoDe, fmt, dimsImg, grade1mais2, indicadoMedio, get logoEmpresa() { return EMP().logo || null; }, get seloEmpresa() { return EMP().selo || null; }, empresa: EMP, cidadeLaudo, prazoReduzido, prazosNorma, prazoRotulo, prazosRedTxt, pressaoAbaixo, tipoRec, semFrase, pressaoVars, dataAfericao, versao: 'R06a-S193-2026-12-07', dadosEscondidos };
 if (typeof module !== 'undefined' && module.exports) module.exports = LaudoPDF; else raiz.LaudoPDF = LaudoPDF;
 })(typeof window !== 'undefined' ? window : globalThis);

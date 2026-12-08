@@ -22,7 +22,8 @@
 function EMP() { if (raiz.EmpresaDoc) return raiz.EmpresaDoc; try { if (typeof module !== 'undefined' && module.require) return module.require('./empresa.js'); } catch (e) {} return {}; }
 const MARCA = () => EMP().marca || EMP().nome || '';
 const logoEmp = opc => opc.logoEmpresa || EMP().logo || (raiz.LaudoPDF && raiz.LaudoPDF.logoEmpresa) || null;
-const VERSAO = 'D13-S294-2026-12-07';   // D13 (S294 · VD6): sem o nome e o logo de nenhuma empresa no código (doc/empresa.js)
+const VERSAO = 'D14-S297-2026-12-07';   // D14 (S297 · issue 344, parte 3): o nome, o contato e o site do rodapé e o autor dos PDFs vêm do empresa.js v2 (emissora), não mais do modelo do laudo
+// const VERSAO = 'D13-S294-2026-12-07';   // D13 (S294 · VD6): sem o nome e o logo de nenhuma empresa no código (doc/empresa.js)
 // const VERSAO = 'D12-S248-2026-11-28';   // D12 (S248 · issue 245, parte 1b): a Nota Técnica do desenquadramento da NR-13 (notaTecnica(d, opc), uma por equipamento: cabeçalho com o número R, a ART e a data; I Objetivo · II Normas · III Necessidade · IV Obrigatoriedade, com os dados levantados e o motivo · V Conclusões, com o 13.2.3 · as fotos com legenda · a assinatura do PLH; textos de blocos.nota_desenq, proposta s248n)
 // const VERSAO = 'D11-S228-2026-11-23';   // D11 (S228 · issues 242 parte 3 e 237 FE16, Rodada R30): o Registro de Segurança da aferição avulsa (d.so_afericao, blocos.registro_afericao) e a anotação da troca de acessório (d.troca, blocos.registro_troca), só a folha da anotação, com a mesma moldura e o mesmo rodapé
 // const VERSAO = 'D10-S210-2026-11-21';   // D10 (S210 · issues 215, 216 e 227, Rodada R19): a boroscopia feita conta como exame interno ("Inspeção … Interna e Externa"); a frase do teste hidrostático desaconselhado sem a "evidência de teste anterior"; a ART sem a OS; "executou-se" sem quebrar no hífen; o nº de série da válvula no Resumo; a lombada com o QR code da imagem do TapWeb
@@ -111,7 +112,7 @@ function resumo(d, opc) {
   const CAR = opc.numero && opc.carimbo && /^data:image\/(png|jpe?g);base64,/i.test(opc.carimbo.imagem || '') && opc.carimbo.texto ? opc.carimbo : null;
   const logoEmpD = logoEmp(opc);
   const logoCli = emp.logo && /^data:image\/(png|jpe?g);base64,/i.test(emp.logo) ? emp.logo : null;
-  const empresaM = M.empresa_emissora || {};
+  const empresaM = EMP().emissora || {};   // D14 · issue 344: do empresa.js (antes, doc_modelos.blocos.empresa_emissora)
   const numero = opc.numero ? opc.numero + (opc.revisao ? ' Rev. ' + opc.revisao : '') : null;
   // as pressões: a maior de operação entre as câmaras, a menor PMTA adotada (a do vaso), o PTH da câmara (ou do vaso)
   const oper = cams.map(k => k.p_operacao_max_mpa).filter(x => x != null).map(Number);
@@ -392,7 +393,7 @@ function moldura(d, opc, C, titulo, rodTxt, livro, plh, CAR) {
   const W = 595.28, H = 841.89, B = 42;
   return {
     pageSize: 'A4', pageMargins: [B + 36, B + 36, B + 36, 122],
-    info: { title: titulo, author: (M.empresa_emissora || {}).nome || EMP().nome || '', creator: 'TapFlow · TapDoc', producer: 'TapFlow · TapDoc (pdfmake)', subject: 'NR-13 · Registro de Segurança · ' + (V.tag || '') },
+    info: { title: titulo, author: (EMP().emissora || {}).nome || EMP().nome || '', creator: 'TapFlow · TapDoc', producer: 'TapFlow · TapDoc (pdfmake)', subject: 'NR-13 · Registro de Segurança · ' + (V.tag || '') },
     watermark: opc.marca ? { text: opc.marca, color: '#B42318', opacity: 0.12, bold: true, fontSize: opc.marca.length > 12 ? 38 : 70 } : undefined,
     background: () => ({ canvas: [{ type: 'rect', x: B, y: B, w: W - 2 * B, h: H - 2 * B, lineWidth: 1.1, lineColor: '#1F2A33' }] }),
     // o rodapé dentro da moldura: o logo, a identificação do vaso, o carimbo (ou o nome do PLH) e a folha (só no livro)
@@ -603,7 +604,7 @@ function notaTecnica(d, opc) {
   const rodTxt = ['Nota Técnica ' + numero, vars.identificacao].filter(Boolean).join(' · ');
   return {
     pageSize: 'A4', pageMargins: [50, 46, 45, 90],
-    info: { title: 'Nota Técnica ' + numero + ' · ' + vars.identificacao, author: (M.empresa_emissora || {}).nome || EMP().nome || '', creator: 'TapFlow · TapDoc',
+    info: { title: 'Nota Técnica ' + numero + ' · ' + vars.identificacao, author: (EMP().emissora || {}).nome || EMP().nome || '', creator: 'TapFlow · TapDoc',
       producer: 'TapFlow · TapDoc (pdfmake)', subject: 'NR-13 · desenquadramento · ' + vars.identificacao },
     watermark: opc.marca ? { text: opc.marca, color: '#B42318', opacity: 0.12, bold: true, fontSize: opc.marca.length > 12 ? 38 : 70 } : undefined,
     footer: (pag, total) => ({ margin: [50, 10, 45, 0], stack: [
