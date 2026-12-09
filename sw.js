@@ -35,7 +35,7 @@
  *   O histórico das versões está nos Pull requests.
  * ========================================================================== */
 
-const VERSAO = 'H21-S297';
+const VERSAO = 'H22-S298';
 const CACHE  = 'tapflow-hub';          // um cache só, que passa de uma versão para a outra
 const PRAZO  = 1500;                   // ms de paciência com a internet antes de abrir a cópia
 
@@ -51,7 +51,7 @@ const FIXOS = [
   './nucleo/nucleo.js?v=N18',
   './nucleo/nucleo.css?v=N18',
   './nucleo/config.js?v=N18',
-  './nucleo/modulos.js?v=M4'
+  './nucleo/modulos.js?v=M5'
 ];
 // As páginas dos módulos: só as que o aparelho já abriu são conferidas a cada versão nova.
 const PAGINAS = ['./manager/', './fin/', './doc/', './acessos/', './seg/', './rh/', './crm/', './gestao/', './cadastros/'];

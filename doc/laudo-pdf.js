@@ -69,17 +69,12 @@ function fmt(v, c) {
 }
 const bar = (mpa, c) => mpa == null ? '—' : fmt(Number(mpa) * 10, c == null ? 2 : c) + ' bar';
 const mpaTxt = (mpa, c) => mpa == null ? '—' : fmt(mpa, c == null ? 3 : c) + ' MPa';
-/** S177 · issue 74, item 5: a data da aferição é a de quando ela TERMINOU, não a de quando foi começada (realizada_em).
- *  O fim é a última gravação (updated_at, na fotografia do laudo); como ela é a hora em que chegou ao banco (sem sinal, pode
- *  chegar depois) e o escritório também a muda (a validade), fica limitada ao término da inspeção e nunca antes do começo.
- *  O Resumo (documentos-pdf.js) usa a mesma conta. */
+/** S298 · issue 350 (item 0): a data da aferição é a do dia em que ela foi FEITA (realizada_em), que o escritório pode
+ *  corrigir na revisão (tf_insp_revisao_afericao_corrigir, campo "realizada_em", com motivo). Até o S297 era a última
+ *  gravação (updated_at, regra 74.5 do S177), e o envio da inspeção grava de novo: o certificado saía com o dia seguinte.
+ *  Sem realizada_em (aferição antiga), o término da inspeção. O Resumo (documentos-pdf.js) usa a mesma conta. */
 function dataAfericao(f, I) {
-  const t = x => x ? new Date(x).getTime() : NaN;
-  const ini = t(f && f.realizada_em), fim = t(f && f.updated_at), term = t(I && I.termino);
-  let v = isFinite(fim) ? fim : ini;
-  if (isFinite(v) && isFinite(term) && v > term) v = term;
-  if (isFinite(v) && isFinite(ini) && v < ini) v = ini;
-  return isFinite(v) ? new Date(v).toISOString() : (I && (I.termino || I.inicio)) || null;
+  return (f && f.realizada_em) || (f && f.updated_at) || (I && (I.termino || I.inicio)) || null;
 }
 function dataBR(x) {
   if (!x) return '—';
@@ -376,7 +371,7 @@ function documentosAfericao(d, opc) {
     // a faixa: o número, a data e o resultado
     const cel = (r, v, cor, fundo) => ({ stack: [{ text: r.toUpperCase(), style: 'faixaRot', color: cor === VERDE || cor === VERM ? cor : CZ }, { text: v, style: 'faixaVal', color: cor || NAVY }], fillColor: fundo || ZEB });
     C.push({ table: { widths: ['*', '*', '*'], body: [[cel(vv ? 'Certificado nº' : 'Relatório nº', f.codigo || 'a numerar'),
-        cel('Data da aferição', dataBR(dataAfericao(f, I))),   // S177 · issue 74, item 5: a de quando terminou
+        cel('Data da aferição', dataBR(dataAfericao(f, I))),   // S298 · issue 350: o dia em que foi feita
         cel('Resultado', ok ? 'CONFORME' : 'NÃO CONFORME', ok ? VERDE : VERM, ok ? '#E8F5EC' : '#FDECEA')]] },
       layout: { hLineWidth: () => 0.8, vLineWidth: () => 0.8, hLineColor: () => LIN, vLineColor: () => LIN, paddingLeft: () => 10, paddingRight: () => 10, paddingTop: () => 4, paddingBottom: () => 4 } });
     // o solicitante e o instrumento, lado a lado
@@ -426,15 +421,17 @@ function documentosAfericao(d, opc) {
     if (!e1 && vv) {
       // S182 · issue 279: os ciclos feitos (1 a 3; até o último com algum número)
       const ab = L.aberturas || [], as = L.assentamentos || [], nCic = ciclosFeitos(L);
-      // S268 · issue 313 (Bruno, 02/12: a equipe faz 1 ciclo): sem a coluna "Ciclo", uma linha só — a pressão de ajuste, a abertura e o
+      // S268 · issue 313 (Bruno, 02/12: a equipe faz 1 ciclo): sem a coluna "Ciclo", uma linha só — a pressão de abertura, a abertura e o
       // assentamento; com o teste repetido, a do último ciclo (a nota diz quantos foram)
       const ul = nCic - 1;
       C.push({ text: 'Etapa 2 · teste na bancada (valores em ' + un + ')', style: 'h2' });
-      C.push({ table: { headerRows: 1, widths: ['*', '*', '*'], body: [['Pressão de ajuste', 'Abertura medida', 'Assentamento medido'].map(t => ({ text: t, style: 'th' })),
+      C.push({ table: { headerRows: 1, widths: ['*', '*', '*'], body: [['Pressão de abertura (plaqueta/certificado)', 'Abertura medida', 'Assentamento medido'].map(t => ({ text: t, style: 'th' })),
         [f.ajuste == null || f.ajuste === '' ? '—' : fmt(f.ajuste, 2), fmt(ab[ul], 2), fmt(as[ul], 2)].map(t => ({ text: t, style: 'td', alignment: 'center' }))] }, layout: zebra, margin: [0, 2, 0, 4] });
       if (nCic > 1) C.push({ text: 'Teste repetido em ' + nCic + ' ciclos; no quadro, o último.', style: 'nota' });
       const enc = L.reajustada ? L.encontrada : ab[0];
-      if (enc != null) C.push({ text: L.reajustada ? 'Encontrada abrindo a ' + fmt(enc, 2) + ' ' + un + '; foi reajustada.' : 'Encontrada abrindo a ' + fmt(enc, 2) + ' ' + un + ' (sem ajuste).', style: 'par' });
+      // S298 · issue 351 (Bruno, 09/12): "Pressão de abertura (plaqueta/certificado)" no quadro (decisão de 30/10) e a frase da abertura
+      // encontrada sem "ajuste" (lida ao lado do quadro, "sem ajuste" parecia contradição)
+      if (enc != null) C.push({ text: 'Na chegada, abriu a ' + fmt(enc, 2) + ' ' + un + (L.reajustada ? '; foi reajustada.' : '; não precisou de reajuste.'), style: 'par' });
       const mx = ab.filter(x => x != null).length ? Math.max(...ab.filter(x => x != null).map(Number)) : null;
       if (ok && mx != null) C.push({ text: 'Adequada para instalação em vasos com PMTA igual ou maior que ' + fmt(mx, 2) + ' ' + un + ' (NR-13, item 13.5.1.2 "a").', style: 'destaque' });
       // S176 · issue 69: aprovada no teste e, depois, acima da PMTA que o PLH adotou na inspeção
@@ -907,7 +904,7 @@ function montar(d, opc) {
       const escala = ehMed ? (f.faixa_fim != null ? 'escala de ' + fmt(f.faixa_ini || 0, 0) + ' a ' + fmt(f.faixa_fim, 0) + ' ' + String(f.unidade || 'bar').replace('kgf/cm2', 'kgf/cm²')
         : (nh(a.escala) ? 'escala ' + String(a.escala).replace(/^escala\s*/i, '') : null)) : null;
       const det = [nh(a.marca) ? 'marca ' + a.marca : null, nh(a.numero_serie) ? 'nº de série ' + a.numero_serie : null, escala,   // S178 · issue 216
-        a.pressao_ajuste_mpa != null ? (a.tipo === 'disco_ruptura' ? 'ruptura ' : 'ajuste ') + bar(a.pressao_ajuste_mpa) : null, a.conexao ? 'conexão ' + a.conexao : null, lacre ? 'lacre nº ' + lacre : null].filter(Boolean).join(', ');
+        a.pressao_ajuste_mpa != null ? (a.tipo === 'disco_ruptura' ? 'ruptura ' : 'pressão de abertura (plaqueta) ') + bar(a.pressao_ajuste_mpa) : null, a.conexao ? 'conexão ' + a.conexao : null, lacre ? 'lacre nº ' + lacre : null].filter(Boolean).join(', ');
       const sit = { ok: '', substituir: ' — a substituir', ausente: ' — ausente', inoperante: ' — inoperante', retirado: ' — retirado nesta inspeção' }[a.situacao] || '';
       return p + (det ? ': ' + det : '') + sit + ';';
     }), true);
@@ -1537,6 +1534,6 @@ function montar(d, opc) {
   };
 }
 
-const LaudoPDF = { motivoEtapa1, obsEtapa1, ciclosFeitos, textoUmCiclo, montar, fotosDoLaudo, anexosDoLaudo, documentosAfericao, espessuras, memoria, geoDe, fmt, dimsImg, grade1mais2, indicadoMedio, get logoEmpresa() { return EMP().logo || null; }, get seloEmpresa() { return EMP().selo || null; }, empresa: EMP, cidadeLaudo, prazoReduzido, prazosNorma, prazoRotulo, prazosRedTxt, pressaoAbaixo, tipoRec, semFrase, pressaoVars, dataAfericao, versao: 'R06a-S193-2026-12-07', dadosEscondidos };
+const LaudoPDF = { motivoEtapa1, obsEtapa1, ciclosFeitos, textoUmCiclo, montar, fotosDoLaudo, anexosDoLaudo, documentosAfericao, espessuras, memoria, geoDe, fmt, dimsImg, grade1mais2, indicadoMedio, get logoEmpresa() { return EMP().logo || null; }, get seloEmpresa() { return EMP().selo || null; }, empresa: EMP, cidadeLaudo, prazoReduzido, prazosNorma, prazoRotulo, prazosRedTxt, pressaoAbaixo, tipoRec, semFrase, pressaoVars, dataAfericao, versao: 'R06a-S194-2026-12-09', dadosEscondidos };
 if (typeof module !== 'undefined' && module.exports) module.exports = LaudoPDF; else raiz.LaudoPDF = LaudoPDF;
 })(typeof window !== 'undefined' ? window : globalThis);

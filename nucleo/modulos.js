@@ -10,7 +10,7 @@
  * módulo" abre o menu de UMA coluna com os módulos que a pessoa pode abrir.
  *
  * Como usar numa página (depois do nucleo.js):
- *   <script src="../nucleo/modulos.js?v=M4"></script>
+ *   <script src="../nucleo/modulos.js?v=M5"></script>
  *   TapModulos.aplicar('tapfin');               // a moldura (variáveis CSS)
  *   TapModulos.trocador(botao, 'tapfin');       // o botão abre o menu
  *   (no Manager, que tem várias áreas: trocador(botao, () => chaveDaAreaAtual))
@@ -27,7 +27,8 @@
  * ========================================================================== */
 (function () {
   'use strict';
-  var VERSAO = 'M4';   // M4 (S136): no celular da empresa (210) o menu não mostra a "Minha área" (EPI, ponto e diárias)
+  var VERSAO = 'M5';   // M5 (S298 · issue 349): o card "Campo" virou "Visitas e OS" (só o trabalho: field/#trabalho) e a "Minha área" abre o pessoal (field/#minha)
+  // var VERSAO = 'M4';   // M4 (S136): no celular da empresa (210) o menu não mostra a "Minha área" (EPI, ponto e diárias)
   // var VERSAO = 'M3';   // M3 (S134): o card Cadastros abre o TapHub Cadastros (cadastros/), não mais o Manager (K1)
   // M2 (S132): "Relatar problema ou sugerir" no menu (item #1 da lista)
 
@@ -67,9 +68,10 @@
     { chave: 'cadastros', titulo: 'Cadastros',  texto: 'Clientes e catálogo',           cor: '#334155', href: 'cadastros/' },   // S134 · TapHub Cadastros 1 (K1)
     { chave: 'gestao',    titulo: 'Gestão',     texto: 'Relatórios',                    cor: '#A21CAF', href: 'manager/?ir=rel' },   // S87: os quadros passaram ao TapFlow
     { chave: 'tapgestao', titulo: 'TapGestão',  texto: 'Indicadores, metas e o mês',    cor: '#4338CA', href: 'gestao/' },   // GE1 · TapGestão 1 (03/11/2026)
-    { chave: 'campo',     titulo: 'Campo',      texto: 'Levantamento, mesmo sem sinal', cor: '#0E7490', href: 'field/' },
-    // "Minha área" (antes "Minha Segurança"): o autoatendimento de quem não usa o Campo.
-    { chave: 'seg',       titulo: 'Minha área', texto: 'EPI, ponto e diárias',          cor: '#5B7189', href: 'field/' }
+    // M5 · issue 349 (S298): "Campo" virou "Visitas e OS" (a chave e a pasta field/ não mudam); a "Minha área" é de todo
+    // funcionário (o ponto e o pessoal). Os dois abrem o mesmo field/, cada um num lugar (#trabalho / #minha).
+    { chave: 'campo',     titulo: 'Visitas e OS', texto: 'Visitas, levantamentos e inspeções do dia', cor: '#0E7490', href: 'field/#trabalho' },
+    { chave: 'seg',       titulo: 'Minha área', texto: 'Ponto, documentos, EPI, diárias e férias', cor: '#5B7189', href: 'field/#minha' }
   ];
   var EM_BREVE = [{ chave: 'tapweb', titulo: 'TapWeb', texto: 'Portal do cliente' }];
 

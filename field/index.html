@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1">
 <meta name="theme-color" content="#1B6FA9">
-<title>TapField · S80</title>
+<title>TapField · S81</title>
 
 <!-- ── app instalável (PWA) ──────────────────────────────────────────────────
      Instalado, o app abre sem a barra do navegador, sobrevive a fechar a aba e
@@ -658,7 +658,7 @@ main{padding-bottom:28px}   /* S36: sem o botão flutuante */
 <link rel="stylesheet" href="../nucleo/nucleo.css?v=N18">
 <script src="../nucleo/config.js?v=N18"></script>
 <script src="../nucleo/nucleo.js?v=N18"></script>
-<script src="../nucleo/modulos.js?v=M4"></script>
+<script src="../nucleo/modulos.js?v=M5"></script>
 </head>
 <body>
 
@@ -719,7 +719,8 @@ main{padding-bottom:28px}   /* S36: sem o botão flutuante */
 const SUPABASE_URL      = 'https://ewthwgkgwzgutvxkwqfd.supabase.co';
 const SUPABASE_ANON_KEY = 'sb_publishable_W987XKBK3Oo2aQ7FJyq9_w_qWrSg_E4';   // a "Publishable key" (sb_publishable_...)
 
-const APP_VERSION = 'S80';   // S80 (S287 · issue 335): o pedido "Bati por engano" em Pedidos e ajustes (escolhe a batida do dia; o escritório aprova e ela fica desconsiderada, sem apagar)
+const APP_VERSION = 'S81';   // S81 (S298 · issue 349): os dois cartões do início abrem lugares separados — "Visitas e OS" (só o trabalho, com o canhoto no fim, sem a aba Eu) e "Minha área" (o ponto e o pessoal); quem é de escritório sem ficha no RH tem a Minha área só com os canhotos e o Relatar; o celular da empresa continua igual
+// const APP_VERSION = 'S80';   // S80 (S287 · issue 335): o pedido "Bati por engano" em Pedidos e ajustes (escolhe a batida do dia; o escritório aprova e ela fica desconsiderada, sem apagar)
 // const APP_VERSION = 'S79';   // S79 (S286 · issue 336): o atestado pela quantidade de dias no pedido do ponto (corridos, contando o primeiro) e a marca "INSS desde" no espelho do 16º dia seguido de atestado
 // const APP_VERSION = 'S78';   // S78 (S271 · issue 319 parte 1, D4): a OS em espera pela revisão da proposta aparece na lista com "Aguardando revisão da proposta" e o "Iniciar" fica cinza; a coleta já guardada no celular continua (o escritório decide o que aproveitar)
 // const APP_VERSION = 'S77';   // S77 (S257 · issue 281): ao abrir com sinal, o celular baixa sozinho as OS no nome da pessoa e a coleta do TapDoc de cada OS em que ela está na T06 (a página do TapDoc escondida, uma por vez; a mesma OS de novo só depois de 30 min)
@@ -1639,12 +1640,12 @@ function ampliarFoto(src, titulo){
 function pintarLista(){
   pintarModulo();
   // S16 · quem é de escritório só usa o Field para a Minha área (aba Eu)
-  if (soSeg() && SEG && SEG.tem_ficha) return pintarEu();   // S36: o Eu é a casa de quem é só de escritório
+  if (soMinhaArea()) return pintarEu();   // S36 · S81 (issue 349): a Minha área tem a sua própria tela
   tela = 'lista'; atual = null; coleta = null;
   document.getElementById('btnBack').hidden = true;
   // S36 · N1d2 (P4): o cabeçalho fala da PESSOA ("N hoje"), não do quadro
   // inteiro ("18 no campo" era igual para todo mundo)
-  document.getElementById('hTit').textContent = 'Trabalho';
+  document.getElementById('hTit').textContent = EMP_F() ? 'Trabalho' : 'Visitas e OS';   // S81 · issue 349
   const nHoje = (MEU_DIA || []).length;
   document.getElementById('hSub').textContent =
     (sessao.nome || '') + ' · ' + (nHoje ? nHoje + ' hoje' : 'nada marcado para hoje');
@@ -1655,7 +1656,7 @@ function pintarLista(){
   // (não é OS) ou uma etapa de escritório no seu nome. Até o S12 a lista vazia
   // saía cedo com "Nada no campo agora" e escondia o roteiro do dia.
   if (!listaOS.length && !(MEU_DIA || []).length && !(ATRASADAS || []).length && !(ESCALADAS || []).length
-      && !(APOIO_ATR || []).length && !(SEG && SEG.tem_ficha) && !nPendDocs()){
+      && !(APOIO_ATR || []).length && (EMP_F() ? !(SEG && SEG.tem_ficha) && !nPendDocs() : true)){
     if (falhaCarga){
       const v = document.createElement('div'); v.className = 'vazio';
       v.innerHTML = '<b>Não deu para carregar suas ordens</b><p class="mt"></p>' +
@@ -1670,6 +1671,7 @@ function pintarLista(){
     }
     m.innerHTML = '<div class="vazio"><b>Nada para você agora</b>' +
       '<p>Quando o escritório marcar uma tarefa no seu nome, ela aparece aqui.</p></div>';
+    cartaoCanhotoTrabalho(m);   // S81 · issue 349
     abasTopo(m, 'lista');   // S36: Trabalho | Eu (as Diárias estão no Eu)
     return;
   }
@@ -1742,8 +1744,21 @@ function pintarLista(){
     v.innerHTML = '<b>Nada para você agora</b><p>Quando o escritório marcar uma tarefa no seu nome, ela aparece aqui.</p>';
     m.appendChild(v);
   }
+  cartaoCanhotoTrabalho(m);   // S81 · issue 349
   offTopo(m);          // S76 · OF1 e OF3 (as abas entram por cima dela)
   abasTopo(m, 'lista');
+}
+/** S81 · issue 349: no "Visitas e OS" (sem a aba Eu), o canhoto do cartão da empresa fica no fim da lista.
+ *  No celular da empresa ele continua na aba "Mais". */
+function cartaoCanhotoTrabalho(m){
+  if (EMP_F()) return;
+  const n = (() => { try{ return canPendentes(); }catch(e){ return 0; } })();
+  const b = document.createElement('button'); b.type = 'button'; b.className = 'osCard outro euItem'; b.id = 'trabCanhoto';
+  b.innerHTML = '<div class="sec" style="margin:0 0 4px;padding:0">Compra no cartão da empresa</div><div class="c" style="margin:0">Canhoto do cartão</div>'
+    + '<div class="t"><span>›</span><span class="tn">Tirar a foto e enviar</span></div>'
+    + (n ? '<div class="chips"><span class="chip atr">' + n + (n === 1 ? ' pede atenção' : ' pedem atenção') + '</span></div>' : '');
+  b.addEventListener('click', () => canNovo());
+  m.appendChild(b);
 }
 // ── S77 (S257 · issue 281, OF5): ao abrir com sinal, o celular baixa sozinho o que está no nome da pessoa ─────────
 // Cada OS de "Para você" e do roteiro de hoje fica guardada (a mesma cópia do abrirOS, OF2) e, nas OS em que a pessoa está
@@ -5364,7 +5379,27 @@ const soSeg = () => sessao.executa_em === 'adm';
 /* H10 · a moldura (cabeçalho e barra da janela) na cor do card por onde a pessoa
    entrou: "Minha área" para quem é de escritório COM ficha de RH (a mesma regra do card
    do hub e do pintarLista, que leva essa pessoa direto ao Eu); "Campo" para os demais. */
-const soMinhaArea = () => !!(soSeg() && SEG && SEG.tem_ficha);
+/* S81 · issue 349 (S298): os dois cartões do início abrem o mesmo field/, cada um num lugar: "Visitas e OS" (field/#trabalho:
+   só o trabalho, sem a aba Eu) e "Minha área" (field/#minha, ou #ponto: o ponto e o pessoal). Sem o endereço, vale o último
+   lugar aberto nesta aba do navegador; na primeira vez, quem é de escritório cai na Minha área e os demais no trabalho.
+   O celular da empresa continua igual (Trabalho | Mais). */
+const K_MODO_F = 'tff_modo';
+let MODO_F = null;
+function modoDoEndereco(){
+  const h = location.hash, g = m => { try{ sessionStorage.setItem(K_MODO_F, m); }catch(e){} return m; };
+  if (h === '#minha' || h === '#ponto') return g('minha');
+  if (h === '#trabalho') return g('trabalho');
+  let x = null; try{ x = sessionStorage.getItem(K_MODO_F); }catch(e){}
+  return x === 'minha' || x === 'trabalho' ? x : null;
+}
+function modoField(){
+  if (EMP_F()) return 'trabalho';
+  if (!MODO_F) MODO_F = modoDoEndereco() || (soSeg() ? 'minha' : 'trabalho');
+  return MODO_F;
+}
+function irModo(m){ MODO_F = m; try{ sessionStorage.setItem(K_MODO_F, m); }catch(e){} }
+window.addEventListener('hashchange', () => { const m = modoDoEndereco(); if (m && m !== MODO_F && !EMP_F()){ MODO_F = m; if (m === 'minha') pintarEu(); else pintarLista(); } });
+const soMinhaArea = () => !EMP_F() && modoField() === 'minha';
 const moduloField = () => soMinhaArea() ? 'seg' : 'campo';
 function pintarModulo(){ try{ if (window.TapModulos) TapModulos.aplicar(moduloField()); }catch(e){} }
 /** Escrita do RH NÃO se repete sozinha: um PIN reenviado depois de um
@@ -6154,6 +6189,17 @@ const DIA_SEM_F = iso => ['domingo','segunda','terça','quarta','quinta','sexta'
    lado a lado. As telas de dentro do Eu mostram a aba Eu acesa: tocar nela
    volta ao menu do Eu. Quem é só de escritório (soSeg) não tem Trabalho. */
 function abasTopo(m, qual){
+  // S81 · issue 349: fora do celular da empresa, cada cartão do início é um lugar só ("Visitas e OS" ou "Minha área"), sem as
+  // duas abas; nas telas de dentro, a aba única volta ao começo do lugar
+  if (!EMP_F()){
+    const casa = soMinhaArea() ? ['eu', 'Minha área'] : ['lista', 'Visitas e OS'];
+    if (qual === casa[0]) return;
+    const d = document.createElement('div'); d.className = 'abasTopo';
+    d.innerHTML = '<button type="button" data-t="' + casa[0] + '" class="on">' + casa[1] + '</button>';
+    d.querySelector('button').addEventListener('click', () => { if (casa[0] === 'eu') pintarEu(); else pintarLista(); });
+    m.insertBefore(d, m.firstChild);
+    return;
+  }
   const abas = [];
   // a mesma regra do pintarLista: só de escritório COM ficha mora no Eu
   if (!(soSeg() && SEG && SEG.tem_ficha)) abas.push(['lista', 'Trabalho', 0]);
@@ -6187,9 +6233,10 @@ function pintarEu(){
   tela = 'eu'; atual = null; coleta = null;
   pintarModulo();
   if (EMP_F()) return pintarEuEmpresa();   // S53 · A2: no celular da empresa, só o que é trabalho
+  if (!soMinhaArea()) irModo('minha');   // S81 · issue 349: o pessoal (ponto, EPI, documentos) mora na Minha área
   document.getElementById('btnBack').hidden = true;
   // H10: para quem é de escritório, o Eu é a "Minha área" (o card do hub)
-  document.getElementById('hTit').textContent = soMinhaArea() ? 'Minha área' : 'Eu';
+  document.getElementById('hTit').textContent = 'Minha área';   // S81 · issue 349: para todos (antes "Eu" para quem é de campo)
   document.getElementById('hSub').textContent = sessao.nome || '';
   const m = document.getElementById('main'); m.innerHTML = '';
   const av = [];
@@ -6211,7 +6258,8 @@ function pintarEu(){
   av.forEach(x => m.appendChild(x));
   const temSeg = !!(SEG && SEG.tem_ficha), temDocs = !!(DOCS && DOCS.tem_ficha);
   const itens = [];
-  if (DIAR || !DEMO) itens.push(['Diárias', 'Refeições na rua', 0, pintarDiariasF]);
+  const semFicha = soSeg() && !(SEG && SEG.tem_ficha) && !(DOCS && DOCS.tem_ficha);   // S81 · issue 349: escritório sem ficha no RH: só os canhotos e o Relatar
+  if ((DIAR || !DEMO) && !semFicha) itens.push(['Diárias', 'Refeições na rua', 0, pintarDiariasF]);
   if (FER && (FER.tipo === 'ferias' || FER.tipo === 'recesso'))
     itens.push([FER.tipo === 'recesso' ? 'Folga e recesso' : 'Folga e férias', 'Saldo, pedidos e as suas ausências', 0, pintarFeriasF]);
   itens.push(['Canhotos', 'Compra no cartão da empresa: tirar a foto e enviar', canPendentes(), () => canNovo()]);
@@ -7186,14 +7234,14 @@ async function ptTerminarRascunho(rasc, R){
   R = R || {};
   try{
     const blob = await ptCamera({ frontal: true, lado: 320, qualidade: 0.6 });   // a foto pequena basta para reconhecer a pessoa (Bruno, 04/11)
-    if (!blob){ toast('A foto é obrigatória para registrar o ponto. A batida ficou guardada: termine no Eu ou descarte.', 'err'); pintarEu(); return; }
+    if (!blob){ toast('A foto é obrigatória para registrar o ponto. A batida ficou guardada: termine na Minha área ou descarte.', 'err'); pintarEu(); return; }
     R.enviando = true;
     // P30: confirma com PIN ou digital só se o app não foi destravado há menos de 5 min
     let metodo = 'destravado', aparelho = null;
     const ultima = Math.max(Number(localStorage.getItem('tf_destrav') || 0), Number(LS.get('tff_ponto_conf', 0)) || 0);
     if (!ultima || Date.now() - ultima > 5 * 6e4){
       const c = await Nucleo.confirmarPessoa({ modo: 'local', titulo: 'Confirme que é você', sub: 'Registrar ' + ptRot(rasc.tipo) });
-      if (!c || !c.ok){ R.enviando = false; toast('Ponto não registrado: faltou confirmar. A batida ficou guardada no Eu.', 'err'); pintarEu(); return; }
+      if (!c || !c.ok){ R.enviando = false; toast('Ponto não registrado: faltou confirmar. A batida ficou guardada na Minha área.', 'err'); pintarEu(); return; }
       metodo = c.metodo; aparelho = c.aparelho || null;
       LS.set('tff_ponto_conf', Date.now());
     }
