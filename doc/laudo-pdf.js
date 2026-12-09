@@ -72,9 +72,9 @@ const mpaTxt = (mpa, c) => mpa == null ? '—' : fmt(mpa, c == null ? 3 : c) + '
 /** S298 · issue 350 (item 0): a data da aferição é a do dia em que ela foi FEITA (realizada_em), que o escritório pode
  *  corrigir na revisão (tf_insp_revisao_afericao_corrigir, campo "realizada_em", com motivo). Até o S297 era a última
  *  gravação (updated_at, regra 74.5 do S177), e o envio da inspeção grava de novo: o certificado saía com o dia seguinte.
- *  Sem realizada_em (aferição antiga), o término da inspeção. O Resumo (documentos-pdf.js) usa a mesma conta. */
+ *  Sem realizada_em (aferição antiga), o término da inspeção; sem ele, a última gravação. O Resumo (documentos-pdf.js) usa a mesma conta. */
 function dataAfericao(f, I) {
-  return (f && f.realizada_em) || (f && f.updated_at) || (I && (I.termino || I.inicio)) || null;
+  return (f && f.realizada_em) || (I && I.termino) || (f && f.updated_at) || (I && I.inicio) || null;
 }
 function dataBR(x) {
   if (!x) return '—';

@@ -22,7 +22,8 @@
 function EMP() { if (raiz.EmpresaDoc) return raiz.EmpresaDoc; try { if (typeof module !== 'undefined' && module.require) return module.require('./empresa.js'); } catch (e) {} return {}; }
 const MARCA = () => EMP().marca || EMP().nome || '';
 const logoEmp = opc => opc.logoEmpresa || EMP().logo || (raiz.LaudoPDF && raiz.LaudoPDF.logoEmpresa) || null;
-const VERSAO = 'D14-S297-2026-12-07';   // D14 (S297 · issue 344, parte 3): o nome, o contato e o site do rodapé e o autor dos PDFs vêm do empresa.js v2 (emissora), não mais do modelo do laudo
+const VERSAO = 'D15-S298-2026-12-09';   // D15 (S298 · issue 350): a DATA DO TESTE usa a mesma conta do certificado (realizada_em, senão o término da inspeção)
+// D14 (S297 · issue 344, parte 3): o nome, o contato e o site do rodapé e o autor dos PDFs vêm do empresa.js v2 (emissora), não mais do modelo do laudo
 // const VERSAO = 'D13-S294-2026-12-07';   // D13 (S294 · VD6): sem o nome e o logo de nenhuma empresa no código (doc/empresa.js)
 // const VERSAO = 'D12-S248-2026-11-28';   // D12 (S248 · issue 245, parte 1b): a Nota Técnica do desenquadramento da NR-13 (notaTecnica(d, opc), uma por equipamento: cabeçalho com o número R, a ART e a data; I Objetivo · II Normas · III Necessidade · IV Obrigatoriedade, com os dados levantados e o motivo · V Conclusões, com o 13.2.3 · as fotos com legenda · a assinatura do PLH; textos de blocos.nota_desenq, proposta s248n)
 // const VERSAO = 'D11-S228-2026-11-23';   // D11 (S228 · issues 242 parte 3 e 237 FE16, Rodada R30): o Registro de Segurança da aferição avulsa (d.so_afericao, blocos.registro_afericao) e a anotação da troca de acessório (d.troca, blocos.registro_troca), só a folha da anotação, com a mesma moldura e o mesmo rodapé
@@ -178,7 +179,7 @@ function resumo(d, opc) {
       const ajuste = a.pressao_ajuste_mpa != null ? Number(a.pressao_ajuste_mpa) * 10 : null;
       const serie = vazio(a.numero_serie) ? null : a.numero_serie;   // D10 · issue 216
       grade([['FABRICANTE', fab]].concat(serie ? [['Nº DE SÉRIE', serie]] : []).concat([['CONEXÃO', a.conexao], ['PRESSÃO DE ABERTURA', ab.length ? fmt(Math.max(...ab), 2) + ' bar' : (ajuste != null ? fmt(ajuste, 2) + ' bar' : null)],
-        ['ASSENTAMENTO', as.length ? fmt(Math.min(...as), 2) + ' bar' : null], ['DATA DO TESTE', f ? dataBR(raiz.LaudoPDF && raiz.LaudoPDF.dataAfericao ? raiz.LaudoPDF.dataAfericao(f, I) : f.updated_at || f.realizada_em || I.termino || I.inicio) : null], ['CERTIFICADO', f ? f.codigo : null],
+        ['ASSENTAMENTO', as.length ? fmt(Math.min(...as), 2) + ' bar' : null], ['DATA DO TESTE', f ? dataBR(raiz.LaudoPDF && raiz.LaudoPDF.dataAfericao ? raiz.LaudoPDF.dataAfericao(f, I) : f.realizada_em || I.termino || f.updated_at || I.inicio) : null], ['CERTIFICADO', f ? f.codigo : null],
         ['LACRE', lacre], resultado.slice(0, 2).concat([serie ? 1 : 2, resultado[3]])]));
     } else {
       const ini = f ? emBar(f.faixa_ini || 0, un) : null, fimE = f ? emBar(f.faixa_fim, un) : null;
