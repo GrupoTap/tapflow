@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>TapFlow · S295</title>
+<title>TapFlow · S302</title>
 <meta name="theme-color" content="#1B6FA9">
 <!-- ── favicon ────────────────────────────────────────────────────────────────────────
      O "E" da Engetap DENTRO do arquivo, como data-URI. Por que embutido e não
@@ -1724,7 +1724,8 @@ const SUPABASE_ANON_KEY = 'sb_publishable_W987XKBK3Oo2aQ7FJyq9_w_qWrSg_E4';   //
 // ordenação, listras/faixas, grupos por mês e menu "⋯"; Editar no Contas a
 // Receber e depois da baixa no Contas a Pagar; Relatórios com o mesmo
 // componente de período — precisa do 103_ajustes_s48.sql no banco.
-const APP_VERSION = 'S295';   // S295 (issue 269 item 8): a medição do contrato mostra os itens a orçar (a sugestão do TapDoc: válvula ou manômetro reprovado), fora do valor, com "Tirar"; ao fechar vão ao negócio do TapCRM (banco 329)
+const APP_VERSION = 'S302';   // S302 (issue 355): o PDF da ART se anexa na ficha do contrato (Resumo › «Anexar o PDF da ART», «ver o PDF»); as visitas do contrato usam esse arquivo (banco 330)
+// const APP_VERSION = 'S295';   // S295 (issue 269 item 8): a medição do contrato mostra os itens a orçar (a sugestão do TapDoc: válvula ou manômetro reprovado), fora do valor, com "Tirar"; ao fechar vão ao negócio do TapCRM (banco 329)
 // const APP_VERSION = 'S278';   // S278 (issue 245): no contrato, o equipamento "fora da NR-13" não se inclui (aparece na lista, sem caixa) e, com a Nota Técnica assinada, sai sozinho do contrato ("Vasos que saíram", com o motivo); a medição da visita não leva o equipamento só de desenquadramento (banco 327)
 // const APP_VERSION = 'S273';   // S273 (issue 321): o histórico da OS mostra "Aferição fora do escopo (TapDoc)" — a aferição feita em campo que a OS não contratou entra na medição como adicional (banco 468 e 326)
 // const APP_VERSION = 'S272';   // S272 (issue 319 parte 2): a OS em espera pela aprovação desfeita por engano (a faixa diz que espera a resposta do cliente no TapCRM; recusada, a OS é encerrada como aberta por engano); banco 705
@@ -12156,12 +12157,15 @@ function ctrAbaResumo(el){
     + (ctrPodeVisita() && c.situacao === 'ativo' ? '<button class="btn pri" type="button" id="ctrVis">+ Nova visita</button>' : '')
     + (ctrPodeEsc() && (c.situacao === 'ativo' || c.situacao === 'encerrado') ? '<button class="btn" type="button" id="ctrProx">Criar o ano seguinte</button>' : '')
     + (ctrAdmin() && (c.situacao === 'ativo' || c.situacao === 'rascunho') ? '<button class="btn" type="button" id="ctrEnc">Encerrar</button>' : '')
+    // S302 (issue 355): o PDF da ART se anexa aqui, sem esperar a primeira visita; as visitas do contrato usam este arquivo
+    + (ctrPodeEsc() && c.situacao !== 'encerrado' && c.situacao !== 'cancelado' && c.art_numero
+        ? '<button class="btn" type="button" id="ctrArtPdf">' + (c.art_pdf ? 'Trocar o PDF da ART' : 'Anexar o PDF da ART') + '</button><input type="file" id="ctrArtArq" accept="application/pdf,.pdf" hidden>' : '')
     + '</div>'
     + '<div class="ctrGrade">'
     + ctrCampo('Objeto', esc(c.objeto || '')) + ctrCampo('Contrato no cliente', esc(c.contrato_cliente || '')) + ctrCampo('Área / unidade', esc(c.area || ''))
     + ctrCampo('Fiscal do cliente', esc(c.fiscal || '')) + ctrCampo('Gestor do cliente', esc(c.gestor || ''))
     + ctrCampo('Fiscal – Fornecedor (boletim)', esc(c.fiscal_fornecedor || '')) + ctrCampo('Gestor – Fornecedor (boletim)', esc(c.gestor_fornecedor || ''))
-    + ctrCampo('ART', esc([c.art_numero, c.art_data ? dataBR(c.art_data) : ''].filter(Boolean).join(' · ')))
+    + ctrCampo('ART', esc([c.art_numero, c.art_data ? dataBR(c.art_data) : ''].filter(Boolean).join(' · ')) + ctrArtPdfHtml(c))
     + ctrCampo('Valor previsto', c.valor_previsto == null ? '' : esc(BRL(c.valor_previsto))) + ctrCampo('Medido no ano', esc(BRL(P.medido_ano)))
     + ctrCampo('Usa pedido de compra', c.usa_pedido ? 'sim' : 'não')
     + ctrCampo('Próxima visita / RDO / letra', esc('M' + ctrMob(c.prox_medicao) + ' · RDO ' + String(c.prox_rdo).padStart(3, '0') + ' · letra ' + c.prox_letra))
@@ -12186,11 +12190,66 @@ function ctrAbaResumo(el){
   on('ctrProx', () => modalAnoSeguinte(c));
   on('ctrEnc', () => modalEncerrarContrato(c));
   on('ctrPes', () => modalPessoaContrato(c));
+  ctrLigarArtPdf(c);
   document.querySelectorAll('[data-pes-tira]').forEach(b => b.addEventListener('click', async () => {
     const pp = pessoas.find(x => String(x.usuario_id) === b.dataset.pesTira); if (!pp) return;
     if (!await confirmar('Tirar do número pessoal no cliente', '<p>Tirar <b>' + esc(pp.nome || '?') + '</b> (nº ' + esc(pp.numero_cliente) + ') da lista deste contrato? '
         + 'O número sai dos próximos RDOs; o histórico do contrato guarda o que era.</p>', 'Tirar', true)) return;
     await ctrAcao(() => rpc('tf_contrato_pessoa_tirar', { p_contrato: c.id, p_usuario: pp.usuario_id }), 'Pessoa tirada da lista.');
+  }));
+}
+
+// ── S302 (issue 355, banco 330): o PDF da ART na ficha do contrato ─────────────
+// O arquivo fica no armazenamento do TapDoc (bucket inspecoes, art/contrato-<id>/…pdf), onde o laudo já busca a ART
+// da OS: as visitas do contrato recebem este arquivo (as abertas na hora; as novas quando o vaso entra). A ART que o
+// escritório anexou direto numa OS (TapDoc › A preparar) continua valendo naquela OS.
+const ctrArtUrl = path => SUPABASE_URL + '/storage/v1/object/inspecoes/' + String(path).split('/').map(encodeURIComponent).join('/');
+function ctrArtPdfHtml(c){
+  if (!c.art_numero) return ' <span class="mini warn">sem ART: preencha em «Editar dados»</span>';
+  return c.art_pdf ? ' · <a href="#" id="ctrArtVer">ver o PDF</a>' : ' · <span class="mini warn">PDF não anexado</span>';
+}
+/** O PDF tem o dicionário de criptografia (/Encrypt): protegido por senha ou com bloqueio de cópia (as páginas podem sair em branco no laudo). */
+function ctrPdfProtegido(b){
+  if (!b || !b.length) return false;
+  const pedaco = (de, ate) => { let t = ''; for (let i = de; i < ate; i++) t += String.fromCharCode(b[i]); return t; };
+  const n = b.length, fim = pedaco(Math.max(0, n - 65536), n), ini = pedaco(0, Math.min(n, 65536));
+  return /\/Encrypt\s*\d+\s+\d+\s+R|\/Encrypt\s*<</.test(fim + ' ' + ini);
+}
+function ctrLigarArtPdf(c){
+  const ver = document.getElementById('ctrArtVer');
+  if (ver) ver.addEventListener('click', async ev => {
+    ev.preventDefault();
+    if (DEMO) return toast('No modo demo não há arquivo.', 'err');
+    const w = window.open('', '_blank');   // aberta no clique, para o navegador não bloquear
+    try{
+      const r = await ctrStorage(ctrArtUrl(c.art_pdf));
+      if (!r.ok) throw new Error('Não consegui abrir o PDF da ART (HTTP ' + r.status + ').');
+      const url = URL.createObjectURL(new Blob([await r.arrayBuffer()], { type: 'application/pdf' }));
+      if (w) w.location.href = url; else window.open(url, '_blank');
+    }catch(e){ if (w) w.close(); toast(e.message, 'err'); }
+  });
+  const bt = document.getElementById('ctrArtPdf'), arq = document.getElementById('ctrArtArq');
+  if (!bt || !arq) return;
+  bt.addEventListener('click', () => { arq.value = ''; arq.click(); });
+  arq.addEventListener('change', () => _semDuploEnvio_(bt, async () => {
+    const f = arq.files && arq.files[0]; if (!f) return;
+    if (!/pdf/i.test(f.type) && !/\.pdf$/i.test(f.name)) return toast('A ART vai em PDF.', 'err');
+    if (f.size > 50 * 1048576) return toast('O PDF tem ' + (f.size / 1048576).toFixed(1).replace('.', ',') + ' MB; o máximo é 50 MB.', 'err');
+    const bytes = new Uint8Array(await f.arrayBuffer());
+    if (ctrPdfProtegido(bytes) && !await confirmar('A ART está protegida por senha', '<p>Este PDF tem proteção (senha ou bloqueio de cópia). No fim do laudo, as páginas dele podem sair <b>em branco</b>.</p>'
+        + '<p>O melhor: baixar de novo no site do CREA a versão sem proteção, ou abrir o PDF e "Imprimir › Salvar como PDF", e anexar esse arquivo.</p>', 'Anexar assim mesmo')) return;
+    if (c.art_pdf && !await confirmar('Trocar o PDF da ART', '<p>O PDF novo vale para o contrato e para as visitas abertas que receberam a ART do contrato. '
+        + 'A ART que o escritório anexou direto numa OS continua a dela, e as visitas concluídas não mudam.</p>', 'Trocar')) return;
+    if (DEMO) return toast('No modo demo não há armazenamento.', 'err');
+    const caminho = 'art/contrato-' + c.id + '/' + (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2)) + '.pdf';
+    try{
+      toast('Enviando…');
+      const r = await ctrStorage(ctrArtUrl(caminho), { method: 'POST', headers: { 'Content-Type': 'application/pdf' }, body: bytes });
+      if (!r.ok) throw new Error('Não consegui guardar o PDF da ART' + (r.status === 403 ? ': falta a permissão (avise o administrador).' : ' (HTTP ' + r.status + '). Tente de novo.'));
+      const g = await rpc('tf_contrato_art_pdf', { p_id: c.id, p_path: caminho });
+      toast('PDF da ART anexado' + (g && g.os ? ' (e passado a ' + g.os + ' visita(s) aberta(s))' : '') + '. As próximas visitas recebem sozinhas.', 'ok');
+      await ctrRecarregar();
+    }catch(e){ toast(e.message, 'err'); }
   }));
 }
 
