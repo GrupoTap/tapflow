@@ -35,7 +35,7 @@
  *   O histórico das versões está nos Pull requests.
  * ========================================================================== */
 
-const VERSAO = 'H21-S297';
+const VERSAO = 'H22-S298';
 const CACHE  = 'tapflow-hub';          // um cache só, que passa de uma versão para a outra
 const PRAZO  = 1500;                   // ms de paciência com a internet antes de abrir a cópia
 
@@ -51,13 +51,13 @@ const FIXOS = [
   './nucleo/nucleo.js?v=N18',
   './nucleo/nucleo.css?v=N18',
   './nucleo/config.js?v=N18',
-  './nucleo/modulos.js?v=M4'
+  './nucleo/modulos.js?v=M5'
 ];
 // As páginas dos módulos: só as que o aparelho já abriu são conferidas a cada versão nova.
 const PAGINAS = ['./manager/', './fin/', './doc/', './acessos/', './seg/', './rh/', './crm/', './gestao/', './cadastros/'];
 // Arquivos que a página carrega depois de abrir (não estão no <script>/<link> dela) e que precisam funcionar sem sinal.
 const JUNTO = {
-  './doc/': ['./doc/documentos-pdf.js?v=D14']   // a revisão do TapDoc sem sinal: o Resumo, o Registro e os nomes dos arquivos
+  './doc/': ['./doc/documentos-pdf.js?v=D15']   // a revisão do TapDoc sem sinal: o Resumo, o Registro e os nomes dos arquivos
 };
 
 const abs = u => new URL(u, self.location).href;

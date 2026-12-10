@@ -28,7 +28,7 @@
  *   Trocou o ?v= nas páginas? Troque aqui também. O histórico está nos Pull requests.
  * ========================================================================== */
 
-const VERSAO = 'S80-T80';
+const VERSAO = 'S81-T81';
 const CACHE  = 'tapflow-field';        // um cache só, que passa de uma versão para a outra
 const PRAZO  = 1500;
 
@@ -45,7 +45,7 @@ const FIXOS = [
   '../nucleo/nucleo.js?v=N18',
   '../nucleo/nucleo.css?v=N18',
   '../nucleo/config.js?v=N18',
-  '../nucleo/modulos.js?v=M4',
+  '../nucleo/modulos.js?v=M5',
   './doc/motor-calculo-nr13.js?v=R00.8',   // a prévia do cálculo sem sinal
   './doc/recomendacoes.js?v=RC1',
   // a medição gera o PDF no campo, sem sinal: o pdfmake do TapDoc (mesmo endereço do <script> que a tela carrega)
