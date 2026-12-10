@@ -456,7 +456,8 @@ function documentosAfericao(d, opc) {
     // (com o desenho da assinatura, ele fica no fundo desse espaço, junto da linha)
     // S292 · issue 339 (Bruno, 06/12): o desenho ocupa os 70 pt inteiros (antes 50; o desenho em pé saía com 1,5 cm de largura);
     // o carimbo do rodapé saiu dos certificados (repetia a assinatura numa caixa branca sobre a faixa azul)
-    C.push({ margin: [0, 10, 0, 0], unbreakable: true, columns: [{ width: '*', text: '' }, { width: 260, stack: (CAR ? [{ image: CAR.imagem, fit: [240, ALT_ASSIN], alignment: 'center' }] : [{ canvas: [{ type: 'rect', x: 0, y: 0, w: 1, h: ALT_ASSIN, color: '#FFFFFF' }] }]).concat([
+    // S299 · issue 353 (Bruno, 10/12): o desenho com 45 mm de largura (o carimbo em tamanho real), no fundo do espaço, junto da linha
+    C.push({ margin: [0, 10, 0, 0], unbreakable: true, columns: [{ width: '*', text: '' }, { width: 260, stack: (CAR ? [(t => Object.assign({ image: CAR.imagem, alignment: 'center', margin: [0, Math.max(0, Math.round((ALT_ASSIN - (t.height || ALT_ASSIN)) * 10) / 10), 0, 0] }, t))(tamAssinatura(CAR.imagem, ALT_ASSIN))] : [{ canvas: [{ type: 'rect', x: 0, y: 0, w: 1, h: ALT_ASSIN, color: '#FFFFFF' }] }]).concat([
       { canvas: [{ type: 'line', x1: 0, y1: 0, x2: 260, y2: 0, lineWidth: 0.6, lineColor: '#1A2433' }] },
       { text: plh ? plh.nome + (plh.registro ? ' · ' + plh.registro : '') : 'Profissional Legalmente Habilitado', style: 'assin', alignment: 'center' },
       { text: CAR ? CAR.texto : 'Profissional Legalmente Habilitado (PLH)', style: 'nota', alignment: 'center' }]) }, { width: '*', text: '' }] });
@@ -493,6 +494,17 @@ function indicadoMedio(p) {
   return p.ref_padrao == null || p.erro_medio == null ? null : Number(p.ref_padrao) + Number(p.erro_medio);
 }
 
+/** S299 · issue 353 (Bruno, 10/12): o desenho da assinatura do PLH no tamanho real do carimbo, 45 mm de largura
+ *  (127,6 pt), em todo documento; só fica mais estreito se a altura passar de `altMax` (o espaço que o lugar tem).
+ *  O desenho já chega sem o branco em volta (doc/index.html, aparaCarimbo). Sem as medidas da imagem, encaixa na caixa. */
+const ASS_LARG = 127.6, ASS_ALT_ROD = 58, ASS_ALT_FIM = 160;   // 45 mm; a altura máxima nos rodapés (≈ 20 mm: o carimbo deitado, com o rabisco por cima)
+function tamAssinatura(url, altMax, largMax) {
+  const L = Math.min(ASS_LARG, largMax || ASS_LARG), z = dimsImg(url);
+  if (!z || !z.w || !z.h) return { fit: [L, altMax] };
+  let w = L, h = w * z.h / z.w;
+  if (h > altMax) { h = altMax; w = h * z.w / z.h; }
+  return { width: Math.round(w * 10) / 10, height: Math.round(h * 10) / 10 };
+}
 /** S161 · issue 17: largura e altura de uma imagem em data URL (JPEG ou PNG), lidas do cabeçalho; null se não der. */
 function dimsImg(url) {
   try {
@@ -1424,7 +1436,7 @@ function montar(d, opc) {
   par(M.responsaveis_assinatura, { italics: true, color: CLARO });
   // S145 · A2: o desenho da assinatura do PLH com o texto da aprovação (o laudo vale pela assinatura com o certificado)
   if (CAR) C.push({ unbreakable: true, margin: [0, 4, 0, 8], stack: [
-    { image: CAR.imagem, fit: [170, 60] },
+    Object.assign({ image: CAR.imagem }, tamAssinatura(CAR.imagem, ASS_ALT_FIM)),   // S299 · issue 353: 45 mm de largura
     { canvas: [{ type: 'line', x1: 0, y1: 0, x2: 220, y2: 0, lineWidth: 0.5, lineColor: CINZA }] },
     { text: CAR.texto, style: 'nota', margin: [0, 2, 0, 0] }] });
   if (opc.numero) par('Relatório nº ' + numero + ', emitido em ' + dataBR(opc.emitidoEm) + (opc.revisao ? '. Revisão ' + opc.revisao + (opc.motivoRev ? ': ' + opc.motivoRev : '') : '') + '.', { color: CLARO });
@@ -1438,7 +1450,7 @@ function montar(d, opc) {
     par(txt(XP.relatorio, { relatorio: relatorioP }));
     par(XP.atualizacao);
     if (CAR) C.push({ unbreakable: true, margin: [0, 4, 0, 8], stack: [
-      { image: CAR.imagem, fit: [170, 60] },
+      Object.assign({ image: CAR.imagem }, tamAssinatura(CAR.imagem, ASS_ALT_FIM)),   // S299 · issue 353: 45 mm de largura
       { canvas: [{ type: 'line', x1: 0, y1: 0, x2: 220, y2: 0, lineWidth: 0.5, lineColor: CINZA }] },
       { text: CAR.texto, style: 'nota', margin: [0, 2, 0, 0] }] });
     if (PRT.numero) par(txt(XP.emitido || 'Prontuário nº {{numero}}, emitido em {{data}}.', { numero: numeroP, data: dataBR(opc.emitidoEm) })
@@ -1494,7 +1506,7 @@ function montar(d, opc) {
         pag === 1 || !plh ? { width: 'auto', text: '' } : { width: 'auto', text: plh.nome + (plh.registro ? '\n' + plh.registro : ''), style: 'rod', alignment: 'right' }], columnGap: 8 };
       // a área do rodapé tem 100 pt: 72 pt para o carimbo (uma tabela de altura fixa) e a faixa nos últimos 28
       const zona = { table: { widths: ['*'], heights: [72], body: [[pag === 1 || !CAR ? { text: '' } : { columns: [{ width: '*', text: '' }, { width: 300, stack: [
-        { image: CAR.imagem, fit: [114, 46], alignment: 'right' }, { text: CAR.texto, style: 'rodCar', alignment: 'right', margin: [0, 2, 0, 0] }] }] }]] },
+        Object.assign({ image: CAR.imagem, alignment: 'right' }, tamAssinatura(CAR.imagem, ASS_ALT_ROD)), { text: CAR.texto, style: 'rodCar', alignment: 'right', margin: [0, 2, 0, 0] }] }] }]] },   // S299 · issue 353: 45 mm de largura
         layout: { hLineWidth: () => 0, vLineWidth: () => 0, paddingLeft: () => 0, paddingRight: () => 0, paddingTop: () => 0, paddingBottom: () => 0 } };
       return { margin: [50, 0, 45, 0], stack: [zona, Object.assign(banda, { margin: [0, 6, 0, 0] })] };
     },
@@ -1534,6 +1546,6 @@ function montar(d, opc) {
   };
 }
 
-const LaudoPDF = { motivoEtapa1, obsEtapa1, ciclosFeitos, textoUmCiclo, montar, fotosDoLaudo, anexosDoLaudo, documentosAfericao, espessuras, memoria, geoDe, fmt, dimsImg, grade1mais2, indicadoMedio, get logoEmpresa() { return EMP().logo || null; }, get seloEmpresa() { return EMP().selo || null; }, empresa: EMP, cidadeLaudo, prazoReduzido, prazosNorma, prazoRotulo, prazosRedTxt, pressaoAbaixo, tipoRec, semFrase, pressaoVars, dataAfericao, versao: 'R06a-S194-2026-12-09', dadosEscondidos };
+const LaudoPDF = { motivoEtapa1, obsEtapa1, ciclosFeitos, textoUmCiclo, montar, fotosDoLaudo, anexosDoLaudo, documentosAfericao, espessuras, memoria, geoDe, fmt, dimsImg, tamAssinatura, ASS_LARG, ASS_ALT_ROD, grade1mais2, indicadoMedio, get logoEmpresa() { return EMP().logo || null; }, get seloEmpresa() { return EMP().selo || null; }, empresa: EMP, cidadeLaudo, prazoReduzido, prazosNorma, prazoRotulo, prazosRedTxt, pressaoAbaixo, tipoRec, semFrase, pressaoVars, dataAfericao, versao: 'R06a-S195-2026-12-10', dadosEscondidos };
 if (typeof module !== 'undefined' && module.exports) module.exports = LaudoPDF; else raiz.LaudoPDF = LaudoPDF;
 })(typeof window !== 'undefined' ? window : globalThis);
