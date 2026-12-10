@@ -681,7 +681,9 @@ function montar(d, opc) {
   const img = opc.imagens || {};
   // S145 · A2: o carimbo (o desenho confirmado pelo PLH e o texto da aprovação com a digital); só no laudo com número
   const CAR = opc.numero && opc.carimbo && /^data:image\/(png|jpe?g);base64,/i.test(opc.carimbo.imagem || '') && opc.carimbo.texto ? opc.carimbo : null;
-  const TAM_ROD = CAR ? tamAssinatura(CAR.imagem, ASS_SEM_LIMITE) : null, ZONA_ROD = Math.max(72, TAM_ROD && TAM_ROD.height ? Math.ceil(TAM_ROD.height + 14) : 72);   // S299 · issue 353
+  // S299 · issue 353: a área do carimbo no rodapé tem altura FIXA de 130 pt (antes 72), com ou sem o desenho: o rascunho quebra as
+  // páginas como o emitido (teste_s153). Cabe o desenho do PLH em pé com 35 mm de largura (99,2 × 115,4 pt); mais alto, fica mais estreito.
+  const ZONA_ROD = 130, TAM_ROD = CAR ? tamAssinatura(CAR.imagem, ZONA_ROD - 14) : null;
   const numero = opc.numero ? opc.numero + (opc.revisao ? ' Rev. ' + opc.revisao : '') : (opc.marca || 'RASCUNHO');
   const numeroP = PRT ? (PRT.numero ? PRT.numero + (opc.revisao ? ' Rev. ' + opc.revisao : '') : 'a numerar') : null;   // S166: P + mês + ano − sequência
   const relatorioP = opc.numero ? numero : 'a numerar';
@@ -1486,7 +1488,7 @@ function montar(d, opc) {
   return {
     // S153 · issue 6: o cabeçalho em letra 10 e o rodapé cerca de 1 cm mais alto (o carimbo legível); a mesma margem com e sem o carimbo,
     // para o rascunho quebrar as páginas como o laudo emitido
-    pageSize: 'A4', pageMargins: [50, 98, 45, ZONA_ROD + 28],   // S299 · issue 353: a área do carimbo cresce com o desenho em tamanho real
+    pageSize: 'A4', pageMargins: [50, 98, 45, ZONA_ROD + 28],   // S299 · issue 353: a área do carimbo tem 130 pt fixos (o desenho em tamanho real; o rascunho igual ao emitido)
     info: { title: (PRT ? 'Prontuário (Reconstituído) ' + numeroP : 'Relatório de inspeção ' + numero) + ' · ' + (V.tag || ''), author: empresaM.nome || EMP().nome || '', creator: 'TapFlow · TapDoc', producer: 'TapFlow · TapDoc (pdfmake)',
       subject: 'NR-13 · ' + (PRT ? 'Prontuário (Reconstituído) · ' : '') + (V.tag || '') + ' · modelo ' + ((d.modelo || {}).versao || '—'),
       // S251 · issue 260 (LP10): o relatório com número leva os campos mínimos do laudo anterior escondidos nas palavras-chave do PDF;
