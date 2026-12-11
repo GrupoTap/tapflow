@@ -264,7 +264,7 @@ table.afLeit input{width:72px} table.afLeit td,table.afLeit th{padding:3px 6px;t
 
 <script>
 'use strict';
-const VERSAO = 'TapDoc E89';   // E89 (S298 · issues 346, 347, 348, 350 e 351): os documentos do vaso com a situação, o menu em etapas, os textos do laudo em lote, a data da aferição e a pressão de abertura. E88 (S297 · issue 344, parte 3, sem SQL): o nome, o contato e o site do rodapé do relatório, do prontuário e do Resumo vêm do empresa.js v2 (emissora), não mais do modelo do laudo; nada muda na tela nem no PDF
+const VERSAO = 'TapDoc E90';   // E90 (S299 · issue 353): o desenho da assinatura do PLH sem o branco em volta e com 35 mm de largura (o carimbo em tamanho real) em todos os documentos
 // S294 · VD6: como as telas chamam a empresa que emite (empresa.js); nunca o nome escrito aqui
 const EMPRESA = window.EmpresaDoc || {}, DA_EMPRESA = EMPRESA.certificado || 'da empresa', A_EMPRESA = EMPRESA.sujeito || 'a empresa';
 // E36 (S165 · 435): issue 30, Parte 2 — o Registro de Segurança (documentos-pdf.js D2): livro completo (termo de abertura, fabricante e caracterização, anotação) ou só a anotação, pela caixa "O cliente já tem a pasta (DataBook) deste vaso" (na revisão e na tela do laudo); o texto da anotação vem dos textos prontos aprovados pelo PLH (proposta s165); sai no "Aprovar e emitir", num PDF próprio, assinado com o token
@@ -839,7 +839,7 @@ function pintarTrocas(h){
     try{
       aviso('Preparando…');
       const r = await rpc('tf_insp_troca_preparar', { p_id: id });
-      const carimbo = await rpc('tf_insp_troca_carimbo', { p_id: id });
+      const carimbo = await aparaCarimbo(await rpc('tf_insp_troca_carimbo', { p_id: id }));
       await libsLaudo();
       const def = DocumentosPDF.registro(r.dados, { carimbo, plh: r.dados.plh });
       if (!def) throw new Error('Os textos da anotação da troca ainda esperam a aprovação do PLH (Textos do laudo).');
@@ -5644,8 +5644,8 @@ function libsLaudo(){
     if (!window.pdfMake) await carregarScript('vendor/pdfmake.min.js?v=0.2.20');
     if (!window.pdfMake.vfs || !Object.keys(window.pdfMake.vfs).length) await carregarScript('vendor/vfs_fonts.js?v=0.2.20');
     if (!window.PDFLib) await carregarScript('vendor/pdf-lib.min.js?v=1.17.1');
-    if (!window.LaudoPDF) await carregarScript('laudo-pdf.js?v=S194');
-    if (!window.DocumentosPDF) await carregarScript('documentos-pdf.js?v=D15');   // E35 · issue 30: o Resumo e os nomes dos arquivos
+    if (!window.LaudoPDF) await carregarScript('laudo-pdf.js?v=S195');
+    if (!window.DocumentosPDF) await carregarScript('documentos-pdf.js?v=D16');   // E35 · issue 30: o Resumo e os nomes dos arquivos
     if (!window.AssinaturaPDF) await carregarScript('assinatura-pdf.js?v=S221');
     return true;
   })().catch(e => { LIBS = null; throw e; });
@@ -5716,7 +5716,7 @@ async function carimbarPaginas(out, desde, carimbo){
   const fonte = await out.embedFont(PDFLib.StandardFonts.Helvetica), cinza = PDFLib.rgb(0.35, 0.39, 0.42), tam = 5.5;
   const texto = String(carimbo.texto || '').replace(/[^\x20-\xff·]/g, ' ');
   out.getPages().slice(desde).forEach(pg => {
-    const { width: W } = pg.getSize(), k = Math.min(110 / im.width, 24 / im.height, 1), w = im.width * k, h = im.height * k;
+    const { width: W } = pg.getSize(), k = 99.2 / im.width, w = im.width * k, h = im.height * k;   // S299 · issue 353: 35 mm de largura, o carimbo em tamanho real (antes 110 × 24 pt)
     const tw = fonte.widthOfTextAtSize(texto, tam);
     pg.drawRectangle({ x: W - 45 - Math.max(w, tw) - 4, y: 8, width: Math.max(w, tw) + 8, height: h + 14, color: PDFLib.rgb(1, 1, 1), opacity: 0.85 });
     pg.drawImage(im, { x: W - 45 - w, y: 18, width: w, height: h });
@@ -5963,6 +5963,7 @@ function cartaoDesenho(D){
   return '<div class="card"><h3>Assinatura do PLH (desenho no laudo)</h3>'
     + '<p class="muted">O desenho sai em todas as páginas do laudo preparado, com "Aprovado eletronicamente por …". Envia o próprio PLH ou o admin. '
     + 'Passa a valer com o primeiro laudo que o PLH assinar com ele (o PLH confere no PDF antes de assinar). Imagem PNG ou JPG, fundo branco ou transparente. Ninguém mais vê a imagem.</p>'
+    + '<p class="muted">O branco em volta é cortado sozinho e o desenho sai com 35 mm de largura, o carimbo em tamanho real (o rodapé cresce com ele).</p>'
     + '<table class="cartoes"><tr><th>PLH</th><th>Desenho</th><th></th></tr>' + D.map(x => '<tr><td><b>' + esc(x.nome) + '</b></td><td>'
       + (!x.enviado_em ? '<span class="chip s-precisa_laudo">não enviado</span>'
         : x.confirmado_em ? '<span class="chip s-pronto">em uso desde ' + quandoBR(x.confirmado_em) + '</span>'
@@ -5971,13 +5972,50 @@ function cartaoDesenho(D){
       + (x.eu && x.enviado_em ? '<button class="btn mini" id="desConferir">Ver</button>' : '') + '</td></tr>').join('')
     + '</table><input type="file" id="desArq" accept="image/png,image/jpeg" hidden><div id="desVer"></div></div>';
 }
+/** S299 · issue 353: o branco em volta do traço sai (o desenho enviado vinha com margens e o PDF encaixava a imagem inteira,
+ *  então o traço saía menor que a caixa). Corta no retângulo do que não é branco nem transparente, com uma folga de 2%. */
+function aparaBranco(cv){
+  const x = cv.getContext('2d'), W = cv.width, H = cv.height, px = x.getImageData(0, 0, W, H).data;
+  let x0 = W, y0 = H, x1 = -1, y1 = -1;
+  for (let y = 0; y < H; y++) for (let i = 0; i < W; i++){
+    const k = (y * W + i) * 4;
+    if (px[k + 3] > 24 && (px[k] < 225 || px[k + 1] < 225 || px[k + 2] < 225)){ if (i < x0) x0 = i; if (i > x1) x1 = i; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+  }
+  if (x1 < 0) return cv;   // tudo branco: fica como está
+  const f = Math.round(Math.max(x1 - x0, y1 - y0) * 0.02) + 1;
+  x0 = Math.max(0, x0 - f); y0 = Math.max(0, y0 - f); x1 = Math.min(W - 1, x1 + f); y1 = Math.min(H - 1, y1 + f);
+  if (x0 === 0 && y0 === 0 && x1 === W - 1 && y1 === H - 1) return cv;
+  const c2 = document.createElement('canvas'); c2.width = x1 - x0 + 1; c2.height = y1 - y0 + 1;
+  c2.getContext('2d').drawImage(cv, x0, y0, c2.width, c2.height, 0, 0, c2.width, c2.height);
+  return c2;
+}
+/** S299 · issue 353: o carimbo que o banco devolve, com o desenho já sem o branco em volta (vale também para o desenho
+ *  guardado antes do S299, sem pedir outro). Sem conseguir abrir a imagem, devolve como veio. */
+function aparaCarimbo(c){
+  if (!c || !/^data:image\/(png|jpe?g);base64,/i.test(c.imagem || '')) return Promise.resolve(c);
+  return new Promise(ok => {
+    const im = new Image();
+    im.onload = () => {
+      try{
+        const cv = document.createElement('canvas'); cv.width = im.naturalWidth; cv.height = im.naturalHeight;
+        cv.getContext('2d').drawImage(im, 0, 0);
+        const c2 = aparaBranco(cv);
+        ok(c2 === cv ? c : Object.assign({}, c, { imagem: c2.toDataURL('image/png') }));
+      }catch(e){ ok(c); }
+    };
+    im.onerror = () => ok(c);
+    im.src = c.imagem;
+  });
+}
 function reduzirDesenho(f){
   return new Promise((ok, falha) => {
     const im = new Image(), url = URL.createObjectURL(f);
     im.onload = () => {
-      const k = Math.min(1, 900 / im.width, 320 / im.height), cv = document.createElement('canvas');
-      cv.width = Math.max(1, Math.round(im.width * k)); cv.height = Math.max(1, Math.round(im.height * k));
-      cv.getContext('2d').drawImage(im, 0, 0, cv.width, cv.height); URL.revokeObjectURL(url);
+      // S299 · issue 353: primeiro corta o branco em volta do traço (na imagem inteira), depois reduz
+      const c0 = document.createElement('canvas'); c0.width = im.width; c0.height = im.height; c0.getContext('2d').drawImage(im, 0, 0); URL.revokeObjectURL(url);
+      const ap = aparaBranco(c0), k = Math.min(1, 900 / ap.width, 320 / ap.height), cv = document.createElement('canvas');
+      cv.width = Math.max(1, Math.round(ap.width * k)); cv.height = Math.max(1, Math.round(ap.height * k));
+      cv.getContext('2d').drawImage(ap, 0, 0, cv.width, cv.height);
       let d = cv.toDataURL('image/png');
       if (d.length > 1400000){ const c2 = document.createElement('canvas'); c2.width = cv.width; c2.height = cv.height; const x = c2.getContext('2d');
         x.fillStyle = '#fff'; x.fillRect(0, 0, c2.width, c2.height); x.drawImage(cv, 0, 0); d = c2.toDataURL('image/jpeg', 0.85); }
@@ -6014,7 +6052,7 @@ function cartaoCancelados(C){
 }
 // A4/A5: o pacote para o token (Assinador SERPRO, em lote) e a devolução dos assinados
 // E35 · issue 30 (DP4): o pacote leva todos os documentos técnicos (o relatório, o Resumo e os certificados), cada um num PDF
-function libDocs(){ return window.DocumentosPDF ? Promise.resolve(true) : carregarScript('documentos-pdf.js?v=D15').then(() => true, () => false); }
+function libDocs(){ return window.DocumentosPDF ? Promise.resolve(true) : carregarScript('documentos-pdf.js?v=D16').then(() => true, () => false); }
 /** O que falta assinar: os relatórios (tf_laudo_para_assinar) e os outros documentos (tf_insp_docs_para_assinar). insps: só dessas inspeções. */
 async function pacoteParaAssinar(insps){
   // E51 · issue 70: R = os laudos de inspeção reaberta e aprovada de novo, que esperam a revisão (não se assinam)
@@ -6286,7 +6324,7 @@ function ligarLaudoAfericao(){
     try{
       aviso('Preparando…');
       const r = await rpc('tf_insp_afericao_preparar', { p_id: LD.id });
-      const carimbo = await rpc('tf_insp_afericao_carimbo', { p_emissao: r.id });
+      const carimbo = await aparaCarimbo(await rpc('tf_insp_afericao_carimbo', { p_emissao: r.id }));
       aviso('Montando os certificados…');
       const docs = await gerarCertificadosAfer(r.dados, { numero: true, carimbo, plh: r.dados.plh, exigirAnexos: true });
       const pre = LD.id + '/', lista = [];
@@ -6418,7 +6456,7 @@ function ligarLaudoDesenq(){
     try{
       aviso('Preparando…');
       const r = await rpc('tf_insp_desenq_preparar', { p_id: id, p_motivo: e.motivo, p_alinea: e.alinea, p_texto: e.texto });
-      const carimbo = await rpc('tf_insp_desenq_carimbo', { p_emissao: r.id });
+      const carimbo = await aparaCarimbo(await rpc('tf_insp_desenq_carimbo', { p_emissao: r.id }));
       await libsLaudo();
       aviso('Baixando as fotos…');
       const imagens = await fotosNota(r.dados, true);
@@ -6570,7 +6608,7 @@ function ligarLaudo(){
   const gravarPdf = async (laudoId, A) => {
     A('', 'fotos', 0);
     const L = await rpc('tf_laudo_ver', { p_laudo: laudoId }), dd = L.dados;
-    const carimbo = await rpc('tf_laudo_carimbo', { p_laudo: laudoId });   // S145 · A2/A7.3 · E57: só o PLH que preparou (sem a digital desde a 452)
+    const carimbo = await aparaCarimbo(await rpc('tf_laudo_carimbo', { p_laudo: laudoId }));   // S145 · A2/A7.3 · E57: só o PLH que preparou (sem a digital desde a 452)
     const pasta = await rpc('tf_insp_pasta_ver', { p_insp: L.inspecao_id });   // E36 · issue 30, Parte 2: livro completo ou só a anotação (o banco confere)
     // E37 · issue 30, Parte 3 (DP10): com a caixa marcada e os textos aprovados, reserva o número P (o mesmo na reemissão) e o grava na fotografia
     const pr = await rpc('tf_insp_prontuario_reservar', { p_laudo: laudoId });
