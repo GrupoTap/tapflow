@@ -22,7 +22,8 @@
 function EMP() { if (raiz.EmpresaDoc) return raiz.EmpresaDoc; try { if (typeof module !== 'undefined' && module.require) return module.require('./empresa.js'); } catch (e) {} return {}; }
 const MARCA = () => EMP().marca || EMP().nome || '';
 const logoEmp = opc => opc.logoEmpresa || EMP().logo || (raiz.LaudoPDF && raiz.LaudoPDF.logoEmpresa) || null;
-const VERSAO = 'D15-S298-2026-12-09';   // D15 (S298 · issue 350): a DATA DO TESTE usa a mesma conta do certificado (realizada_em, senão o término da inspeção)
+const VERSAO = 'D16-S299-2026-12-10';   // D16 (S299 · issue 353): o desenho da assinatura do PLH com 35 mm de largura nos rodapés (o carimbo em tamanho real); o rodapé cresce com ele
+// const VERSAO = 'D15-S298-2026-12-09';   // D15 (S298 · issue 350): a DATA DO TESTE usa a mesma conta do certificado (realizada_em, senão o término da inspeção)
 // D14 (S297 · issue 344, parte 3): o nome, o contato e o site do rodapé e o autor dos PDFs vêm do empresa.js v2 (emissora), não mais do modelo do laudo
 // const VERSAO = 'D13-S294-2026-12-07';   // D13 (S294 · VD6): sem o nome e o logo de nenhuma empresa no código (doc/empresa.js)
 // const VERSAO = 'D12-S248-2026-11-28';   // D12 (S248 · issue 245, parte 1b): a Nota Técnica do desenquadramento da NR-13 (notaTecnica(d, opc), uma por equipamento: cabeçalho com o número R, a ART e a data; I Objetivo · II Normas · III Necessidade · IV Obrigatoriedade, com os dados levantados e o motivo · V Conclusões, com o 13.2.3 · as fotos com legenda · a assinatura do PLH; textos de blocos.nota_desenq, proposta s248n)
@@ -40,6 +41,14 @@ const ROTULO = { relatorio: 'Relatório de Inspeção', resumo: 'Resumo', regist
   cert_valvula: 'Certificado de Válvula', prontuario: 'Prontuário (Reconstituído)', fichario: 'Fichário', nota_tecnica: 'Nota Técnica' };
 const INSTRUMENTO = { medidor_espessura: 'Certificado do Medidor de Espessura', manometro_padrao: 'Certificado do Manômetro Padrão', bancada: 'Certificado da Bancada', outro: 'Certificado do Instrumento' };
 /** As letras que o Windows não aceita viram "-"; sem espaço duplo nem ponto no fim. */
+/** S299 · issue 353: o desenho da assinatura no tamanho real do carimbo, 35 mm de largura (LaudoPDF.tamAssinatura), e a altura
+ *  que a proporção der; o rodapé cresce com ele (rodMin). Sem o LaudoPDF, encaixa em 35 × 120 pt. */
+function tamAss(url) {
+  const L = raiz.LaudoPDF;
+  return L && L.tamAssinatura ? L.tamAssinatura(url, L.ASS_SEM_LIMITE || 400) : { fit: [99.2, 120] };
+}
+/** a margem de baixo que o rodapé precisa com o desenho (h = altura dele; fixo = o resto do rodapé); nunca menos que `base` */
+const rodMin = (CAR, base, fixo) => { if (!CAR) return base; const t = tamAss(CAR.imagem); return Math.max(base, Math.ceil((t.height || 120) + fixo)); };
 function limpo(s) {
   return String(s == null ? '' : s).replace(/[\\/:*?"<>|\u0000-\u001f]+/g, '-').replace(/\s+/g, ' ').trim().replace(/[. ]+$/, '');
 }
@@ -191,7 +200,7 @@ function resumo(d, opc) {
   });
   const titulo = 'Resumo da inspeção ' + (numero || '') + ' · ' + (V.tag || '');
   return {
-    pageSize: 'A4', pageMargins: [50, 46, 45, 100],
+    pageSize: 'A4', pageMargins: [50, 46, 45, rodMin(CAR, 100, 34)],   // S299 · issue 353: o rodapé cresce com o desenho
     info: { title: titulo, author: empresaM.nome || EMP().nome || '', creator: 'TapFlow · TapDoc', producer: 'TapFlow · TapDoc (pdfmake)', subject: 'NR-13 · Resumo · ' + (V.tag || '') },
     watermark: opc.marca ? { text: opc.marca, color: '#B42318', opacity: 0.12, bold: true, fontSize: opc.marca.length > 12 ? 38 : 70 } : undefined,
     // o rodapé do relatório (S161): linha fina, o logo, os dados da empresa e o carimbo (ou o nome do PLH)
@@ -201,7 +210,7 @@ function resumo(d, opc) {
       return { margin: [50, 8, 45, 0], stack: [linha, { columns: [
         logoEmpD ? { image: logoEmpD, width: 105 } : { width: 105, text: MARCA(), bold: true, color: AZUL },
         texto,
-        CAR ? { width: 120, image: CAR.imagem, fit: [114, 46], alignment: 'right' }
+        CAR ? Object.assign({ width: 132, image: CAR.imagem, alignment: 'right' }, tamAss(CAR.imagem))   // S299 · issue 353: 35 mm de largura
             : { text: plh ? plh.nome + '\n' + (plh.registro || '') : '', style: 'rodCar', alignment: 'right', width: 150, margin: [0, 8, 0, 0] }] }]
         .concat(CAR ? [{ text: CAR.texto, style: 'rodCar', alignment: 'right', margin: [0, 3, 0, 0] }] : []) };
     },
@@ -393,7 +402,7 @@ function moldura(d, opc, C, titulo, rodTxt, livro, plh, CAR) {
   const logoEmpD = logoEmp(opc);
   const W = 595.28, H = 841.89, B = 42;
   return {
-    pageSize: 'A4', pageMargins: [B + 36, B + 36, B + 36, 122],
+    pageSize: 'A4', pageMargins: [B + 36, B + 36, B + 36, rodMin(CAR, 122, 80)],   // S299 · issue 353: o rodapé (dentro da moldura) cresce com o desenho
     info: { title: titulo, author: (EMP().emissora || {}).nome || EMP().nome || '', creator: 'TapFlow · TapDoc', producer: 'TapFlow · TapDoc (pdfmake)', subject: 'NR-13 · Registro de Segurança · ' + (V.tag || '') },
     watermark: opc.marca ? { text: opc.marca, color: '#B42318', opacity: 0.12, bold: true, fontSize: opc.marca.length > 12 ? 38 : 70 } : undefined,
     background: () => ({ canvas: [{ type: 'rect', x: B, y: B, w: W - 2 * B, h: H - 2 * B, lineWidth: 1.1, lineColor: '#1F2A33' }] }),
@@ -403,7 +412,7 @@ function moldura(d, opc, C, titulo, rodTxt, livro, plh, CAR) {
       { columns: [
         logoEmpD ? { image: logoEmpD, width: 78 } : { width: 78, text: MARCA(), bold: true, color: AZUL },
         { text: rodTxt + (livro ? '\nFolha ' + pag : ''), style: 'rod', margin: [8, 4, 0, 0] },
-        CAR ? { width: 120, stack: [{ image: CAR.imagem, fit: [110, 30], alignment: 'right' }, { text: CAR.texto, style: 'rodCar', alignment: 'right', margin: [0, 2, 0, 0] }] }
+        CAR ? { width: 150, stack: [Object.assign({ image: CAR.imagem, alignment: 'right' }, tamAss(CAR.imagem)), { text: CAR.texto, style: 'rodCar', alignment: 'right', margin: [0, 2, 0, 0] }] }   // S299 · issue 353
             : { width: 140, text: plh ? plh.nome + '\n' + (plh.registro || '') : '', style: 'rodCar', alignment: 'right', margin: [0, 4, 0, 0] }] }] }),
     content: C,
     styles: {
@@ -604,14 +613,14 @@ function notaTecnica(d, opc) {
   assinaturaMao(C, plh);
   const rodTxt = ['Nota Técnica ' + numero, vars.identificacao].filter(Boolean).join(' · ');
   return {
-    pageSize: 'A4', pageMargins: [50, 46, 45, 90],
+    pageSize: 'A4', pageMargins: [50, 46, 45, rodMin(CAR, 90, 42)],   // S299 · issue 353: o rodapé cresce com o desenho
     info: { title: 'Nota Técnica ' + numero + ' · ' + vars.identificacao, author: (EMP().emissora || {}).nome || EMP().nome || '', creator: 'TapFlow · TapDoc',
       producer: 'TapFlow · TapDoc (pdfmake)', subject: 'NR-13 · desenquadramento · ' + vars.identificacao },
     watermark: opc.marca ? { text: opc.marca, color: '#B42318', opacity: 0.12, bold: true, fontSize: opc.marca.length > 12 ? 38 : 70 } : undefined,
     footer: (pag, total) => ({ margin: [50, 10, 45, 0], stack: [
       { canvas: [{ type: 'line', x1: 0, y1: 0, x2: 500, y2: 0, lineWidth: 0.5, lineColor: '#9AA5AE' }], margin: [0, 0, 0, 5] },
       { columns: [{ text: rodTxt + '\nPágina ' + pag + ' de ' + total, style: 'rod' },
-        CAR ? { width: 130, stack: [{ image: CAR.imagem, fit: [110, 30], alignment: 'right' }, { text: CAR.texto, style: 'rodCar', alignment: 'right', margin: [0, 2, 0, 0] }] }
+        CAR ? { width: 150, stack: [Object.assign({ image: CAR.imagem, alignment: 'right' }, tamAss(CAR.imagem)), { text: CAR.texto, style: 'rodCar', alignment: 'right', margin: [0, 2, 0, 0] }] }   // S299 · issue 353
             : { width: 150, text: plh ? plh.nome + '\n' + (plh.registro || '') : '', style: 'rodCar', alignment: 'right' }] }] }),
     content: C,
     styles: {
