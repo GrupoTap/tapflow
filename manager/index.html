@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>TapFlow · S295</title>
+<title>TapFlow · S303</title>
 <meta name="theme-color" content="#1B6FA9">
 <!-- ── favicon ────────────────────────────────────────────────────────────────────────
      O "E" da Engetap DENTRO do arquivo, como data-URI. Por que embutido e não
@@ -613,6 +613,9 @@ tr.esp-muda td,tr.esp-entra td,tr.esp-continua td,tr.esp-fica td{color:inherit}
 .agBar i{display:block;height:100%;background:var(--accent)}
 .agBar i.cheio{background:var(--crit)} .agBar i.quase{background:var(--warn)}
 .agN{font-size:10.5px;color:var(--ink-3);margin-top:3px}
+.agEmp{margin-top:4px;max-width:100%}
+.agEmpL{font-size:11px;line-height:1.35;color:var(--ink-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:190px}
+.agEmpMais{color:var(--ink-3)}
 .agH.cheio{color:var(--crit);font-weight:600} .agH.quase{color:var(--warn)}
 .agGrade thead th.extra{color:var(--warn)}
 .agCel.cheio .agBar i{background:var(--crit)}
@@ -1724,7 +1727,8 @@ const SUPABASE_ANON_KEY = 'sb_publishable_W987XKBK3Oo2aQ7FJyq9_w_qWrSg_E4';   //
 // ordenação, listras/faixas, grupos por mês e menu "⋯"; Editar no Contas a
 // Receber e depois da baixa no Contas a Pagar; Relatórios com o mesmo
 // componente de período — precisa do 103_ajustes_s48.sql no banco.
-const APP_VERSION = 'S295';   // S295 (issue 269 item 8): a medição do contrato mostra os itens a orçar (a sugestão do TapDoc: válvula ou manômetro reprovado), fora do valor, com "Tirar"; ao fechar vão ao negócio do TapCRM (banco 329)
+const APP_VERSION = 'S303';   // S303 (issue 356): na Agenda da equipe, a Semana mostra em cada célula a OS e a empresa (até 2, depois "+N"); a vista Dia diz o dia da semana junto da data
+// const APP_VERSION = 'S295';   // S295 (issue 269 item 8): a medição do contrato mostra os itens a orçar (a sugestão do TapDoc: válvula ou manômetro reprovado), fora do valor, com "Tirar"; ao fechar vão ao negócio do TapCRM (banco 329)
 // const APP_VERSION = 'S278';   // S278 (issue 245): no contrato, o equipamento "fora da NR-13" não se inclui (aparece na lista, sem caixa) e, com a Nota Técnica assinada, sai sozinho do contrato ("Vasos que saíram", com o motivo); a medição da visita não leva o equipamento só de desenquadramento (banco 327)
 // const APP_VERSION = 'S273';   // S273 (issue 321): o histórico da OS mostra "Aferição fora do escopo (TapDoc)" — a aferição feita em campo que a OS não contratou entra na medição como adicional (banco 468 e 326)
 // const APP_VERSION = 'S272';   // S272 (issue 319 parte 2): a OS em espera pela aprovação desfeita por engano (a faixa diz que espera a resposta do cliente no TapCRM; recusada, a OS é encerrada como aberta por engano); banco 705
@@ -9706,8 +9710,9 @@ function agPintar(){
   const sub = document.getElementById('agSub');
   const per = document.getElementById('agPer');
   const p   = agPeriodo();
+  // S303 (issue 356): na vista Dia, o dia da semana vem junto da data ("segunda-feira, 14/12/2026")
   if (per) per.textContent = AGENDA.vista === 'dia'
-    ? dataBR(p.de) + (p.de === isoHoje() ? ' · hoje'
+    ? AG_DIA_SEM[agData(p.de).getDay()] + ', ' + dataBR(p.de) + (p.de === isoHoje() ? ' · hoje'
         : (!AGENDA.base ? ' · próximo dia útil' : ''))
     : dataBR(p.de) + ' a ' + dataBR(p.ate);
   if (sub) sub.textContent = {
@@ -10045,10 +10050,32 @@ function carimboRes(i, dia){
 // S36: as duas chaves do topo valem aqui também. "Minhas tarefas" deixa só a
 // sua linha; "Mostrar concluídos" põe, em cada célula, quantos já foram
 // resolvidos naquele dia — e a célula que só tem resolvido também abre o Dia.
+const AG_DIA_SEM = ['domingo','segunda-feira','terça-feira','quarta-feira','quinta-feira','sexta-feira','sábado'];
+/** S303 (issue 356): o que vai na célula da Semana abaixo das horas: a OS (ou o negócio) e a empresa de cada
+ *  tarefa pendente da pessoa no dia, sem repetir a mesma OS; o compromisso sem cliente mostra o nome dele.
+ *  Até 2 linhas; o resto vira "+N", e o texto inteiro fica no title. Os itens já chegam (`v_agenda_itens`). */
+function agEmpresasCel(its){
+  const vistos = new Set(), lin = [];
+  (its || []).forEach(i => {
+    const num = i.os_numero || i.negocio_numero || '';
+    const txt = [num, i.cliente || (num ? '' : (i.tarefa || i.descricao || ''))].filter(Boolean).join(' · ');
+    if (!txt || vistos.has(txt)) return;
+    vistos.add(txt); lin.push(txt);
+  });
+  if (!lin.length) return '';
+  const mostra = lin.slice(0, 2), resto = lin.length - mostra.length;
+  return '<div class="agEmp" title="' + esc(lin.join('\n')) + '">'
+    + mostra.map(t => '<div class="agEmpL">' + esc(t) + '</div>').join('')
+    + (resto > 0 ? '<div class="agEmpL agEmpMais">+' + resto + ' outra' + (resto > 1 ? 's' : '') + '</div>' : '')
+    + '</div>';
+}
 function agVistaSemana(cx){
   const q = BUSCA.age || '';
   const dias = agColunas();
   const eu = String(meuId() || '');
+  // S303 (issue 356): os itens de cada pessoa em cada dia, para a célula mostrar a OS e a empresa
+  const itensK = {};
+  (AGENDA.itens || []).forEach(i => { const k = i.usuario_id + '|' + i.dia; (itensK[k] = itensK[k] || []).push(i); });
   // S29: capacidade por dia — ver agCap()
   const porChave = {};
   (AGENDA.carga || []).forEach(c => { porChave[c.usuario_id + '|' + c.dia] = c; });
@@ -10099,6 +10126,7 @@ function agVistaSemana(cx){
         + (c ? '<span class="agH">' + minHora(min) + ' / ' + (cap > 0 ? minHora(cap) : 'fora do turno') + (oc > 1 ? ' ⚠' : '') + '</span>'
              + '<div class="agBar"><i style="width:' + Math.min(100, Math.round(oc*100)) + '%"></i></div>'
              + '<div class="agN">' + c.tarefas + ' tarefa' + (c.tarefas > 1 ? 's' : '') + '</div>'
+             + agEmpresasCel(itensK[id + '|' + d])
              + (c.sem_estimativa ? '<div class="agSem">' + c.sem_estimativa + ' sem estimativa</div>' : '')
              : (nr || au ? '' : '<span style="color:var(--rule)">—</span>'))
         + (nr ? '<div class="agResC">✓ ' + nr + ' resolvido' + (nr > 1 ? 's' : '') + '</div>' : '')
