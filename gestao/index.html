@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>TapGestão 11 · Indicadores</title>
+<title>TapGestão 12 · Indicadores</title>
 <meta name="theme-color" content="#4338CA">
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 512 512%22%3E%3Crect width=%22512%22 height=%22512%22 rx=%22104%22 fill=%22%231B6FA9%22/%3E%3Ctext x=%22256%22 y=%22350%22 font-family=%22Arial,sans-serif%22 font-size=%22300%22 font-weight=%22700%22 fill=%22white%22 text-anchor=%22middle%22%3EE%3C/text%3E%3C/svg%3E">
 <link rel="manifest" href="../manifest.webmanifest">
@@ -310,7 +310,8 @@ body.apres .reuQ.atual .reuQcab h2{font-size:28px}
 <script>
 'use strict';
 // const APP_VERSION = 'GE7';
-const APP_VERSION = 'GE11';   // GE11 (S276): só o nucleo/fin-painel FP8 (o saldo pré-pago do combustível, o Infleet Pay, ao lado da reserva; issue 324, banco 538)
+const APP_VERSION = 'GE12';   // GE12 (S310, issue 371): o 11 em dias úteis, o 13 em % do previsto, os meses fechados com a cor da meta de hoje e o 9 de antes do novo TapDoc pela planilha (banco 154, 478, 539)
+// const APP_VERSION = 'GE11';   // GE11 (S276): só o nucleo/fin-painel FP8 (o saldo pré-pago do combustível, o Infleet Pay, ao lado da reserva; issue 324, banco 538)
 // const APP_VERSION = 'GE10';   // GE10 (S247): só o nucleo/fin-painel FP7 (no "Precisa de ação", o cartão numa linha por fatura, issue 264; banco 535)
 // const APP_VERSION = 'GE9';   // GE9 (S245): só o nucleo/fin-painel FP6 (o "A faturar" e o cartão da meta nas Projeções, issue 263; banco 534)
 // const APP_VERSION = 'GE8';   // GE8 (S236): só o nucleo/fin-painel FP5 (o «Precisa de ação» recolhível, issue 261)
@@ -348,6 +349,7 @@ function fmt(v, u, curto){
   }
   if (u === 'pct') return nf1.format(v) + '%';
   if (u === 'dias') return nf1.format(v) + (curto ? ' d' : ' dias');
+  if (u === 'dias_uteis') return nf1.format(v) + (curto ? ' d.u.' : ' dias úteis');   // GE12 (issue 371)
   return nf0.format(v);
 }
 function textoMeta(m, u){
@@ -379,13 +381,18 @@ function textoBase(i){
     case 'conversao': return plural(b.aprovadas, 'aprovada', 'aprovadas') + ' · ' + plural(b.recusadas, 'recusada', 'recusadas') + ' · ' + plural(b.vencidas, 'vencida sem resposta', 'vencidas sem resposta');
     case 'ticket': return Nucleo.util.BRL(b.valor_aprovado) + ' aprovados' + (b.parciais_sem_itens ? ' · ' + plural(b.parciais_sem_itens, 'parcial antiga', 'parciais antigas') + ' sem itens' : '');
     case 'tempo': return plural(b.aprovadas, 'proposta aprovada', 'propostas aprovadas');
-    case 'equipamentos': return b.os_inspecao != null ? plural(b.os_inspecao, 'OS de inspeção concluída', 'OS de inspeção concluídas') : plural(b.inspecoes_terminadas, 'inspeção terminada', 'inspeções terminadas');
+    case 'equipamentos': if (b.lancado) return 'total do mês lançado (planilha de relatórios)';   // GE12 (issue 371)
+      return b.os_inspecao != null ? plural(b.os_inspecao, 'OS de inspeção concluída', 'OS de inspeção concluídas') : plural(b.inspecoes_terminadas, 'inspeção terminada', 'inspeções terminadas');
     case 'prazo': return (b.no_prazo||0) + ' de ' + (b.com_prazo||0) + ' no prazo' + (b.sem_prazo ? ' · ' + plural(b.sem_prazo, 'OS sem prazo', 'OS sem prazo') + ' (fora da conta)' : '')
       // GE5 (issue 138): a OS atrasada que continua aberta não entra no percentual, mas aparece
       + (b.abertas_atrasadas != null ? ' · ' + plural(b.abertas_atrasadas, 'OS atrasada ainda aberta', 'OS atrasadas ainda abertas') + ' no fim do mês' : '');
-    case 'dias_laudo': return plural(b.laudos, 'laudo emitido', 'laudos emitidos');
+    case 'dias_laudo': return plural(b.laudos, 'laudo emitido', 'laudos emitidos') + (b.dias_uteis ? ' · em dias úteis' : '');
     case 'devolvidos': return (b.devolvidas||0) + ' de ' + plural(b.liberadas, 'liberada', 'liberadas');
-    case 'recebido': return plural(b.titulos, 'conta recebida', 'contas recebidas');   // GE5 (issue 136)
+    case 'recebido':   // GE12 (issue 371): % do que venceu no mês; o mês fechado antes guardou só o que entrou (R$)
+      if (b.previsto == null) return plural(b.titulos, 'conta recebida', 'contas recebidas');
+      return Nucleo.util.BRL(b.recebido) + ' recebidos de ' + Nucleo.util.BRL(b.previsto) + ' que venceram no mês ('
+        + (b.quitadas || 0) + ' de ' + plural(b.contas, 'conta quitada', 'contas quitadas') + ')'
+        + (b.entrou_no_mes != null ? ' · entrou no mês, com atrasados: ' + Nucleo.util.BRL(b.entrou_no_mes) : '');
   }
   return '';
 }
@@ -394,7 +401,7 @@ function textoBase(i){
 const ABRIR_EM = {
   fat:'../fin/?ir=finre', margem:'../fin/?ir=finpg', vencidas:'../fin/?ir=finre&sit=vencidas', recebido:'../fin/?ir=finb',
   fat_pessoa:'../rh/', enviadas:'../crm/', conversao:'../crm/', ticket:'../crm/', tempo:'../crm/',
-  equipamentos:'../manager/', prazo:'../manager/', dias_laudo:'../doc/', devolvidos:'../doc/'
+  equipamentos:'../doc/', prazo:'../manager/', dias_laudo:'../doc/', devolvidos:'../doc/'
 };
 // GE5 (issue 137): "mês anterior: X (▲)" e o mesmo mês do ano passado
 function textoComparar(i, cmp){
@@ -494,6 +501,9 @@ function pintarMes(j){
           + '<details><summary>ver detalhe</summary>' + esc(i.erro) + '</details></div>' : '<div class="base">' + esc(textoBase(i)) + '</div>')
       + (i.erro || futuro ? '' : textoComparar(i, j.comparar))
       + (i.obs ? '<div class="obs">' + esc(i.obs) + '</div>' : '')
+      // GE12 (issue 371): no mês fechado, a cor vem da meta de hoje; o que foi guardado noutra unidade fica sem cor
+      + (i.unidade_antiga ? '<div class="obs">Guardado no fechamento em outra unidade (antes da mudança do indicador): sem cor.</div>'
+         : i.meta_de_hoje && i.meta && !parcial ? '<div class="obs">Mês fechado: cor pela meta de hoje.</div>' : '')
       + (i.como ? '<details class="como"><summary>como é calculado</summary><p>' + esc(i.como) + '</p></details>' : '')
       + '<div class="de">' + esc(i.modulo || '')
       + (ABRIR_EM[i.id] ? ' · <a class="abrir" href="' + esc(ABRIR_EM[i.id]) + '" target="_blank" rel="noopener">abrir no módulo</a>' : '') + '</div>'
@@ -582,7 +592,7 @@ async function carregarMetas(){
   try{ j = await rpc('tf_gestao_metas', { p_ano:E.anoMetas }); }
   catch(e){ if (meu === pedidoMetas) erroEm(alvo, e, carregarMetas); return; }
   if (meu !== pedidoMetas) return;
-  const UN = { rs:'R$', pct:'%', dias:'dias', qtd:'qtd.' };
+  const UN = { rs:'R$', pct:'%', dias:'dias', dias_uteis:'dias úteis', qtd:'qtd.' };
   let h = '<div class="mt-lista"><div class="mt-l cab-t"><span>Indicador</span><span>Direção</span><span>Meta</span><span>Responsável</span><span></span></div>';
   (j.metas || []).forEach(m => {
     const dir = m.direcao || m.direcao_padrao;
@@ -599,7 +609,7 @@ async function carregarMetas(){
       + '<input type="text" class="mResp" aria-label="Responsável por ' + esc(m.nome) + '" placeholder="responsável" maxlength="80" value="' + esc(m.responsavel || '') + '">'
       + '<button type="button" class="btn mGravar">Gravar</button></div>';
   });
-  h += '</div><p class="nota">Deixe a meta em branco e grave para tirar a meta do indicador (ele fica cinza). Percentual em número: 80 = 80%. A cor do painel: verde atingiu, amarelo até 10% longe, vermelho mais longe. Com meta zero não há amarelo (10% de zero é zero): qualquer valor acima de zero, num indicador de reduzir, já fica vermelho. A meta do 13 (Recebido no mês) é sempre de aumentar.</p>';
+  h += '</div><p class="nota">Deixe a meta em branco e grave para tirar a meta do indicador (ele fica cinza). Percentual em número: 80 = 80%. A cor do painel: verde atingiu, amarelo até 10% longe, vermelho mais longe. Com meta zero não há amarelo (10% de zero é zero): qualquer valor acima de zero, num indicador de reduzir, já fica vermelho. A meta do 13 (Recebido no mês) é sempre de aumentar, em % do que vence no mês (95 = 95%); a do 11 é em dias úteis. Mês já fechado ganha a cor pela meta de hoje (o número guardado não muda).</p>';
   // GE5 (issue 138): os sócios sem ficha valem a partir de um mês (o passado não muda); (issue 135) o mês de início
   const mesHoje = String(E.hoje || Nucleo.util.isoHoje()).slice(0, 7);
   const hist = (j.socios_historico || []).filter(x => String(x.desde) > '2020-01-01').slice(0, 6);
@@ -722,8 +732,10 @@ async function carregarReuniao(){
   const M = fpjMeses(); FINPM.pjMes = M[1] || M[0];
   const rec = (ind.indicadores || []).find(i => i.id === 'recebido');
   // GE5 (issue 136): desde a 153 a meta do 13 só se grava "aumentar"; uma faixa antiga vale pelo mínimo
-  FINPM.metaEntrou = !(rec && rec.meta) ? 0 : rec.meta.direcao === 'aumentar' ? Number(rec.meta.meta) || 0
+  const metaV = !(rec && rec.meta) ? 0 : rec.meta.direcao === 'aumentar' ? Number(rec.meta.meta) || 0
     : rec.meta.direcao === 'faixa' ? Number(rec.meta.min) || 0 : 0;
+  // GE12 (issue 371): a meta do 13 é % do que vence no mês; a linha do gráfico vira R$ = meta × previsto do mês
+  FINPM.metaEntrou = rec && rec.unidade === 'pct' ? (metaV && rec.base && Number(rec.base.previsto) > 0 ? metaV / 100 * Number(rec.base.previsto) : 0) : metaV;
   pintarReuniao();
 }
 
@@ -751,12 +763,27 @@ function reuQ(n, titulo, de, corpo, ver){
 function reuMetaFaixa(){
   const rec = (REU.ind.indicadores || []).find(i => i.id === 'recebido');
   const x = fpmMes(FINPM.mes), meta = FINPM.metaEntrou;
+  if (rec && rec.unidade === 'pct') return reuMetaPct(rec);   // GE12 (issue 371)
   if (!meta) return '<div class="reuMeta"><span>Sem meta de recebimento para ' + esc(E.ano) + '. Cadastre em <b>Metas</b> › 13 · Recebido no mês.</span></div>';
   const parcial = mesParcial(REU.ind), cor = parcial ? '' : (rec && rec.cor) || '', pct = Math.min(100, 100 * x.entrou / meta);
   const falta = meta - x.entrou;
   return '<div class="reuMeta ' + esc(cor) + '"><span>Recebido <b>' + esc(BRL(x.entrou)) + '</b> de uma meta de <b>' + esc(BRL(meta)) + '</b></span>'
     + '<span class="t" aria-hidden="true"><span style="width:' + pct.toFixed(1) + '%"></span></span>'
     + '<span>' + (falta > 0 ? (parcial ? 'faltam ' : 'faltaram ') + '<b>' + esc(BRL(falta)) + '</b>' : '<b>meta atingida</b>') + (parcial ? ' · mês em andamento' : '') + '</span></div>';
+}
+
+// GE12 (issue 371): o 13 em % — do que venceu no mês, quanto foi recebido, contra a meta em %
+function reuMetaPct(rec){
+  const b = rec.base || {}, meta = rec.meta && rec.meta.direcao === 'aumentar' ? Number(rec.meta.meta) || 0
+    : rec.meta && rec.meta.direcao === 'faixa' ? Number(rec.meta.min) || 0 : 0;
+  if (!meta) return '<div class="reuMeta"><span>Sem meta de recebimento para ' + esc(E.ano) + '. Cadastre em <b>Metas</b> › 13 · Recebido no mês (em %).</span></div>';
+  if (rec.valor == null || b.previsto == null) return '<div class="reuMeta"><span>Recebido no mês: sem dado (meta de ' + esc(fmt(meta, 'pct')) + ' do que vence no mês).</span></div>';
+  const parcial = mesParcial(REU.ind), cor = parcial ? '' : rec.cor || '', v = Number(rec.valor);
+  const falta = meta / 100 * Number(b.previsto) - Number(b.recebido || 0);
+  return '<div class="reuMeta ' + esc(cor) + '"><span>Recebido <b>' + esc(BRL(b.recebido || 0)) + '</b> de <b>' + esc(BRL(b.previsto)) + '</b> que venceram no mês: <b>'
+    + esc(fmt(v, 'pct')) + '</b> (meta de ' + esc(fmt(meta, 'pct')) + ')</span>'
+    + '<span class="t" aria-hidden="true"><span style="width:' + Math.min(100, Math.max(0, v)).toFixed(1) + '%"></span></span>'
+    + '<span>' + (v < meta && falta > 0.004 ? (parcial ? 'faltam ' : 'faltaram ') + '<b>' + esc(BRL(falta)) + '</b>' : '<b>meta atingida</b>') + (parcial ? ' · mês em andamento' : '') + '</span></div>';
 }
 
 function reuCascata(k){
