@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>TapFin 45 · Financeiro</title>
+<title>TapFin 46 · Financeiro</title>
 <meta name="theme-color" content="#1B6FA9">
 <!-- o ícone da aba: o "E" da Engetap dentro do arquivo (SVG), aparece em qualquer pasta; o app instalado usa os PNG de field/icons/ -->
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 512 512%22%3E%3Crect width=%22512%22 height=%22512%22 rx=%22104%22 fill=%22%231B6FA9%22/%3E%3Cg transform=%22translate(0,512) scale(1,-1) translate(256,256.5) scale(1.3) translate(-256,-256.5)%22 fill=%22%23fff%22 stroke=%22%23fff%22 stroke-width=%2222%22 stroke-linejoin=%22round%22 stroke-linecap=%22round%22%3E%3Cpath d=%22M117 414 l-1 0 0 -121 0 -120 19 0 19 0 0 -37 0 -38 121 0 121 0 -45 45 -44 45 -69 0 -69 0 0 12 0 11 90 0 89 0 0 1 0 1 -44 44 -45 44 -45 0 -45 0 0 12 0 11 99 0 99 0 0 1 0 0 -45 45 -44 45 -81 0 -80 0 0 -1z m184 -44 l30 -29 0 -1 0 -1 -88 0 -89 0 0 -75 0 -76 -11 0 -12 0 0 105 0 106 1 0 0 1 70 0 69 0 30 -30z m-19 -113 l30 -29 0 -1 0 -1 -67 0 -67 0 0 30 0 30 1 0 0 1 37 0 36 0 30 -30z m47 -114 l30 -29 0 -1 0 0 -95 0 -95 0 0 30 0 30 65 0 66 0 29 -30z%22/%3E%3C/g%3E%3C/svg%3E">
@@ -1151,7 +1151,8 @@ const SUPABASE_ANON_KEY = _CFG.SUPABASE_ANON_KEY || '';
 const DEMO = !SUPABASE_URL || !SUPABASE_ANON_KEY;
 // const APP_VERSION = 'F36';
 // const APP_VERSION = 'F37';
-const APP_VERSION = 'F45';   // TapFin 45 (S309): issue 368 — o "Medições das OS" do Painel se recolhe como o "Precisa de ação" (nasce fechado, a seta abre, o aparelho lembra)
+const APP_VERSION = 'F46';   // TapFin 46 (S311): issue 373 — "A despesa é de qual mês?" na recorrência (a conta nasce com a competência do mês a que a despesa se refere); banco 540
+// const APP_VERSION = 'F45';   // TapFin 45 (S309): issue 368 — o "Medições das OS" do Painel se recolhe como o "Precisa de ação" (nasce fechado, a seta abre, o aparelho lembra)
 // const APP_VERSION = 'F44';   // TapFin 44 (S276): issue 324 — o Infleet Pay como conta pré-paga (papel novo em Contas Bancárias, com a conferência do saldo do app; o Pix é "Transferir entre contas"); o relatório do Infleet vira a conta a pagar do combustível do mês, já paga pelo Infleet Pay; os carros da Proper no Deslocamento; e issue 323 — o aviso "Não li o total" some quando o total é preenchido; banco 538, nucleo/fin-painel FP8
 // const APP_VERSION = 'F43';   // TapFin 43 (S266): issue 115 parte 2 e issue 275 IM8–IM11 — o Infleet (o R$/km do mês de cada veículo pelos abastecimentos) e o Veloe (o pedágio pago pelas placas da Engetap) na tela Importações; no Deslocamento, a origem do R$/km e o pedágio pago por cidade; banco 537 e 324
 // const APP_VERSION = 'F42';   // TapFin 42 (S265): issue 275 — a tela Importações (a lista do mês: uma linha por cartão ativo, o Infleet e o Veloe; o cartão vem da linha; vencimento e total lidos do PDF para conferir; o histórico; o mesmo arquivo não duplica; prazo dia 5); o envio da fatura saiu da tela Cartões; os leitores do CSV novo do Inter e do PDF do Nubank; banco 536
@@ -6225,7 +6226,9 @@ function finrecLinha(r, par){
   const semEst = r.variavel && !(Number(r.valor) > 0);
   const faixa = (!r.ativa || r.encerrada) ? 'st-anul' : (semEst ? 'st-breve' : '');
   return '<div class="ccLin fin6 finL ' + faixa + par + (r.ativa && !r.encerrada ? '' : ' riscada') + '">'
-    + '<span class="ccData">Dia ' + esc(r.dia_vencimento) + '</span>'
+    + '<span class="ccData">Dia ' + esc(r.dia_vencimento)
+      // F46 (S311, issue 373): a conta nasce com a competência do mês anterior ao vencimento
+      + (r.competencia_anterior ? '<small class="finSaldo" title="A conta de cada mês nasce com a competência do mês anterior ao vencimento">despesa do mês anterior</small>' : '') + '</span>'
     + '<span class="ccNome">' + esc(r.fornecedor_nome || '—') + '</span>'
     + '<span class="ccDesc">' + finDescHtml(r.descricao, [r.fornecedor_nome, finGrupoTxt(r)].filter(Boolean).join(' — '))
       + (r.grupo_nome && finDescOk(r.descricao) ? ' <small style="color:var(--ink-3)">· ' + esc(finGrupoTxt(r)) + '</small>' : '') + '</span>'
@@ -8789,6 +8792,10 @@ async function modalRecorrencia(r){
 
   const grupoAtualId = editando ? r.grupo_id : '';
   const tem528 = !editando || Object.prototype.hasOwnProperty.call(r, 'fim');   // F32: sem a atualização do banco, sem o "Até quando"
+  // F46 (S311, issue 373): "A despesa é de qual mês?" só com a 540 no banco (a lista traz competencia_anterior)
+  const comMarca = x => Object.prototype.hasOwnProperty.call(x, 'competencia_anterior');
+  const tem540 = editando ? comMarca(r) : !((FINREC.lista || []).length && !comMarca(FINREC.lista[0]));
+  const antAtual = editando && r.competencia_anterior ? 'anterior' : 'mesmo';
 
   abrirModal(editando ? 'Editar recorrência — ' + (r.descricao || r.fornecedor_nome) : 'Nova recorrência',
       '<div class="campo"><label for="reFornIn">Fornecedor</label><div id="reForn"></div></div>'
@@ -8812,6 +8819,11 @@ async function modalRecorrencia(r){
     // F32 (issue 102): o mês final (opcional). Passado esse mês, ela para sozinha e aparece "Encerrada"; as Projeções deixam de contar.
     + (tem528 ? '<div class="campo"><label for="reFim">Até quando (mês final, opcional)</label><input id="reFim" type="month" value="' + (editando && r.fim ? esc(String(r.fim).slice(0, 7)) : '') + '">'
         + '<p class="nota" style="margin:2px 0 0">Ex.: parcelamento ou contrato de 12 meses. Vazio = sem fim. Passado o mês final, ela não gera mais conta e aparece como “Encerrada”.</p></div>' : '')
+    + (tem540 ? '<div class="campo"><label for="reComp">A despesa é de qual mês?</label><select id="reComp">'
+        + '<option value="mesmo"' + (antAtual === 'mesmo' ? ' selected' : '') + '>Do mesmo mês do vencimento (ex.: aluguel, assinatura)</option>'
+        + '<option value="anterior"' + (antAtual === 'anterior' ? ' selected' : '') + '>Do mês anterior ao vencimento (ex.: salários, impostos, energia, fatura do cartão)</option>'
+        + '</select><p class="nota" style="margin:2px 0 0">É o mês da competência de cada conta gerada: o mês a que a despesa se refere, que conta na margem do TapGestão. Ex.: o salário de novembro pago em 5 de dezembro é do mês anterior.'
+        + (editando ? ' Vale para as próximas contas; as já geradas não mudam.' : '') + '</p></div>' : '')
     + '<div class="campo"><label style="display:flex;align-items:center;gap:6px;font-weight:normal">'
     +   '<input id="reVariavel" type="checkbox" style="width:auto"' + (editando && r.variavel ? ' checked' : '') + '> O valor muda todo mês (ex.: energia elétrica)</label>'
     +   '<p class="nota" style="margin:2px 0 0">Marcado, o Valor acima vale como estimativa (a média do mês): cada título nasce com ele e marcado “(valor a confirmar)”, e você acerta o valor real no próprio título.</p></div>'
@@ -8850,9 +8862,17 @@ async function modalRecorrencia(r){
           p_dia_vencimento: dia, p_forma: v('reForma') || null,
           p_inicio: inicio + '-01'
         };
+        if (tem540) campos.p_competencia_anterior = v('reComp') === 'anterior';   // F46 (S311)
         let id;
         try{ id = await rpc('tf_fin_recorrencia_gravar', campos); }
-        catch(e){ toast(e.message, 'err'); return; }
+        catch(e){
+          // F46 (S311): lista vazia não prova a 540; banco sem a marca recusa o campo novo → grava de novo sem ele.
+          const semCerteza = !editando && !(FINREC.lista || []).length && 'p_competencia_anterior' in campos;
+          if (!semCerteza){ toast(e.message, 'err'); return; }
+          delete campos.p_competencia_anterior;
+          try{ id = await rpc('tf_fin_recorrencia_gravar', campos); }
+          catch(e2){ toast(e2.message, 'err'); return; }
+        }
         let avisoFim = '';
         if (tem528 && fim !== fimAntes){
           try{ await rpc('tf_fin_recorrencia_fim', { p_id: id || r.id, p_fim: fim ? fim + '-01' : null }); }
