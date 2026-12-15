@@ -187,7 +187,7 @@ const EM_BAR = { bar: 1, 'kgf/cm2': 0.980665, 'kgf/cm²': 0.980665, psi: 0.06894
 const emBar = (v, un) => v == null ? null : Number(v) * (EM_BAR[String(un || 'bar').toLowerCase()] || 1);
 
 const TIPOS_COMP = { costado: 'Costado', eliptico: 'Tampo elíptico 2:1', torisferico: 'Tampo torisférico', hemisferico: 'Tampo hemisférico',
-  conico: 'Cone', plano: 'Tampo plano', janela: 'Janela de visita' };
+  conico: 'Cone', plano: 'Tampo plano', plano_nervurado: 'Tampo plano com nervuras', janela: 'Janela de visita' };
 const TIPOS_ACESS = { valvula_seguranca: 'Válvula de segurança', valvula_alivio: 'Válvula de alívio', quebra_vacuo: 'Quebra-vácuo',
   manometro: 'Manômetro', manovacuometro: 'Manovacuômetro', disco_ruptura: 'Disco de ruptura', termometro: 'Termômetro', pressostato: 'Pressostato', dreno: 'Dreno', ihm: 'IHM', outro: 'Outro' };
 const TIPOS_TESTE = { hidrostatico: 'hidrostático', pneumatico: 'pneumático', hidropneumatico: 'hidropneumático' };
@@ -197,8 +197,10 @@ const LEG_FOTO = { plaqueta: 'Placa de identificação do vaso', acessorios: 'Ac
   operacao: 'Vaso em operação', capa: 'Vaso de pressão' };
 
 // ── geometria: a MESMA regra do escritório e do celular (geoPadrao, pendência 2) ──
-const GEO_CAMPOS = { costado: ['R'], eliptico: ['R'], conico: ['R', 'alfaGraus'], torisferico: ['L'], hemisferico: ['L'], plano: ['d', 'C'], janela: ['d', 'C'] };
-const GEO_COL = { R: 'r_mm', L: 'l_mm', d: 'd_mm', C: 'fator_c', alfaGraus: 'alfa_graus', E: 'eficiencia_junta' };
+// S312 · issue 375: o tampo plano com nervuras tira a PMTA do equipamento de referência (pressão do teste, espessura e Sy), nada das nervuras
+const GEO_CAMPOS = { costado: ['R'], eliptico: ['R'], conico: ['R', 'alfaGraus'], torisferico: ['L'], hemisferico: ['L'], plano: ['d', 'C'], janela: ['d', 'C'],
+  plano_nervurado: ['Pref', 'tRef', 'Sy'] };
+const GEO_COL = { R: 'r_mm', L: 'l_mm', d: 'd_mm', C: 'fator_c', alfaGraus: 'alfa_graus', E: 'eficiencia_junta', Pref: 'ref_p_teste_mpa', tRef: 'ref_t_mm', Sy: 'ref_sy_mpa' };
 function geoDe(vaso, c) {
   const rx = vaso.circunferencia_mm > 0 ? vaso.circunferencia_mm / (2 * Math.PI) : null;
   const p = { E: (c.tipo === 'costado' || c.tipo === 'conico') ? 0.7 : 1 };
@@ -209,7 +211,7 @@ function geoDe(vaso, c) {
     if (c.tipo === 'plano') p.d = 2 * rx;
   }
   if (c.tipo === 'plano' || c.tipo === 'janela') p.C = 0.33;
-  const g = { tipo: c.tipo, padrao: [] };
+  const g = { tipo: c.tipo, padrao: [], refTag: c.ref_tag || null };
   (GEO_CAMPOS[c.tipo] || []).concat(['E']).forEach(k => {
     const x = c[GEO_COL[k]];
     if (x != null && x !== '') g[k] = Number(x); else if (p[k] != null) { g[k] = p[k]; g.padrao.push(k); }
@@ -254,6 +256,14 @@ function memoriaTxt(g, P, S, t) {
     case 'conico': return { fe: 'e = P·R / (cos α·(S·E − 0,6·P))', se: `e = ${f(P)} · ${f(g.R, 2)} / (${f(cos, 4)} · (${f(S, 1)} · ${f(E, 2)} − 0,6 · ${f(P)}))`, e: P * g.R / (cos * (S * E - 0.6 * P)),
       fp: 'PMTA = S·E·t·cos α / (R + 0,6·t·cos α)', sp: t == null ? null : `PMTA = ${f(S, 1)} · ${f(E, 2)} · ${f(t, 2)} · ${f(cos, 4)} / (${f(g.R, 2)} + 0,6 · ${f(t, 2)} · ${f(cos, 4)})`,
       p: t == null ? null : S * E * t * cos / (g.R + 0.6 * t * cos), ref: 'UG-32(g), α = ' + fmt(g.alfaGraus, 1) + '°' };
+    case 'plano_nervurado': {   // S312 · issue 375: PMTA = P_ref · 1,5·S / Sy (UG-23(c)), reduzida por (t / t_ref)² se o tampo for mais fino
+      if (!(g.Pref > 0) || !(g.tRef > 0) || !(g.Sy > 0)) throw new Error('Tampo com nervuras sem os dados do equipamento de referência');
+      const pn = g.Pref * 1.5 * S / g.Sy, fino = t != null && t < g.tRef;
+      return { fe: 'e = t_ref · √(P · Sy / (P_ref · 1,5·S))', se: `e = ${f(g.tRef, 2)} · √(${f(P)} · ${f(g.Sy, 0)} / (${f(g.Pref)} · 1,5 · ${f(S, 1)}))`, e: g.tRef * Math.sqrt(P / pn),
+        fp: fino ? 'PMTA = P_ref · 1,5·S · t² / (Sy · t_ref²)' : 'PMTA = P_ref · 1,5·S / Sy',
+        sp: t == null ? null : fino ? `PMTA = ${f(g.Pref)} · 1,5 · ${f(S, 1)} · ${f(t, 2)}² / (${f(g.Sy, 0)} · ${f(g.tRef, 2)}²)` : `PMTA = ${f(g.Pref)} · 1,5 · ${f(S, 1)} / ${f(g.Sy, 0)}`,
+        p: t == null ? null : pn * Math.min(1, (t / g.tRef) * (t / g.tRef)), ref: 'UG-23(c) · teste do ' + (g.refTag || 'equipamento de referência') };
+    }
     default: return { fe: 'e = d·√(C·P / (S·E))', se: `e = ${f(g.d, 2)} · √(${f(g.C, 2)} · ${f(P)} / (${f(S, 1)} · ${f(E, 2)}))`, e: g.d * Math.sqrt(g.C * P / (S * E)),
       fp: 'PMTA = S·E·t² / (C·d²)', sp: t == null ? null : `PMTA = ${f(S, 1)} · ${f(E, 2)} · ${f(t, 2)}² / (${f(g.C, 2)} · ${f(g.d, 2)}²)`, p: t == null ? null : S * E * t * t / (g.C * g.d * g.d), ref: 'UG-34' };
   }
@@ -638,7 +648,7 @@ function dadosEscondidos(x) {
   o.material = mt.especificacao ? { id: mt.id || null, especificacao: mt.especificacao, forma: mt.forma || null } : null;
   o.s_mpa = pos(x.S);
   if (x.cams.length <= 1) {
-    const NOME = { costado: 'Costado', conico: 'Cone', eliptico: 'Tampos', torisferico: 'Tampos', hemisferico: 'Tampos', plano: 'Tampos', janela: 'Janela' };
+    const NOME = { costado: 'Costado', conico: 'Cone', eliptico: 'Tampos', torisferico: 'Tampos', hemisferico: 'Tampos', plano: 'Tampos', plano_nervurado: 'Tampos', janela: 'Janela' };
     const grupos = [];
     (x.rcomps || []).forEach(rc => {
       const c = x.compDe(rc.componente_id) || { tipo: rc.tipo, nome: rc.nome }, t = pos(rc.t_min_mm);
@@ -882,7 +892,7 @@ function montar(d, opc) {
   // S143 · item 78: "Tampos: 2, elípticos 2:1" e "Costado: cilíndrico" no lugar das siglas soltas
   const ativos = (V.componentes || []).filter(c => c.ativo !== false).sort(ordemMedicao(V));   // S148 · item 85
   // S178 · issue 223 (Bruno, 19/11): os tampos só pelo tipo ("Elíptico 2:1"; tipos diferentes: "Elíptico 2:1 / Torisférico"), sem a quantidade
-  const TAMPO_TIPO = { eliptico: 'Elíptico 2:1', torisferico: 'Torisférico', hemisferico: 'Hemisférico', plano: 'Plano' };
+  const TAMPO_TIPO = { eliptico: 'Elíptico 2:1', torisferico: 'Torisférico', hemisferico: 'Hemisférico', plano: 'Plano', plano_nervurado: 'Plano com nervuras' };
   const tampos = ativos.filter(c => TAMPO_TIPO[c.tipo]);
   const tamposTxt = tampos.length ? [...new Set(tampos.map(c => c.tipo))].map(t => TAMPO_TIPO[t]).join(' / ') : null;
   const costadoTxt = [ativos.some(c => c.tipo === 'costado') ? 'Cilíndrico' : null, ativos.some(c => c.tipo === 'conico') ? 'cônico' : null].filter(Boolean).join(' e ');
@@ -1190,7 +1200,7 @@ function montar(d, opc) {
   // S143 · item 78 (8): uma conta só para o costado (CF, CT, CS e CI: mesmo R, E e P) e para tampos iguais
   const multiCam = rcams.length > 1;
   const camNome = id => multiCam ? ((rcams.find(k => k.camara_id === id) || {}).nome || '') + ' · ' : '';
-  const chaveGeo = m => m ? [m.g.tipo, m.g.R, m.g.L, m.g.d, m.g.C, m.g.alfaGraus, m.g.E, m.P].map(x => x == null ? '' : Number(x).toFixed(4)).join('|') : '';
+  const chaveGeo = m => m ? [m.g.tipo, m.g.R, m.g.L, m.g.d, m.g.C, m.g.alfaGraus, m.g.E, m.P, m.g.Pref, m.g.tRef, m.g.Sy].map(x => x == null ? '' : Number(x).toFixed(4)).join('|') : '';
   const gruposCalc = [];
   rcomps.forEach(rc => {
     const m = MEM[rc.componente_id]; if (!m) return;
@@ -1258,26 +1268,35 @@ function montar(d, opc) {
   // 9.2 · os parâmetros
   sub('9.2', T.pmta_parametros || 'Parâmetros do cálculo');
   const fonteS = String(mat.fonte || 'ASME Seção II, Parte D').replace(/\s*\(imagens da pasta[^)]*\)\)?/i, '').replace(/ASME\s+II-D/i, 'ASME Seção II, Parte D').replace(/\s+$/, '');
-  const Es = fam => { const xs = [...new Set(rcomps.filter(rc => (fam === 'costado' ? rc.tipo === 'costado' || rc.tipo === 'conico' : rc.tipo !== 'costado' && rc.tipo !== 'conico') && MEM[rc.componente_id])
+  const Es = fam => { const xs = [...new Set(rcomps.filter(rc => (fam === 'costado' ? rc.tipo === 'costado' || rc.tipo === 'conico' : rc.tipo !== 'costado' && rc.tipo !== 'conico' && rc.tipo !== 'plano_nervurado') && MEM[rc.componente_id])
     .map(rc => fmt(MEM[rc.componente_id].g.E, 2)))]; return xs.length ? xs.join(' / ') : null; };
   const Rs = [...new Set(rcomps.filter(rc => MEM[rc.componente_id] && MEM[rc.componente_id].g.R != null).map(rc => fmt(MEM[rc.componente_id].g.R, 2) + ' mm'))];
   const Ps = [...new Set(rcams.map(k => k.p_operacao_mpa).concat(rcams.length ? [] : [R.p_operacao_mpa]).filter(x => x != null).map(x => fmt(Math.abs(x), 3) + ' MPa (' + bar(Math.abs(x)) + ')'))];
   // S268 · issue 311 (Bruno, 02/12: o quadro do laudo antigo, com o visual do Quadro 1): os valores do cálculo e, na 3ª coluna, de onde veio
   // cada um — a menor espessura medida de cada componente (7.3), os dados do vaso (6.1), a tensão pela tabela do material, o E pela UW-12
   const TIT_T = { costado: 'costado', conico: 'cone', eliptico: 'tampo elíptico', torisferico: 'tampo torisférico', hemisferico: 'tampo hemisférico',
-    plano: 'tampo plano', janela: 'janela de visita' };
+    plano: 'tampo plano', plano_nervurado: 'tampo plano com nervuras', janela: 'janela de visita' };
   const espMed = [];
   rcomps.forEach(rc => { if (rc.t_min_mm == null || !isFinite(Number(rc.t_min_mm))) return;
     const rot = camNome(rc.camara_id) + (TIT_T[rc.tipo] || String(rc.nome || rc.tipo).toLowerCase());
     const x = espMed.find(e => e.rot === rot);
     if (!x) espMed.push({ rot, t: Number(rc.t_min_mm) }); else x.t = Math.min(x.t, Number(rc.t_min_mm)); });
   const origemV = 'Identificação do vaso (' + nS('6.1') + ')';
+  // S312 · issue 375: o tampo plano com nervuras — os dados do equipamento de referência entram no quadro
+  const refsCalc = () => { const out = [], vist = {};
+    rcomps.forEach(rc => { const m = MEM[rc.componente_id]; if (!m || m.g.tipo !== 'plano_nervurado') return;
+      const ch = [m.g.refTag, m.g.Pref, m.g.tRef, m.g.Sy].join('|'); if (vist[ch]) return; vist[ch] = true;
+      const de = 'Equipamento de referência' + (m.g.refTag ? ' ' + m.g.refTag : '');
+      out.push(['Pressão do teste hidrostático aprovado da referência (P_ref)', m.g.Pref != null ? fmt(m.g.Pref, 3) + ' MPa (' + bar(m.g.Pref) + ')' : null, de],
+        ['Espessura do tampo da referência (t_ref)', m.g.tRef != null ? fmt(m.g.tRef, 2) + ' mm' : null, de],
+        ['Limite de escoamento (Sy)', m.g.Sy != null ? fmt(m.g.Sy, 0) + ' MPa' : null, fonteS]); });
+    return out; };
   const valCalc = espMed.map(e => ['Menor espessura medida – ' + e.rot, fmt(e.t, 2) + ' mm', 'Medição por ultrassom (' + nS('7.3') + ')'])
     .concat([['Material', [mat.especificacao, mat.forma].filter(Boolean).join(', '), origemV],
       ['Raio interno (R)', Rs.join(' / ') || null, origemV],
       ['Tensão admissível (S)', isFinite(S) ? fmt(S, 1) + ' MPa' : null, fonteS],
       ['Eficiência de junta (E) – costado', Es('costado'), 'ASME VIII Div. 1, UW-12'], ['Eficiência de junta (E) – tampos', Es('tampos'), 'ASME VIII Div. 1, UW-12'],
-      ['Pressão máxima de operação (P)', Ps.join(' / ') || null, origemV],
+      ['Pressão máxima de operação (P)', Ps.join(' / ') || null, origemV]]).concat(refsCalc()).concat([
       ['Sobre-espessura de corrosão', fmt(cor, 2) + ' mm', 'Adotada pelo PLH']]).filter(([, v]) => !vazio(v));
   if (valCalc.length) tabela(['Item', 'Dados do vaso', 'Origem'], valCalc.map(([r, v, o]) => [{ text: presos(r), style: 'thl' },
       { text: presos(String(v)), style: 'td', bold: true, alignment: 'left' }, { text: presos(String(o || '—')), style: 'td', color: CZN, alignment: 'left' }]),
@@ -1287,7 +1306,7 @@ function montar(d, opc) {
   const rcCalc = [], vistos = {};
   // S178 · issue 224: os tampos iguais (mesmo tipo, mesma geometria, mesmo E e mesma pressão) numa conta só, com o mais crítico (a menor
   // espessura): "Tampos (TD e TE) — menor leitura no TE"; tampos diferentes, uma conta cada, como antes
-  const TAMPOS_T = ['eliptico', 'torisferico', 'hemisferico', 'plano'];
+  const TAMPOS_T = ['eliptico', 'torisferico', 'hemisferico', 'plano', 'plano_nervurado'];
   const vistosT = {};
   rcomps.forEach(rc => {
     if (TAMPOS_T.indexOf(rc.tipo) >= 0 && MEM[rc.componente_id]) {
@@ -1314,11 +1333,16 @@ function montar(d, opc) {
     const m = MEM[rc.componente_id]; if (!m || !m.sp) return;
     const gov = rcams.some(x => x.governante_id === rc.componente_id);
     junto(blocoConta(camNome(rc.camara_id) + rc.nome + (gov ? ' — governante' : ''), m.ref, m.Fp, m.Sp, 'PMTA = ' + fmt(m.p, 3) + ' MPa (' + bar(m.p) + ')'));
+    // S312 · issue 375: a premissa da conta do tampo plano com nervuras, logo abaixo dela
+    if (m.g.tipo === 'plano_nervurado') par('Tampo plano reforçado por nervuras internas, sem acesso para medir as nervuras. A PMTA vem do equipamento de referência'
+      + (m.g.refTag ? ' ' + m.g.refTag : '') + ', de mesma construção, aprovado no teste hidrostático a ' + fmt(m.g.Pref, 3) + ' MPa (' + bar(m.g.Pref) + '): '
+      + 'no teste, a tensão do tampo não passou do limite de escoamento (Sy = ' + fmt(m.g.Sy, 0) + ' MPa); na operação, o limite de membrana mais flexão é 1,5·S '
+      + '(ASME VIII Div. 1, UG-23(c)). Por isso PMTA = P_ref · 1,5·S / Sy' + (m.tU != null && m.tU < m.g.tRef ? ', reduzida por (t / t_ref)², porque o tampo medido é mais fino que o da referência' : '') + '.');
   });
   tabela(['Componente', 't medida', 't útil', 'E', 'PMTA'], rcCalc.map(rc => {
     const m = MEM[rc.componente_id] || {}, gov = rcams.some(x => x.governante_id === rc.componente_id);
     return [{ text: presos(camNome(rc.camara_id) + rc.nome + (gov ? ' (governante)' : '')), style: 'td', bold: gov }, fmt(rc.t_min_mm, 2) + ' mm', m.tU != null ? fmt(m.tU, 2) + ' mm' : '—',
-      m.g ? fmt(m.g.E, 2) : '—', rc.pmta_mpa != null ? fmt(rc.pmta_mpa, 3) + ' MPa (' + bar(rc.pmta_mpa) + ')' : '—'];
+      m.g && m.g.tipo !== 'plano_nervurado' ? fmt(m.g.E, 2) : '—', rc.pmta_mpa != null ? fmt(rc.pmta_mpa, 3) + ' MPa (' + bar(rc.pmta_mpa) + ')' : '—'];
   }), ['*', 58, 58, 38, 122], 'PMTA por componente');
   // 9.4 · a PMTA adotada, com o texto montado pela regra (S143 · item 78: some o "Justificativa: …" cru)
   sub('9.4', T.pmta_adotada || 'PMTA adotada');
@@ -1559,6 +1583,6 @@ function montar(d, opc) {
   };
 }
 
-const LaudoPDF = { motivoEtapa1, obsEtapa1, ciclosFeitos, textoUmCiclo, montar, fotosDoLaudo, anexosDoLaudo, documentosAfericao, espessuras, memoria, geoDe, fmt, dimsImg, tamAssinatura, ASS_LARG, ASS_SEM_LIMITE, grade1mais2, indicadoMedio, get logoEmpresa() { return EMP().logo || null; }, get seloEmpresa() { return EMP().selo || null; }, empresa: EMP, cidadeLaudo, prazoReduzido, prazosNorma, prazoRotulo, prazosRedTxt, pressaoAbaixo, tipoRec, semFrase, pressaoVars, dataAfericao, versao: 'R06a-S195-2026-12-10', dadosEscondidos };
+const LaudoPDF = { motivoEtapa1, obsEtapa1, ciclosFeitos, textoUmCiclo, montar, fotosDoLaudo, anexosDoLaudo, documentosAfericao, espessuras, memoria, geoDe, fmt, dimsImg, tamAssinatura, ASS_LARG, ASS_SEM_LIMITE, grade1mais2, indicadoMedio, get logoEmpresa() { return EMP().logo || null; }, get seloEmpresa() { return EMP().selo || null; }, empresa: EMP, cidadeLaudo, prazoReduzido, prazosNorma, prazoRotulo, prazosRedTxt, pressaoAbaixo, tipoRec, semFrase, pressaoVars, dataAfericao, versao: 'R06a-S196-2026-12-15', dadosEscondidos };
 if (typeof module !== 'undefined' && module.exports) module.exports = LaudoPDF; else raiz.LaudoPDF = LaudoPDF;
 })(typeof window !== 'undefined' ? window : globalThis);

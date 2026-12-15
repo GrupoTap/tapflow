@@ -1,5 +1,6 @@
 /**
  * Motor de cálculo NR-13 — TapFlow · módulo de inspeção
+ * Versão R00.9 · 15/12/2026 (o tampo plano com nervuras: a PMTA pelo equipamento de referência, P_ref · 1,5·S / Sy, S312 · issue 375)
  * Versão R00.8 · 30/11/2026 (a válvula com 1 ciclo; mais ciclos com "Repetir teste", até 3; a 1ª abertura fora do esperado obriga a repetir, S255 · issue 279)
  * Versão R00.7 · 22/11/2026 (o assentamento maior que a abertura vira falta: confira a digitação, S220 · issue 240)
  * Versão R00.6 · 11/11/2026 (manômetro pela ASME B40.100 Grau D; teste da válvula pelas regras V1–V5; a etapa 1, S150 · item 81)
@@ -27,6 +28,7 @@ const TIPOS = {
     conico: 'conico',                   // tampo cônico sem rebordo (α ≤ 30°) — UG-32(g)
     plano: 'plano',                     // tampo plano soldado/integral — UG-34 eq. (1)
     janela: 'janela',                   // janela de visita, calculada como tampo plano — UG-34 eq. (1)
+    plano_nervurado: 'plano_nervurado', // tampo plano com nervuras (sem fórmula no código): pelo equipamento de referência — UG-23(c)
 };
 
 const ESPESSURA_MINIMA_ABSOLUTA = 1.5;  // mm — UG-16(b), sem a corrosão
@@ -56,6 +58,10 @@ function conferirComponente(c, E) {
         case TIPOS.plano:
         case TIPOS.janela:
             exigir('d', c.d); exigir('C', c.C); return null;
+        case TIPOS.plano_nervurado:
+            // S312: Pref = pressão do teste hidrostático aprovado de um vaso de mesma construção; Sy = escoamento;
+            // tRef = espessura do tampo da referência. Nenhuma medida das nervuras.
+            exigir('Pref', c.Pref); exigir('Sy', c.Sy); exigir('tRef', c.tRef); return null;
         default:
             throw new Error(`Tipo de componente desconhecido: ${c.tipo}`);
     }
@@ -82,6 +88,12 @@ function espessuraMinima(c, P, S, E) {
         case TIPOS.conico:
             if (S * E - 0.6 * P <= 0) throw new Error('S·E − 0,6·P ≤ 0: pressão alta demais para o material');
             e = (P * c.R) / (cosA * (S * E - 0.6 * P)); break;
+        case TIPOS.plano_nervurado: {
+            // a inversa da pmta(): até a PMTA da referência a espessura pedida é tRef·√(P / Pnerv)
+            const pn = pmtaNervurado(c, S);
+            if (P > pn) throw new Error('Tampo com nervuras: a pressão passa da PMTA comprovada pela referência (' + pn.toFixed(3) + ' MPa)');
+            e = c.tRef * Math.sqrt(P / pn); break;
+        }
         default: // plano e janela
             e = c.d * Math.sqrt((c.C * P) / (S * E));
     }
@@ -99,9 +111,17 @@ function pmta(c, t, S, E) {
         case TIPOS.torisferico: return (S * E * t) / (0.885 * c.L + 0.1 * t);
         case TIPOS.hemisferico: return (2 * S * E * t) / (c.L + 0.2 * t);
         case TIPOS.conico: return (S * E * t * cosA) / (c.R + 0.6 * t * cosA);
+        case TIPOS.plano_nervurado: return pmtaNervurado(c, S) * Math.min(1, (t / c.tRef) * (t / c.tRef));
         default: return (t * t * S * E) / (c.d * c.d * c.C); // plano e janela
     }
 }
+
+/**
+ * S312 · tampo plano com nervuras: o tampo da referência passou no teste a Pref sem escoar (σ ≤ Sy); com a tensão
+ * proporcional à pressão, a PMTA que deixa a maior tensão em 1,5·S (membrana + flexão, UG-23(c)) é Pref · 1,5·S / Sy.
+ * Tampo mais fino que o da referência: × (t / tRef)² (pmta). Não usa E.
+ */
+function pmtaNervurado(c, S) { return c.Pref * 1.5 * S / c.Sy; }
 
 /**
  * Avisos de validade das fórmulas para um componente (não impedem o cálculo, aparecem na revisão).
@@ -124,6 +144,10 @@ function avisosDoComponente(c, P, S, E, t) {
     if (c.tipo === TIPOS.conico) av.push('Cone: o reforço da junção cone-cilindro (Apêndice 1-5) não é verificado pelo sistema.');
     if (c.tipo === TIPOS.janela && c.aparafusada !== false) {
         av.push('Janela de visita: se a tampa for aparafusada, a UG-34 exige a eq. (2), com a carga dos parafusos. O cálculo usa a eq. (1), de tampo soldado.');
+    }
+    if (c.tipo === TIPOS.plano_nervurado) {
+        av.push('Tampo plano com nervuras: o ASME VIII-1 não tem fórmula (a UG-34 é do tampo sem reforço). A PMTA vem do teste hidrostático aprovado de um vaso de mesma construção (P_ref · 1,5·S / Sy, UG-23(c)).');
+        if (t != null && c.tRef > 0 && t < c.tRef) av.push('Tampo com nervuras: a espessura medida é menor que a do tampo da referência; a PMTA foi reduzida por (t / t_ref)².');
     }
     return av;
 }
@@ -406,7 +430,7 @@ const MotorNR13 = {
     UNIDADES_MPA: R04.UNIDADES_MPA, paraMPa: R04.paraMPa, deMPa: R04.deMPa, toleranciaManometro: R04.toleranciaManometro, CLASSE_MANOMETRO: R04.CLASSE_MANOMETRO,
     afericaoManometro: R04.afericaoManometro, toleranciaValvulaMPa: R04.toleranciaValvulaMPa, testeValvula: R04.testeValvula,
     CICLOS_MAX: R04.CICLOS_MAX, FALTA_REPETIR: R04.FALTA_REPETIR,   // R00.8
-    versao: 'R00.8-2026-11-30',
+    versao: 'R00.9-2026-12-15',
 };
 
 if (typeof module !== 'undefined' && module.exports) module.exports = MotorNR13;

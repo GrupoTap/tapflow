@@ -10,7 +10,7 @@
 <script src="../../nucleo/config.js?v=N18"></script>
 <script src="../../nucleo/nucleo.js?v=N18"></script>
 <script src="../../nucleo/modulos.js?v=M5"></script>
-<script src="motor-calculo-nr13.js?v=R00.8"></script>
+<script src="motor-calculo-nr13.js?v=R00.9"></script>
 <script src="recomendacoes.js?v=RC1"></script>
 <!--
   TapDoc 4 · a coleta da inspeção no celular (R02a, R02b1, R03a e R03b)
@@ -222,7 +222,7 @@ input.t.suspeita{border-color:var(--crit);background:var(--crit-soft);color:var(
 
 <script>
 'use strict';
-const VERSAO = 'TapDoc 47';   // 47 (S298 · issue 349, sem SQL): "aba Eu" virou "Minha área" no aviso da participação; o modulos.js M5. 46 (S293 · issue 342, sem SQL): sem as linhas das versões antigas (o histórico fica no GitHub); nada muda na tela
+const VERSAO = 'TapDoc 48';   // 48 (S312 · issue 375): o "Tampo plano com nervuras" (a PMTA vem do equipamento de referência, que o escritório informa na revisão; nada das nervuras é medido). 47 (S298 · issue 349, sem SQL): "aba Eu" virou "Minha área" no aviso da participação; o modulos.js M5. 46 (S293 · issue 342, sem SQL): sem as linhas das versões antigas (o histórico fica no GitHub); nada muda na tela
 // 405: uma linha curta com a faixa do material, para conferir com a plaqueta ou o certificado da chapa
 function linhaFaixa(m){
   if (!m || m.resist_min_mpa == null) return '';
@@ -401,7 +401,7 @@ const CLASSES = {
   D:'Qualquer outro fluido (água, por exemplo).'
 };
 const TIPOS_COMP = { costado:'Costado (cilindro)', eliptico:'Tampo elíptico', torisferico:'Tampo torisférico',
-  hemisferico:'Tampo hemisférico', conico:'Tampo cônico', plano:'Tampo plano', janela:'Janela de visita' };
+  hemisferico:'Tampo hemisférico', conico:'Tampo cônico', plano:'Tampo plano', plano_nervurado:'Tampo plano com nervuras', janela:'Janela de visita' };
 const POS_COMP = ['superior','inferior','esquerdo','direito','lateral','frontal','traseiro'];
 const TIPOS_CAM = { unica:'Única', casco:'Casco', tubo:'Tubos', camisa:'Camisa' };
 const CODIGOS = ['ASME VIII Div. 1','ASME VIII Div. 2','AD-Merkblätter','BS 5500 / PD 5500','EN 13445','NBR'];
@@ -1301,7 +1301,7 @@ const NOME_TAMPO = { superior:'Tampo superior', inferior:'Tampo inferior', esque
 const REGIOES = { frontal:['CF','Frontal'], traseiro:['CT','Traseiro'], superior:['CS','Superior'], inferior:['CI','Inferior'], direito:['CLD','Lateral direita'], esquerdo:['CLE','Lateral esquerda'] };
 const REG_ORDEM = ['frontal','traseiro','superior','inferior','direito','esquerdo'];
 const REG_PADRAO = { horizontal:['frontal','traseiro','superior','inferior'], vertical:['frontal','traseiro','direito','esquerdo'] };
-const TIPO_CURTO = { eliptico:'elíptico', torisferico:'torisférico', hemisferico:'hemisférico', conico:'cônico', plano:'plano', janela:'janela de visita', costado:'cilíndrico' };
+const TIPO_CURTO = { eliptico:'elíptico', torisferico:'torisférico', hemisferico:'hemisférico', conico:'cônico', plano:'plano', plano_nervurado:'plano com nervuras', janela:'janela de visita', costado:'cilíndrico' };
 // S144 · item 78: o nome manda (no piloto, "CS" veio com a posição "inferior", gravada antes do TapDoc 14); sem sigla no nome, a posição
 function siglaReg(c){
   const m = String(c.nome || '').match(/\b(CF|CT|CS|CI|CLD|CLE)\s*$/i);
@@ -1315,7 +1315,7 @@ function nomeReg(c){
 const camIdDe = (v, c) => (camaraDe(v, c) || {}).id || null;
 const ordReg = c => { const k = REG_ORDEM.indexOf(c.posicao); return k < 0 ? 50 + (c.ordem || 0) : k; };
 const regioesDe = (v, camId) => compsAtivos(v).filter(c => c.tipo === 'costado' && camIdDe(v, c) === camId).sort((a, b) => ordReg(a) - ordReg(b));
-const tampo = t => ['eliptico','torisferico','hemisferico','conico','plano'].indexOf(t) >= 0;
+const tampo = t => ['eliptico','torisferico','hemisferico','conico','plano','plano_nervurado'].indexOf(t) >= 0;
 /** O nome sai sozinho do tipo e da posição (item 52: ninguém digita o nome). */
 function nomeAuto(v, c){
   let n = c.tipo === 'costado' ? (siglaReg(c) ? 'Costado ' + siglaReg(c) : 'Costado')
@@ -1996,9 +1996,13 @@ function telaOperacao(v){
 //   R = circunferência ÷ 2π (raio EXTERNO: conservador) · torisférico L = D ·
 //   hemisférico L = R · tampo plano d = D, C = 0,33 · janela C = 0,33 ·
 //   E = 0,70 no costado e no cone, 1,0 nos tampos (o inspetor escolhe).
-const GEO_CAMPOS = { costado:['R'], eliptico:['R'], conico:['R','alfaGraus'], torisferico:['L'], hemisferico:['L'], plano:['d','C'], janela:['d','C'] };
-const GEO_COL = { R:'r_mm', L:'l_mm', d:'d_mm', C:'fator_c', alfaGraus:'alfa_graus', E:'eficiencia_junta' };
-const GEO_ROT = { R:'R · raio (mm)', L:'L · raio da coroa (mm)', d:'d · diâmetro (mm)', C:'C · fator', alfaGraus:'α · semiângulo (°)' };
+// 48 · issue 375: o tampo plano com nervuras — os dados do equipamento de referência são do escritório (na revisão); no campo, nada a digitar
+const GEO_CAMPOS = { costado:['R'], eliptico:['R'], conico:['R','alfaGraus'], torisferico:['L'], hemisferico:['L'], plano:['d','C'], janela:['d','C'],
+  plano_nervurado:['Pref','tRef','Sy'] };
+const GEO_COL = { R:'r_mm', L:'l_mm', d:'d_mm', C:'fator_c', alfaGraus:'alfa_graus', E:'eficiencia_junta', Pref:'ref_p_teste_mpa', tRef:'ref_t_mm', Sy:'ref_sy_mpa' };
+const GEO_ROT = { R:'R · raio (mm)', L:'L · raio da coroa (mm)', d:'d · diâmetro (mm)', C:'C · fator', alfaGraus:'α · semiângulo (°)',
+  Pref:'P_ref · pressão do teste da referência (MPa)', tRef:'t_ref · espessura do tampo da referência (mm)', Sy:'Sy · escoamento (MPa)' };
+const GEO_ESCRITORIO = ['Pref','tRef','Sy'];
 function geoPadrao(v, c){
   const rx = v.circunferencia_mm > 0 ? v.circunferencia_mm / (2 * Math.PI) : null;
   const p = { E: (c.tipo === 'costado' || c.tipo === 'conico') ? 0.7 : 1 };
@@ -2026,7 +2030,7 @@ function geoDe(v, c){
 function campoGeo(v, c){
   const p = geoPadrao(v, c), id = esc(c.id);
   // S112 · C1: E (eficiência da junta) e R (raio) saem da tela de campo
-  const campos = (GEO_CAMPOS[c.tipo] || []).filter(k => k !== 'R');
+  const campos = (GEO_CAMPOS[c.tipo] || []).filter(k => k !== 'R' && GEO_ESCRITORIO.indexOf(k) < 0);
   let h = campos.length ? '<div class="lin">' : '';
   campos.forEach((k, n) => {
     if (n && n % 2 === 1) h += '</div><div class="lin">';
@@ -2036,6 +2040,7 @@ function campoGeo(v, c){
   });
   if (campos.length) h += '</div>';
   if (c.tipo === 'janela') h += '<div class="chk"><input type="checkbox" id="ap_' + id + '"' + (c.aparafusada ? ' checked' : '') + '><label for="ap_' + id + '">Tampa aparafusada</label></div>';
+  if (c.tipo === 'plano_nervurado') h += '<div class="conv">Tampo plano reforçado por nervuras: nada das nervuras é medido. Meça a espessura da chapa do tampo (Ultrassom); a PMTA vem do equipamento de referência, que o escritório informa na revisão.</div>';
   if (c.tipo === 'conico' && !(c.alfa_graus > 0)) h += '<div class="conv" style="color:var(--warn)">O cone precisa do semiângulo α (até 30°).</div>';
   return h;
 }
@@ -2078,12 +2083,12 @@ const outrasCompletas = l => (l || []).filter(x => String(x.nome || '').trim() &
 function medidasFaltando(v){
   const r = [];
   if (!(Number(v.costado_comprimento_mm) > 0)) r.push({ rot:'o comprimento do costado (entre as soldas)', sel:'#mvCostado' });
-  compsAtivos(v).filter(c => tampo(c.tipo) && c.tipo !== 'plano' && !(Number(c.altura_medida_mm) > 0))
+  compsAtivos(v).filter(c => tampo(c.tipo) && c.tipo !== 'plano' && c.tipo !== 'plano_nervurado' && !(Number(c.altura_medida_mm) > 0))
     .forEach(c => r.push({ rot:'a altura do ' + String(c.nome || 'tampo').toLowerCase(), sel:'#mvAlt_' + c.id }));
   return r;
 }
 function medidasVasoHtml(v, pode){
-  const tps = compsAtivos(v).filter(c => tampo(c.tipo)), outras = Array.isArray(v.medidas_outras) ? v.medidas_outras : [];
+  const tps = compsAtivos(v).filter(c => tampo(c.tipo) && c.tipo !== 'plano_nervurado'), outras = Array.isArray(v.medidas_outras) ? v.medidas_outras : [];
   const nf = medidasFaltando(v).length;
   let h = '<div class="card" id="mvCard"><b>Medidas do vaso</b>' + (nf ? ' <span class="chip mvf" id="mvFaltam">faltam ' + nf + ' medida' + (nf > 1 ? 's' : '') + '</span>' : '') + '<p class="muted" style="margin:2px 0 0">Com a trena, por fora. São elas que fazem o desenho do mapa dos pontos no laudo.</p>';
   h += campoNum('Circunferência do costado (mm)', 'mvCirc', v.circunferencia_mm, 'Dá o diâmetro. É a mesma de "Operação e câmaras".');
@@ -4450,6 +4455,7 @@ const CONTA_FALTA = [
   [/para L \(raio interno\):/, 'Falta o raio interno do tampo (Componentes).'],
   [/para L:/, 'Falta a altura do tampo (Componentes).'],
   [/para [dC]:/, 'Falta a medida do tampo plano (Componentes).'],
+  [/para (Pref|tRef|Sy):/, 'Tampo com nervuras: o escritório informa o equipamento de referência na revisão.'],   // 48 · issue 375
   [/para E:/, 'Falta a eficiência de junta: o escritório informa.'],
   [/para P:/, 'Falta a pressão de operação (Operação e câmaras).'],
   [/para S:|s_mpa/, 'Material do componente fora da lista: avise o escritório.'],

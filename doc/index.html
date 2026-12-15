@@ -11,7 +11,7 @@
 <script src="../nucleo/nucleo.js?v=N18"></script>
 <script src="../nucleo/modulos.js?v=M5"></script>
 <script src="empresa.js?v=2"></script>
-<script src="motor-calculo-nr13.js?v=R00.8"></script>
+<script src="motor-calculo-nr13.js?v=R00.9"></script>
 <script src="recomendacoes.js?v=RC1"></script>
 <!--
   TapDoc (escritório) · R02b1 — preparar a inspeção
@@ -264,7 +264,7 @@ table.afLeit input{width:72px} table.afLeit td,table.afLeit th{padding:3px 6px;t
 
 <script>
 'use strict';
-const VERSAO = 'TapDoc E90';   // E90 (S299 · issue 353): o desenho da assinatura do PLH sem o branco em volta e com 35 mm de largura (o carimbo em tamanho real) em todos os documentos
+const VERSAO = 'TapDoc E91';   // E91 (S312 · issue 375): o tampo plano com nervuras (a PMTA pelo equipamento de referência: P_teste · 1,5·S / Sy; nada das nervuras).  E90 (S299 · issue 353): o desenho da assinatura do PLH sem o branco em volta e com 35 mm de largura (o carimbo em tamanho real) em todos os documentos
 // S294 · VD6: como as telas chamam a empresa que emite (empresa.js); nunca o nome escrito aqui
 const EMPRESA = window.EmpresaDoc || {}, DA_EMPRESA = EMPRESA.certificado || 'da empresa', A_EMPRESA = EMPRESA.sujeito || 'a empresa';
 // E36 (S165 · 435): issue 30, Parte 2 — o Registro de Segurança (documentos-pdf.js D2): livro completo (termo de abertura, fabricante e caracterização, anotação) ou só a anotação, pela caixa "O cliente já tem a pasta (DataBook) deste vaso" (na revisão e na tela do laudo); o texto da anotação vem dos textos prontos aprovados pelo PLH (proposta s165); sai no "Aprovar e emitir", num PDF próprio, assinado com o token
@@ -435,7 +435,7 @@ const SIT = {
 };
 const chipSit = s => '<span class="chip s-' + esc(s) + '">' + (SIT[s] ? SIT[s][1] + ' ' + SIT[s][0] : esc(s)) + '</span>';
 const FLUIDOS = [['Ar comprimido','C'],['Vapor d’água','C'],['Água','D'],['Nitrogênio','C'],['CO₂','C'],['Óleo térmico','B'],['GLP','A'],['Gás natural','A'],['Hidrogênio','A'],['Amônia','A']];
-const TIPOS_COMP = { costado:'Costado', eliptico:'Elíptico', torisferico:'Torisférico', hemisferico:'Hemisférico', conico:'Cônico', plano:'Plano', janela:'Janela' };
+const TIPOS_COMP = { costado:'Costado', eliptico:'Elíptico', torisferico:'Torisférico', hemisferico:'Hemisférico', conico:'Cônico', plano:'Plano', plano_nervurado:'Plano com nervuras', janela:'Janela' };
 
 /** janela do núcleo: botões {rotulo, classe:'pri', acao}; acao que devolve false mantém aberta */
 // E59 · issue 212: cada janela aberta por aqui ganha um número; a ação que termina depois de outra janela ter sido aberta
@@ -2836,7 +2836,7 @@ async function telaVaso(os, vid){
 function linhaComp(c){
   const tr = document.createElement('tr'); tr.className = 'lc';
   const cel = (k, val) => '<td><input data-k="' + k + '" inputmode="decimal" value="' + esc(val == null ? '' : fmt(val)) + '"></td>';
-  tr.innerHTML = '<td><select data-k="tipo">' + Object.keys(TIPOS_COMP).map(t => '<option value="' + t + '"' + (c.tipo === t ? ' selected' : '') + '>' + TIPOS_COMP[t] + '</option>').join('') + '</select></td>'
+  tr.innerHTML = '<td><select data-k="tipo">' + Object.keys(TIPOS_COMP).filter(t => t !== 'plano_nervurado' || c.tipo === t).map(t => '<option value="' + t + '"' + (c.tipo === t ? ' selected' : '') + '>' + TIPOS_COMP[t] + '</option>').join('') + '</select></td>'
     + '<td><input data-k="nome" value="' + esc(c.nome || '') + '"></td>' + cel('r_mm', c.r_mm) + cel('l_mm', c.l_mm) + cel('d_mm', c.d_mm) + cel('fator_c', c.fator_c)
     + cel('alfa_graus', c.alfa_graus) + cel('eficiencia_junta', c.eficiencia_junta) + cel('t_min_mm', c.t_min_mm)
     + '<td><button class="btn mini perigo" title="Tirar">×</button></td>';
@@ -3367,9 +3367,12 @@ const compsAtivos = v => v.componentes.filter(c => c.ativo !== false);
 
 function unidadeDe(v){ const c = ativas(v)[0]; return (c && c.unidade_campo) || v._unid || 'bar'; }
 
-const GEO_CAMPOS = { costado:['R'], eliptico:['R'], conico:['R','alfaGraus'], torisferico:['L'], hemisferico:['L'], plano:['d','C'], janela:['d','C'] };
-const GEO_COL = { R:'r_mm', L:'l_mm', d:'d_mm', C:'fator_c', alfaGraus:'alfa_graus', E:'eficiencia_junta' };
-const GEO_ROT = { R:'R · raio (mm)', L:'L · raio da coroa (mm)', d:'d · diâmetro (mm)', C:'C · fator', alfaGraus:'α · semiângulo (°)' };
+// E91 · issue 375: o tampo plano com nervuras — a PMTA vem do equipamento de referência (sem padrão: o escritório informa na revisão)
+const GEO_CAMPOS = { costado:['R'], eliptico:['R'], conico:['R','alfaGraus'], torisferico:['L'], hemisferico:['L'], plano:['d','C'], janela:['d','C'],
+  plano_nervurado:['Pref','tRef','Sy'] };
+const GEO_COL = { R:'r_mm', L:'l_mm', d:'d_mm', C:'fator_c', alfaGraus:'alfa_graus', E:'eficiencia_junta', Pref:'ref_p_teste_mpa', tRef:'ref_t_mm', Sy:'ref_sy_mpa' };
+const GEO_ROT = { R:'R · raio (mm)', L:'L · raio da coroa (mm)', d:'d · diâmetro (mm)', C:'C · fator', alfaGraus:'α · semiângulo (°)',
+  Pref:'P_ref · pressão do teste da referência (MPa)', tRef:'t_ref · espessura do tampo da referência (mm)', Sy:'Sy · escoamento (MPa)' };
 function geoPadrao(v, c){
   const rx = v.circunferencia_mm > 0 ? v.circunferencia_mm / (2 * Math.PI) : null;
   const p = { E: (c.tipo === 'costado' || c.tipo === 'conico') ? 0.7 : 1 };
@@ -3384,7 +3387,7 @@ function geoPadrao(v, c){
 }
 /** A geometria que o motor usa: o informado ou o padrão. `padrao` lista o que veio do padrão. */
 function geoDe(v, c){
-  const p = geoPadrao(v, c), g = { tipo:c.tipo, nome:c.nome, id:c.id, aparafusada:c.aparafusada === true, padrao:[] };
+  const p = geoPadrao(v, c), g = { tipo:c.tipo, nome:c.nome, id:c.id, aparafusada:c.aparafusada === true, padrao:[], refTag:c.ref_tag || null };
   (GEO_CAMPOS[c.tipo] || []).concat(['E']).forEach(k => {
     const x = c[GEO_COL[k]];
     if (x != null && x !== '') g[k] = Number(x);
@@ -3910,7 +3913,7 @@ function revForaHtml(v){
   const f = espFora(v); if (!f.length) return '';
   return '<p class="muted" id="revFora" style="margin:8px 0 0">Fora do cálculo: ' + f.map(x => '<b>' + esc(x.c.nome) + '</b> (' + esc(espForaTxt(x)) + ')').join(' · ') + '</p>';
 }
-const TIPOS_TAMPO = ['eliptico','torisferico','hemisferico','conico','plano'];
+const TIPOS_TAMPO = ['eliptico','torisferico','hemisferico','conico','plano','plano_nervurado'];
 function revForaAvisos(v){
   const out = [], ks = CALC.ativas(v), sem = espSem(v);
   ks.forEach(k => {
@@ -3956,11 +3959,14 @@ function revGeoHtml(v, eu){
   const val = (c, g, k) => g[k] == null ? '<span style="color:var(--crit)">falta</span>' : esc(n3(g[k])) + (g.padrao.indexOf(k) >= 0 ? ' <span class="muted">(padrão)</span>' : '');
   return '<h3 style="margin-top:14px">E e geometria dos componentes</h3><table data-geo="1"><tr><th>Componente</th><th>E (solda)</th><th>Geometria da conta</th><th></th></tr>'
     + cs.map(c => { const g = CALC.geoDe(v, c);
-        return '<tr data-georow="' + esc(c.id) + '"><td><b>' + esc(c.nome) + '</b><div class="muted">' + esc(TIPOS_COMP[c.tipo] || c.tipo) + (c.nao_medir ? ' · fora da conta (não medido)' : '') + '</div></td><td>' + val(c, g, 'E') + '</td><td>'
+        const nerv = c.tipo === 'plano_nervurado';   // E91 · issue 375: sem E; a TAG da referência
+        return '<tr data-georow="' + esc(c.id) + '"><td><b>' + esc(c.nome) + '</b><div class="muted">' + esc(TIPOS_COMP[c.tipo] || c.tipo) + (c.nao_medir ? ' · fora da conta (não medido)' : '') + '</div></td><td>' + (nerv ? '<span class="muted">não entra</span>' : val(c, g, 'E')) + '</td><td>'
+          + (nerv ? 'Referência: ' + (c.ref_tag ? '<b>' + esc(c.ref_tag) + '</b>' : '<span style="color:var(--crit)">falta a TAG</span>') + ' · ' : '')
           + (CALC.GEO_CAMPOS[c.tipo] || []).map(k => esc(CALC.GEO_ROT[k]) + ': ' + val(c, g, k)).join(' · ') + '</td><td>'
           + (pode ? '<button class="btn mini" data-corg="' + esc(c.id) + '">Corrigir</button>' : '') + '</td></tr>'; }).join('') + '</table>'
     + '<p class="muted" style="margin:6px 0 0">' + (pode ? 'Corrigir registra o antes, o depois e o motivo. Em branco vale o padrão da conta.' : 'Quem está na vez da revisão corrige o E e a geometria.')
-    + ' Padrão: E = 0,7 no costado e no cone e 1,0 nos tampos; o raio vem da circunferência.</p>';
+    + ' Padrão: E = 0,7 no costado e no cone e 1,0 nos tampos; o raio vem da circunferência.'
+    + (cs.some(c => c.tipo === 'plano_nervurado') ? ' Tampo plano com nervuras: a PMTA vem do equipamento de referência, de mesma construção, aprovado no teste hidrostático (PMTA = P_ref · 1,5·S / Sy); nada das nervuras é medido.' : '') + '</p>';
 }
 /** O aviso depois de corrigir: o banco devolve em "desmarcou" as marcas "conferido" que caíram (444 · issue 81). */
 function revCorrigido(r, aviso){
@@ -4045,7 +4051,7 @@ function pintarRevisao(){
     detalhe:'Toda recomendação do laudo começa com "Que…". Edite em "2 · Anomalias e recomendações" (seção 11) antes de aprovar.' })); }catch(e){}
   // S144 · item 78: tampos iguais (mesmo tipo, mesma câmara) com eficiência de solda (E) diferente; região do costado com o nome e a posição em desacordo
   CALC.ativas(v).forEach(k => {
-    const tps = (v.componentes || []).filter(c => c.ativo !== false && ['eliptico','torisferico','hemisferico','conico','plano'].indexOf(c.tipo) >= 0 && (!c.camara_id || c.camara_id === k.id));
+    const tps = (v.componentes || []).filter(c => c.ativo !== false && ['eliptico','torisferico','hemisferico','conico','plano'].indexOf(c.tipo) >= 0 && (!c.camara_id || c.camara_id === k.id));   // o plano com nervuras não usa o E
     const porTipo = {}; tps.forEach(c => { (porTipo[c.tipo] = porTipo[c.tipo] || []).push(c); });
     Object.values(porTipo).filter(g => g.length > 1).forEach(g => {
       const es = g.map(c => ({ c, E: CALC.geoDe(v, c).E }));
@@ -4404,8 +4410,11 @@ document.addEventListener('change', ev => {
   inp.click();
 }, true);
 const MAPA_TAMPOS = ['eliptico', 'torisferico', 'hemisferico', 'conico', 'plano'];
+// E91 · issue 375: no desenho, o tampo plano com nervuras é um tampo plano (o mapa-3d.js não muda: a assinatura dos mapas fica a mesma)
+const mapaTipo = cs => (cs || []).map(c => c && c.tipo === 'plano_nervurado' ? Object.assign({}, c, { tipo:'plano' }) : c);
 /** As regiões que têm leitura (o desenho só marca essas); sem nenhuma leitura, todas. */
 function mapaRegioes(posicao, comps, leituras){
+  comps = mapaTipo(comps);
   const com = (comps || []).filter(c => c.ativo !== false && (leituras || []).some(l => l.componente_id === c.id));
   if (!com.length) return null;
   const vt = posicao === 'vertical', out = new Set();
@@ -4427,7 +4436,7 @@ function mapaDados(vaso, comps, nCam, leituras, f, modelo){
   return Mapa3D.comModelo({ posicao: vaso.posicao, circunferencia_mm: vaso.circunferencia_mm,
     costado_mm: 'costado' in f ? f.costado : vaso.costado_comprimento_mm, cor: 'cor' in f ? f.cor : vaso.cor_mapa,
     pes: 'pes' in f ? f.pes : vaso.pes, cone_saida_mm: 'saida' in f ? f.saida : vaso.cone_saida_mm, camaras: nCam,
-    componentes: (comps || []).map(c => { const t = (f.tampos || {})[c.id]; return t ? Object.assign({}, c, t) : c; }),
+    componentes: mapaTipo((comps || []).map(c => { const t = (f.tampos || {})[c.id]; return t ? Object.assign({}, c, t) : c; })),
     regioes: mapaRegioes(vaso.posicao || (modelo || {}).posicao, comps, leituras) }, modelo || null);   // S152 · decisão 12: o modelo completa o que falta
 }
 /**
@@ -4496,7 +4505,7 @@ function janelaModelo(x, depois){
       // ser refeito e, se o PLH abrisse o "Novo modelo" nesse meio-tempo, o fim da espera fechava a janela nova)
       try{ await rpc('tf_vaso_modelo_gravar', { p_dados: p }); U.toast('Modelo gravado.', 'ok'); if (depois) setTimeout(() => { Promise.resolve(depois()).catch(erro); }, 0); }catch(e){ erro(e); return false; } } }]);
 }
-const TIPO_TAMPO_ROT = { eliptico:'elíptico 2:1', torisferico:'torisférico', hemisferico:'hemisférico', conico:'cônico', plano:'plano' };
+const TIPO_TAMPO_ROT = { eliptico:'elíptico 2:1', torisferico:'torisférico', hemisferico:'hemisférico', conico:'cônico', plano:'plano', plano_nervurado:'plano com nervuras' };
 /** S152 · decisão 10: o quadro "Desenho do mapa dos pontos" na ficha do vaso (a cor, o modelo e o comprimento do costado ficam no cadastro do vaso). */
 async function cartaoMapaVaso(vid){
   const cx = $('vsMapa'); if (!cx) return;
@@ -5164,10 +5173,14 @@ function ligarRevisao(){
   // E46 · issue 61 (444): o E e a geometria do componente (E54 · issue 217, 450: quem está na vez da revisão); cada campo mudado vira uma correção no histórico
   T.querySelectorAll('[data-corg]').forEach(b => b.addEventListener('click', () => {
     const c = (REV.v.componentes || []).find(x => x.id === b.dataset.corg); if (!c) return;
-    const g = CALC.geoDe(REV.v, c), ks = ['E'].concat(CALC.GEO_CAMPOS[c.tipo] || []);
+    // E91 · issue 375: no tampo plano com nervuras, sem o E; a TAG da referência (texto) e o Sy com o escoamento do material como dica
+    const nerv = c.tipo === 'plano_nervurado', g = CALC.geoDe(REV.v, c), ks = (nerv ? [] : ['E']).concat(CALC.GEO_CAMPOS[c.tipo] || []);
     const ROT = k => k === 'E' ? 'E · eficiência de solda' : CALC.GEO_ROT[k], inf = k => c[CALC.GEO_COL[k]];
-    janela('Corrigir · ' + c.nome, ks.map(k => '<label class="f">' + esc(ROT(k)) + '<input class="t" inputmode="decimal" data-geok="' + k + '" value="' + (inf(k) == null ? '' : fmt(inf(k), 3)) + '"'
-        + ' placeholder="' + (g.padrao.indexOf(k) >= 0 && g[k] != null ? 'padrão: ' + fmt(g[k], 3) : 'sem padrão: informe') + '"></label>').join('')
+    const syMat = nerv ? Number((CALC.materialDe(REV.v, c) || {}).escoamento_min_mpa) : NaN;
+    janela('Corrigir · ' + c.nome, (nerv ? '<p class="muted">A PMTA deste tampo vem do equipamento de referência, de mesma construção, aprovado no teste hidrostático: PMTA = P_ref · 1,5·S / Sy (UG-23(c)). Nada das nervuras é pedido.</p>'
+        + '<label class="f">TAG do equipamento de referência<input class="t" id="rgTag" maxlength="60" value="' + esc(c.ref_tag || '') + '" placeholder="ex.: o vaso igual que passou no teste"></label>' : '')
+      + ks.map(k => '<label class="f">' + esc(ROT(k)) + '<input class="t" inputmode="decimal" data-geok="' + k + '" value="' + (inf(k) == null ? '' : fmt(inf(k), 3)) + '"'
+        + ' placeholder="' + (g.padrao.indexOf(k) >= 0 && g[k] != null ? 'padrão: ' + fmt(g[k], 3) : k === 'Sy' && syMat > 0 ? 'do material: ' + fmt(syMat, 0) : 'sem padrão: informe') + '"></label>').join('')
       + '<label class="f">Motivo<input class="t" id="rgMot" placeholder="ex.: conforme o prontuário do fabricante"></label>'
       + '<p class="muted">Em branco vale o padrão da conta. Fica registrado o antes, o depois e o seu nome; a espessura mínima e a PMTA se refazem.</p>',
       [{ rotulo:'Cancelar' }, { rotulo:'Gravar', classe:'pri', acao:async () => {
@@ -5181,12 +5194,13 @@ function ligarRevisao(){
             if (x != null && k === 'alfaGraus' && x > 30){ el.classList.add('problema'); throw new Error(ROT(k) + ': o máximo é 30° (acima disso a conta da PMTA não vale). Nada foi gravado.'); }
             if ((x == null) !== (a == null) || (x != null && Math.abs(x - a) > 1e-9)) mud.push([k, x]);
           }
+          if (nerv){ const tg = $('rgTag').value.trim(); if (tg !== (c.ref_tag || '')) mud.push(['refTag', tg || null]); }
         }catch(e){ U.toast(e.message, 'err'); return false; }
         if (!mud.length){ U.toast('Nada mudou.'); return false; }
         const mot = $('rgMot').value; let caiu = [], n = 0;
         try{
           for (const [k, x] of mud){
-            const r = await rpc('tf_insp_revisao_corrigir', { p_id:id, p_alvo:'componente', p_ref:c.id, p_campo:CALC.GEO_COL[k], p_valor:x == null ? '' : String(x), p_motivo:mot });
+            const r = await rpc('tf_insp_revisao_corrigir', { p_id:id, p_alvo:'componente', p_ref:c.id, p_campo:k === 'refTag' ? 'ref_tag' : CALC.GEO_COL[k], p_valor:x == null ? '' : String(x), p_motivo:mot });
             if (r && r.mudou){ n++; caiu = caiu.concat((r.desmarcou || []).filter(z => caiu.indexOf(z) < 0)); }
           }
         }catch(e){ erro(e); if (n) recarregar(); return false; }
@@ -5644,7 +5658,7 @@ function libsLaudo(){
     if (!window.pdfMake) await carregarScript('vendor/pdfmake.min.js?v=0.2.20');
     if (!window.pdfMake.vfs || !Object.keys(window.pdfMake.vfs).length) await carregarScript('vendor/vfs_fonts.js?v=0.2.20');
     if (!window.PDFLib) await carregarScript('vendor/pdf-lib.min.js?v=1.17.1');
-    if (!window.LaudoPDF) await carregarScript('laudo-pdf.js?v=S195');
+    if (!window.LaudoPDF) await carregarScript('laudo-pdf.js?v=S196');
     if (!window.DocumentosPDF) await carregarScript('documentos-pdf.js?v=D16');   // E35 · issue 30: o Resumo e os nomes dos arquivos
     if (!window.AssinaturaPDF) await carregarScript('assinatura-pdf.js?v=S221');
     return true;
