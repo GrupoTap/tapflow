@@ -13,7 +13,7 @@
  * escondidos, porque o laudo antigo a mostra só na foto da plaqueta). */
 (function (raiz) {
   'use strict';
-  const VERSAO = 'L2';
+  const VERSAO = 'L3';   // L3 (S312 · issue 375): o tampo plano com nervuras passa pela leitura dos dados escondidos (a espessura anterior não se perde)
   // LP11 (medição de 29/11/2026, S251): os campos que acertaram em todos os laudos reais medidos
   const LIGADOS = ['emissor', 'plh', 'crea', 'numero', 'data_laudo', 'tipo', 'pmta_mpa', 'categoria', 'proxima_externa', 'proxima_interna',
     'interna_nao_se_aplica', 'fluido', 'classe_fluido', 'p_operacao_mpa', 'volume_m3', 'tem_memoria_calculo',
@@ -111,7 +111,7 @@
   }
 
   // ── L2 · a parte 2: material, S, componentes e válvulas ─────────────────
-  const TIPOS_COMP = ['costado', 'eliptico', 'torisferico', 'hemisferico', 'conico', 'plano', 'janela'];
+  const TIPOS_COMP = ['costado', 'eliptico', 'torisferico', 'hemisferico', 'conico', 'plano', 'plano_nervurado', 'janela'];
   const COMP_NUM = ['r_mm', 'l_mm', 'd_mm', 'fator_c', 'alfa_graus', 'eficiencia_junta', 't_min_mm'];
   const casas = t => ((String(t).split(/[.,]/)[1] || '').length);
   /** O número das contas do TapDoc antigo: ele escreve sempre com ponto decimal e sem separador de milhar ("29.182", "2950.10"). */
