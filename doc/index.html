@@ -266,7 +266,7 @@ table.afLeit input{width:72px} table.afLeit td,table.afLeit th{padding:3px 6px;t
 
 <script>
 'use strict';
-const VERSAO = 'TapDoc E92';   // E92 (S316 · issue 385): a etapa 4 separa "a preparar" de "a assinar" e a lista marca "falta preparar" / "falta assinar".
+const VERSAO = 'TapDoc E92';   // E92 (S316 · issue 385): a etapa 4 separa "a preparar" de "a assinar" e a lista marca "falta preparar" / "falta assinar"; o quadro do PDF alterna entre os documentos do vaso (issue 387).
 // S294 · VD6: como as telas chamam a empresa que emite (empresa.js); nunca o nome escrito aqui
 const EMPRESA = window.EmpresaDoc || {}, DA_EMPRESA = EMPRESA.certificado || 'da empresa', A_EMPRESA = EMPRESA.sujeito || 'a empresa';
 // E36 (S165 · 435): issue 30, Parte 2 — o Registro de Segurança (documentos-pdf.js D2): livro completo (termo de abertura, fabricante e caracterização, anotação) ou só a anotação, pela caixa "O cliente já tem a pasta (DataBook) deste vaso" (na revisão e na tela do laudo); o texto da anotação vem dos textos prontos aprovados pelo PLH (proposta s165); sai no "Aprovar e emitir", num PDF próprio, assinado com o token
@@ -2278,6 +2278,11 @@ function avisarParaAssinar(itens){
 }
 /** Liga os botões "baixar" e os .zip de um pedaço da tela. */
 function ligarDownloads(cx, D, aviso){
+  // E92 · issue 387: "ver" abre o documento no quadro de baixo, com a fila para passar aos outros documentos do vaso
+  const vers = [...cx.querySelectorAll('[data-ver]')], filaVer = vers.map(b => ({ path: b.dataset.ver, nome: b.dataset.dlnome }));
+  vers.forEach((b, i) => b.addEventListener('click', () => U.semDuploEnvio(b, async () => {
+    try{ if (!$('ldVisor')) return baixarBytes(b.dataset.dlnome, new Blob([await baixar(b.dataset.ver)], { type:'application/pdf' }));
+      await trocaVisor(filaVer, i); $('ldVisor').scrollIntoView({ behavior:'smooth' }); }catch(e){ erro(e); } })));
   cx.querySelectorAll('[data-dl]').forEach(b => b.addEventListener('click', () => U.semDuploEnvio(b, async () => {
     try{ baixarBytes(b.dataset.dlnome, new Blob([await baixar(b.dataset.dl)], { type:'application/pdf' })); }catch(e){ erro(e); }
   })));
@@ -2495,8 +2500,9 @@ function cartaoDocsVaso(D, d, prep){
   const fa = faltaAssinarDe(D, v), nAss = S.linhas.filter(x => x.sit === 'assinatura').length;
   const temAssinado = S.linhas.some(x => x.sit === 'assinado');
   const linhas = S.linhas.concat(temAssinado ? [artArquivo(D)].filter(Boolean) : [], temAssinado ? instrumentosArquivos(D, v) : []);   // E44 · issue 85: o certificado do dia
-  const acao = x => x.sit === 'assinado' || x.tipo === 'art' || x.tipo === 'instrumento' ? btDl(x)
-    : x.sit === 'assinatura' && x.path ? '<button class="btn mini sec" data-dl="' + esc(x.path) + '" data-dlnome="' + esc(x.nome) + '" data-minuta="1">baixar a minuta</button>' : '';
+  const ver = x => x.path && (x.sit === 'assinado' || x.sit === 'assinatura') ? ' <button class="btn mini sec" data-ver="' + esc(x.path) + '" data-dlnome="' + esc(x.nome) + '">ver</button>' : '';   // E92 · issue 387
+  const acao = x => (x.sit === 'assinado' || x.tipo === 'art' || x.tipo === 'instrumento' ? btDl(x)
+    : x.sit === 'assinatura' && x.path ? '<button class="btn mini sec" data-dl="' + esc(x.path) + '" data-dlnome="' + esc(x.nome) + '" data-minuta="1">baixar a minuta</button>' : '') + ver(x);
   return '<h2>Documentos deste vaso</h2><div class="card" id="cxDocsVaso">' + faltaAssinarHtml(fa, 'ldFaltaAssinar') + '<div class="linha" style="justify-content:space-between;margin-bottom:6px"><span class="muted" id="docsAviso">'
     + (v.laudo && v.laudo.docs_juntos ? 'Laudo emitido antes da separação dos documentos: os certificados estão dentro do relatório.'
       : (nAss ? nAss + ' documento(s) com o PLH para assinar com o token (a minuta, sem a assinatura, só serve para conferir). ' : '')
@@ -5850,6 +5856,21 @@ function mostrarPdf(bytes, nome){
   $('ldBaixar').href = url; $('ldBaixar').download = nome; const ifr = cx.querySelector('iframe'); ifr.src = url + PDF_LARGURA;
   $('ldCheia').addEventListener('click', () => pdfTelaCheia(ifr, url));
 }
+// E92 · S316 · issue 387: o quadro mostrava só o 1º documento (depois de preparar, o Certificado 1) e não dava para passar aos outros.
+// trocaVisor(lista, i): mostra o documento i e, com mais de um, a fila "Ver no quadro" para alternar. Cada item é { nome, bytes }
+// ou { nome, path } (lido do armazenamento só quando escolhido). Os botões "ver" de "Documentos deste vaso" usam a mesma fila.
+const rotVisor = nome => String(nome || '').split(' - ')[0].replace(/\.pdf$/, '');
+async function trocaVisor(lista, i){
+  const x = lista[i]; if (!x) return;
+  if (!x.bytes && x.path) x.bytes = await baixar(x.path);
+  mostrarPdf(x.bytes, x.nome);
+  const cx = $('ldVisor'); if (!cx || lista.length < 2) return;
+  const div = document.createElement('div'); div.className = 'linha'; div.id = 'ldVisorDocs'; div.style.margin = '0 0 6px';
+  div.innerHTML = '<span class="muted">Ver no quadro (' + lista.length + '):</span>' + lista.map((y, j) => '<button type="button" class="btn mini ' + (j === i ? 'pri' : 'sec') + '" data-vis="' + j + '">' + esc(rotVisor(y.nome)) + '</button>').join('');
+  div.querySelectorAll('[data-vis]').forEach(b => b.addEventListener('click', () => U.semDuploEnvio(b, async () => {
+    try{ await trocaVisor(lista, Number(b.dataset.vis)); }catch(e){ erro(e); } })));
+  cx.insertBefore(div, cx.firstChild);
+}
 /** E35 · issue 30: os outros documentos do rascunho, para baixar (a minuta de cada um). */
 function mostrarDocs(docs, d, o){
   const cx = $('ldVisor'); if (!cx || !docs || !docs.length) return;
@@ -6362,7 +6383,7 @@ function ligarLaudoAfericao(){
       const docs = await gerarCertificadosAfer(d, { plh: d.plh, textosRegistro: await textosMinutaDe(d, 'registro_afericao', 's228a') });   // E60
       const nReg = docs.filter(x => x.tipo === 'registro').length;
       aviso('Rascunho pronto (' + (docs.length - nReg) + ' certificado(s)' + (nReg ? ' e o Registro de Segurança' : '') + ', sem a assinatura).');
-      if (docs.length){ mostrarPdf(docs[0].bytes, nomeArq(docs[0].tipo, { tag:d.vaso.tag, tap:d.vaso.numero_tap, cliente:clienteCurto(d), ordem:docs[0].ordem, total:docs[0].total }).replace(/\.pdf$/, ' (rascunho).pdf'));
+      if (docs.length){ await trocaVisor(docs.map(x => ({ bytes: x.bytes, nome: nomeArq(x.tipo, { tag:d.vaso.tag, tap:d.vaso.numero_tap, cliente:clienteCurto(d), ordem:x.ordem, total:x.total }).replace(/\.pdf$/, ' (rascunho).pdf') })), 0);   // E92 · issue 387
         mostrarDocs(docs.slice(1), d, { extra:'rascunho' }); }
     }catch(e){ aviso(''); erro(e); }
   }));
@@ -6388,7 +6409,7 @@ function ligarLaudoAfericao(){
       aviso('');
       U.toast(docs.length + ' documento(s) preparado(s)' + (docs.some(x => x.tipo === 'registro') ? ' (com o Registro de Segurança)' : '') + '. Assine com o token ou o gov.br (aba "Assinar e entregar" › Para assinar).' + (carimbo && carimbo.desenho_novo ? ' O desenho da sua assinatura é novo: confira no PDF antes de assinar.' : ''), 'ok');
       await recarregar();
-      if (docs.length) mostrarPdf(docs[0].bytes, nomeArq(docs[0].tipo, { tag:d.vaso.tag, tap:d.vaso.numero_tap, cliente:clienteCurto(d), ordem:docs[0].ordem, total:docs[0].total, paraAssinar:true }));
+      if (docs.length) await trocaVisor(docs.map(x => ({ bytes: x.bytes, nome: nomeArq(x.tipo, { tag:d.vaso.tag, tap:d.vaso.numero_tap, cliente:clienteCurto(d), ordem:x.ordem, total:x.total, paraAssinar:true }) })), 0);   // E92 · issue 387
     }catch(e){ aviso(''); erro(e); recarregar(); }
   }));
   const bs = $('ldAssinado'); if (bs) bs.addEventListener('click', () => { $('ldArqAss').value = ''; $('ldArqAss').click(); });
@@ -6650,8 +6671,10 @@ function ligarLaudo(){
       A('', 'anexos', 1);
       const docs = await gerarDocumentos(d, Object.assign({}, opcR, { imagens: g.imagens }), A); A.fim();   // E35 · issue 30 (DP3): a minuta de cada documento
       aviso(g.semFoto.length || g.semAnexo.length ? 'Rascunho pronto. ' + [g.semFoto.length ? g.semFoto.length + ' foto(s) não abriram' : '', g.semAnexo.length ? 'sem ' + g.semAnexo.join(' e ') : ''].filter(Boolean).join('; ') + '.' : 'Rascunho pronto (' + g.paginas + ' páginas).');
-      mostrarPdf(g.bytes, nomeLaudo(d, { extra: oficial ? 'rascunho' : 'piloto' }));
-      mostrarDocs(docs, d, { extra: oficial ? 'rascunho' : 'piloto' });
+      const ex = oficial ? 'rascunho' : 'piloto';   // E92 · issue 387: o relatório e cada documento na fila do quadro
+      await trocaVisor([{ bytes: g.bytes, nome: nomeLaudo(d, { extra: ex }) }].concat(docs.map(x => ({ bytes: x.bytes,
+        nome: nomeArq(x.tipo, { tag:d.vaso.tag, tap:d.vaso.numero_tap, cliente:clienteCurto(d), ordem:x.ordem, total:x.total }).replace(/\.pdf$/, ' (' + ex + ').pdf') }))), 0);
+      mostrarDocs(docs, d, { extra: ex });
     }catch(e){ if (e && e.refeito) return; A.fim(); aviso(''); erro(e); }
   }));
   // emitir: reserva o número (ou retoma) e grava o PDF feito da fotografia
@@ -6687,7 +6710,8 @@ function ligarLaudo(){
     U.toast('Laudo ' + L.numero + (L.revisao ? ' Rev. ' + L.revisao : '') + ' preparado: o relatório (' + g.paginas + ' páginas) e mais ' + docs.length + ' documento(s). Assine todos com o token ou o gov.br (aba "Assinar e entregar" › Para assinar).'
       + (carimbo && carimbo.desenho_novo ? ' O desenho da sua assinatura é novo: confira no PDF antes de assinar.' : ''), 'ok');   // E57 · LF-AS7 b
     await recarregar();
-    mostrarPdf(g.bytes, nomeLaudo(dd, { revisao: L.revisao, paraAssinar: true }));
+    await trocaVisor([{ bytes: g.bytes, nome: nomeLaudo(dd, { revisao: L.revisao, paraAssinar: true }) }].concat(docs.map(x => ({ bytes: x.bytes,   // E92 · issue 387
+      nome: nomeArq(x.tipo, { tag:dd.vaso.tag, tap:dd.vaso.numero_tap, cliente:clienteCurto(dd), ordem:x.ordem, total:x.total, revisao:L.revisao, paraAssinar:true }) }))), 0);
   };
   const be = $('ldEmitir'); if (be) be.addEventListener('click', () => U.semDuploEnvio(be, async () => {
     if ((d.faltas || []).length){ marcarProblema($('ldFaltas'), 'Falta para emitir: ' + d.faltas.length + ' item(ns) em "Antes de emitir" (Laudo).'); return; }   // E33 · issue 15
