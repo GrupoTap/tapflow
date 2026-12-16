@@ -266,7 +266,7 @@ table.afLeit input{width:72px} table.afLeit td,table.afLeit th{padding:3px 6px;t
 
 <script>
 'use strict';
-const VERSAO = 'TapDoc E92';   // E92 (S316 · issue 385): a etapa 4 separa "a preparar" de "a assinar" e a lista marca "falta preparar" / "falta assinar"; o quadro do PDF alterna entre os documentos do vaso (issue 387).
+const VERSAO = 'TapDoc E93';   // E93 (S318 · issue 390): "Apagar a ART" na preparação da OS e "não precisa" na OS só de aferição. E92 (S316 · issue 385): a etapa 4 separa "a preparar" de "a assinar" e a lista marca "falta preparar" / "falta assinar"; o quadro do PDF alterna entre os documentos do vaso (issue 387).
 // S294 · VD6: como as telas chamam a empresa que emite (empresa.js); nunca o nome escrito aqui
 const EMPRESA = window.EmpresaDoc || {}, DA_EMPRESA = EMPRESA.certificado || 'da empresa', A_EMPRESA = EMPRESA.sujeito || 'a empresa';
 // E36 (S165 · 435): issue 30, Parte 2 — o Registro de Segurança (documentos-pdf.js D2): livro completo (termo de abertura, fabricante e caracterização, anotação) ou só a anotação, pela caixa "O cliente já tem a pasta (DataBook) deste vaso" (na revisão e na tela do laudo); o texto da anotação vem dos textos prontos aprovados pelo PLH (proposta s165); sai no "Aprovar e emitir", num PDF próprio, assinado com o token
@@ -1725,15 +1725,21 @@ async function telaOS(os){
     + '</div></div>';
   // E9 (R06a): a ART da OS (o número e o PDF), antes de o inspetor sair
   const art = P.art || null;
+  // E93 · issue 390 (480): todos os vasos marcados "Só aferição" → a OS não precisa de ART (454: a preparação não pede; 475: a T04 é dispensada)
+  const artNaoPrecisa = marc.length > 0 && marc.every(v => soAfer(v.inspecao.id));
+  const artDoCtr = !!(CTR && CTR.art_do_contrato);
   h += '<div class="card" id="cxArt"><div class="linha" style="justify-content:space-between"><div><b>ART da OS</b>'
-    + (art ? ' nº <b>' + esc(art.numero) + '</b>' + (art.arquivo_path ? ' · <a href="#" id="artVer">ver o PDF</a>' : ' · <span style="color:var(--crit)">falta o PDF</span>')
-        + '<div class="muted" id="artDe">' + (CTR && CTR.art_do_contrato ? 'A ART do contrato ' + esc(CTR.contrato.numero || '') + ' (veio sozinha; pode trocar)' : esc(art.por || '')) + (art.gravado_em ? ' · ' + quandoBR(art.gravado_em) : '') + '</div>'
+    + (art ? ' nº <b>' + esc(art.numero) + '</b>' + (art.arquivo_path ? ' · <a href="#" id="artVer">ver o PDF</a>' : artNaoPrecisa ? '' : ' · <span style="color:var(--crit)">falta o PDF</span>')
+        + '<div class="muted" id="artDe">' + (artDoCtr ? 'A ART do contrato ' + esc(CTR.contrato.numero || '') + ' (veio sozinha; pode trocar)' : esc(art.por || '')) + (art.gravado_em ? ' · ' + quandoBR(art.gravado_em) : '')
+        + (artNaoPrecisa && !artDoCtr ? '<br><span id="artSoAfer">OS só de aferição: não precisa de ART. Se ela foi gravada por engano, apague (senão o número sai no registro de aferição).</span>' : '') + '</div>'
+      : artNaoPrecisa ? ' <span id="artNaoPrecisa" style="color:var(--ok)">não precisa</span><div class="muted" id="artDe">OS só de aferição (todos os vasos com "Só aferição"): sem inspeção do vaso, sem ART. Os certificados saem sem ART.</div>'
       : ' <span style="color:var(--crit)">não informada</span><div class="muted" id="artDe">'
         + (CTR ? (CTR.contrato.art_numero ? 'A ART do contrato (nº ' + esc(CTR.contrato.art_numero) + ') entra sozinha quando o primeiro vaso entrar nesta OS.'
                                           : 'O contrato ' + esc(CTR.contrato.numero || '') + ' está sem ART: preencha em TapFlow › Contratos › "Editar dados" (vale para as próximas visitas) ou grave aqui.')
                : 'O número e o PDF da ART vão no laudo (cabeçalho e anexo).') + '</div>')
     + '</div><div class="linha"><input class="t" id="artNum" style="width:190px;margin:0" placeholder="Nº da ART" value="' + esc(art ? art.numero : '') + '">'
-    + '<button class="btn" id="artGravar">Gravar o número</button><button class="btn sec" id="artPdf">' + (art && art.arquivo_path ? 'Trocar o PDF' : 'Anexar o PDF') + '</button></div></div>'
+    + '<button class="btn" id="artGravar">Gravar o número</button><button class="btn sec" id="artPdf">' + (art && art.arquivo_path ? 'Trocar o PDF' : 'Anexar o PDF') + '</button>'
+    + (art && !artDoCtr ? '<button class="btn sec" id="artApagar" title="Tira o número e o PDF da ART desta OS">Apagar a ART</button>' : '') + '</div></div>'
     + '<input type="file" id="artArq" accept="application/pdf" hidden><div id="artVisor"></div>' + artDesenqHtml(marc) + '</div>';
   if ((P.falta || []).length) h += '<div class="alerta falta"><b>Falta para concluir:</b><ul>' + P.falta.map(f => '<li>' + esc(f) + '</li>').join('') + '</ul></div>';
   else if (aberta) h += '<div class="alerta ok"><b>Preparação completa.</b> Pode concluir a T05.</div>';
@@ -1886,6 +1892,13 @@ function ligarArt(os, P){
       await rpc('tf_insp_art_gravar', { p_os: os, p_numero: $('artNum').value, p_path: caminho }); U.toast('ART anexada.', 'ok'); pintar(); }
     catch(e){ erro(e); }
   });
+  // E93 · issue 390 (480): apagar a ART gravada por engano (a do contrato se troca no contrato)
+  const ap = $('artApagar'); if (ap) ap.addEventListener('click', () => U.semDuploEnvio(ap, async () => {
+    const art = P.art || {}, marc = (P.vasos || []).filter(x => x.inspecao), artNaoPrecisa = marc.length > 0 && marc.every(x => soAfer(x.inspecao.id));
+    if (!await N.janela.confirmar('Apagar a ART desta OS?', '<p>Tira o número <b>' + esc(art.numero) + '</b>' + (art.arquivo_path ? ' e o PDF' : '') + ' da ART desta OS. Fica anotado no histórico da OS.</p>'
+        + '<p>' + (marc.length && !artNaoPrecisa ? 'Esta OS tem vaso com inspeção: a preparação volta a pedir a ART.' : 'Na OS só de aferição a ART não é pedida.') + '</p>', 'Apagar a ART', true)) return;
+    try{ await rpc('tf_insp_art_apagar', { p_os: os }); U.toast('ART apagada.', 'ok'); pintar(); }catch(e){ erro(e); }
+  }));
   const v = $('artVer'); if (v) v.addEventListener('click', ev => { ev.preventDefault(); $('artVisor').className = 'visorrev'; mostrarArquivoEm($('artVisor'), { storage_path: art.arquivo_path, nome:'ART.pdf' }); });
 }
 // ── E59 · issue 242 (454): o vaso "só aferição" (válvula e manômetro, sem inspeção do vaso; desenho processos/afericao-avulsa-desenho.md) ──
