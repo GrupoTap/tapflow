@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1">
 <meta name="theme-color" content="#1B6FA9">
-<title>TapField · S81</title>
+<title>TapField · S82</title>
 
 <!-- ── app instalável (PWA) ──────────────────────────────────────────────────
      Instalado, o app abre sem a barra do navegador, sobrevive a fechar a aba e
@@ -719,7 +719,8 @@ main{padding-bottom:28px}   /* S36: sem o botão flutuante */
 const SUPABASE_URL      = 'https://ewthwgkgwzgutvxkwqfd.supabase.co';
 const SUPABASE_ANON_KEY = 'sb_publishable_W987XKBK3Oo2aQ7FJyq9_w_qWrSg_E4';   // a "Publishable key" (sb_publishable_...)
 
-const APP_VERSION = 'S81';   // S81 (S298 · issue 349): os dois cartões do início abrem lugares separados — "Visitas e OS" (só o trabalho, com o canhoto no fim, sem a aba Eu) e "Minha área" (o ponto e o pessoal); quem é de escritório sem ficha no RH tem a Minha área só com os canhotos e o Relatar; o celular da empresa continua igual
+const APP_VERSION = 'S82';   // S82 (S317 · issue 388): "Faltando batida" adivinha a batida que falta pelos horários e pela escala (com 3 batidas e a última no fim do dia, falta uma do almoço) e, sem certeza, pede para escolher (o formulário vem sem batida marcada); mostra o que o pedido do dia pediu e a situação; o texto diz "meses ainda não fechados"
+// const APP_VERSION = 'S81';   // S81 (S298 · issue 349): os dois cartões do início abrem lugares separados — "Visitas e OS" (só o trabalho, com o canhoto no fim, sem a aba Eu) e "Minha área" (o ponto e o pessoal); quem é de escritório sem ficha no RH tem a Minha área só com os canhotos e o Relatar; o celular da empresa continua igual
 // const APP_VERSION = 'S80';   // S80 (S287 · issue 335): o pedido "Bati por engano" em Pedidos e ajustes (escolhe a batida do dia; o escritório aprova e ela fica desconsiderada, sem apagar)
 // const APP_VERSION = 'S79';   // S79 (S286 · issue 336): o atestado pela quantidade de dias no pedido do ponto (corridos, contando o primeiro) e a marca "INSS desde" no espelho do 16º dia seguido de atestado
 // const APP_VERSION = 'S78';   // S78 (S271 · issue 319 parte 1, D4): a OS em espera pela revisão da proposta aparece na lista com "Aguardando revisão da proposta" e o "Iniciar" fica cinza; a coleta já guardada no celular continua (o escritório decide o que aproveitar)
@@ -6543,7 +6544,7 @@ async function pintarPontoMeuMes(mes){
     + '<p class="ptDica">Tolerância de ' + esc(String((E.parametros || {}).tolerancia_dia_min ?? 10)) + ' min por dia: dentro dela o dia conta como certo. '
     + 'Sábado conta hora por hora; domingo e feriado vão a 100%. ' + (B && B.acordo ? 'O seu banco é o número do alto da tela; “Horas do mês” é só informativo e não se soma a ele. ' : '') + 'Em cada dia, “banco” é o seu saldo acumulado até o fim daquele dia (do acordo em diante). Achou algo errado? Use “Pedidos e ajustes”.</p>';
   m.innerHTML = h;
-  m.querySelectorAll('[data-aj]').forEach(b => b.addEventListener('click', () => pintarPontoPedidos({ tipo: 'esqueci', dia: b.dataset.aj, tipo_batida: ptSug(Number(b.dataset.n) || 0) })));
+  m.querySelectorAll('[data-aj]').forEach(b => b.addEventListener('click', () => pintarPontoPedidos({ tipo: 'esqueci', dia: b.dataset.aj, tipo_batida: null })));
   m.querySelectorAll('[data-at]').forEach(b => b.addEventListener('click', () => pintarPontoPedidos({ tipo: 'atestado', dia: b.dataset.at })));
   m.querySelectorAll('[data-desc]').forEach(b => b.addEventListener('click', () => pintarPontoPedidos({ tipo: 'desconsiderar', dia: b.dataset.desc })));
   m.querySelector('#ptMA').addEventListener('click', () => pintarPontoMeuMes(iso(ant)));
@@ -6945,8 +6946,7 @@ async function pintarPontoSaude(mes){
     + '<button type="button" class="btn" id="ptSdMes">' + (atual0 ? 'Ver ' + esc(MES_F(ant).split('/')[0]) : 'Voltar ao mês atual') + '</button>'
     + '<p class="ptDica">Só você e o escritório veem esta tela. As cores zeram no começo de cada mês.</p>';
   m.querySelectorAll('[data-ajd]').forEach(b => b.addEventListener('click', async () => {   // S48 · 17: abre o ajuste já com o dia e a batida que falta
-    let tb = null; try{ const D = await rpc('tf_ponto_meu_dia_ver', { p_dia: b.dataset.ajd }); tb = D && D.falta_tipo; }catch(e){}
-    pintarPontoPedidos({ tipo: 'esqueci', dia: b.dataset.ajd, tipo_batida: tb });
+    pintarPontoPedidos({ tipo: 'esqueci', dia: b.dataset.ajd, tipo_batida: null });   // S82 (issue 388): o formulário adivinha pelos horários do dia
   }));
   const bt = m.querySelector('#ptSdTermo'); if (bt) bt.addEventListener('click', () => pintarPontoTermo(S.degrau.termo.id));
   const ba = m.querySelector('#ptSdAdv'); if (ba) ba.addEventListener('click', () => pintarPontoTermo(S.degrau.advertencia.id));
@@ -7512,6 +7512,27 @@ const PT_TIPOS_PRINC = ['entrada', 'saida_almoco', 'volta_almoco', 'saida'];
 const ptFrase = t => ({ entrada: 'a entrada', saida_almoco: 'a saída para o almoço', volta_almoco: 'a volta do almoço', saida: 'a saída',
   chegada_hotel: 'a chegada ao hotel', saida_hotel: 'a saída do hotel' }[t] || 'a batida');
 const ptHoraOk = v => /^([01]\d|2[0-3]):[0-5]\d$/.test(String(v || ''));
+/** S82 (issue 388): qual batida falta num dia passado, pelos horários e pela escala (o banco só conta as batidas: com 3, dizia sempre "a saída").
+ *  hs = as batidas que valem ('HH:MM', em ordem), E = { entrada, saida, almoco_min }, srv = o palpite do banco pela contagem.
+ *  Devolve { tipo, frase }: tipo null = não dá para saber, o funcionário escolhe. */
+function ptFaltaSug(hs, E, srv){
+  hs = (hs || []).filter(ptHoraOk);
+  const n = hs.length;
+  if (n === 0) return { tipo: 'entrada', frase: 'a entrada' };
+  if (n % 2 === 0) return { tipo: srv || null, frase: srv ? ptFrase(srv) : 'uma batida (escolha qual)' };
+  if (n !== 3) return { tipo: null, frase: n === 1 ? 'mais de uma batida (escolha qual)' : 'uma batida (escolha qual)' };
+  if (!E || !ptHoraOk(E.entrada) || !ptHoraOk(E.saida)) return { tipo: null, frase: 'uma batida (escolha qual)' };
+  const mi = h => Number(h.slice(0, 2)) * 60 + Number(h.slice(3, 5));
+  const [a, b, c] = hs.map(mi), ent = mi(E.entrada), sai = mi(E.saida), alm = Number(E.almoco_min) > 0 ? Number(E.almoco_min) : 60;
+  const cedo = a <= ent + 120, fimDia = c >= sai - 60;
+  if (cedo && fimDia) return { tipo: null, frase: 'a saída ou a volta do almoço' };              // entrada e saída certas: falta uma do almoço
+  if (cedo && c - b <= alm + 60) return { tipo: 'saida', frase: 'a saída' };                      // o 2º e o 3º são o almoço
+  if (fimDia && a > ent + 120 && b - a <= alm + 60) return { tipo: 'entrada', frase: 'a entrada' }; // o 1º e o 2º são o almoço
+  return { tipo: null, frase: 'uma batida (escolha qual)' };
+}
+/** S82 (issue 388): o pedido do dia em poucas palavras, para a lista "Faltando batida" ("aprovado: volta do almoço 13:00"). */
+const ptPedCurto = p => p.tipo === 'esqueci' ? ((PT_TIPOS.find(t => t[0] === p.tipo_batida) || [])[1] || 'batida') + (p.hora ? ' ' + p.hora : '')
+  : p.tipo === 'desconsiderar' ? 'bati por engano' + (p.hora ? ' ' + p.hora : '') : p.tipo === 'justificar' ? 'justificativa' : p.tipo === 'atestado' ? 'atestado' : p.tipo;
 /** Campo de hora digitado: só números, os dois-pontos entram sozinhos (decisão 18). */
 function ptHoraCampo(inp){
   inp.addEventListener('input', () => {
@@ -7591,16 +7612,18 @@ async function pintarPontoPedidos(pre){
       + F.map((d, k) => {
           const ped = (d.pedidos || []).filter(p => p.status !== 'cancelado'), ult = ped[ped.length - 1];
           const esc0 = d.escala || {};
+          const sg = ptFaltaSug(d.batidas, esc0, d.falta_tipo);   // S82 (issue 388)
           return '<button type="button" class="ptFaltL" data-k="' + k + '"><span class="d"><b>' + esc(ptDiaF(d.dia)) + '</b> ' + esc(DIA_SEM_F(d.dia).slice(0, 3)) + '</span>'
-            + '<span class="b">' + (d.falta ? 'sem nenhuma batida' : esc((d.batidas || []).join(' · ')) + ' — falta ' + esc(ptFrase(d.falta_tipo)))
+            + '<span class="b">' + (d.falta ? 'sem nenhuma batida' : esc((d.batidas || []).join(' · ')) + ' — falta ' + esc(sg.frase))
             + '<small>' + (esc0.entrada ? 'seu horário: ' + esc(esc0.entrada) + ' às ' + esc(esc0.saida) : '')
-            + (ult ? ' · ' + esc(STP[ult.status] || ult.status) : '') + '</small></span><span class="s">›</span></button>';
+            + (ult ? ' · ' + esc(STP[ult.status] || ult.status) + ': ' + esc(ptPedCurto(ult)) + (ult.status === 'aprovado' && !d.falta ? ' (o dia continua incompleto)' : '') : '')
+            + '</small></span><span class="s">›</span></button>';
         }).join('')
-      + '<p class="ptDica" style="text-align:left">Toque no dia para pedir o ajuste já preenchido. Mostra só o mês aberto, até ontem.</p>';
+      + '<p class="ptDica" style="text-align:left">Toque no dia para pedir o ajuste já preenchido; confira qual batida faltou. Mostra os dias até ontem dos meses que ainda não foram fechados.</p>';
     fp.querySelectorAll('[data-k]').forEach(b => b.addEventListener('click', () => {
       const d = F[Number(b.dataset.k)];
       if (d.falta) return ptEscolherSemBatida(d.dia);
-      pintarPontoPedidos({ tipo: 'esqueci', dia: d.dia, tipo_batida: d.falta_tipo });
+      pintarPontoPedidos({ tipo: 'esqueci', dia: d.dia, tipo_batida: ptFaltaSug(d.batidas, d.escala, d.falta_tipo).tipo });   // S82: sem certeza, vem sem batida marcada
     }));
     m.appendChild(fp);
   }
@@ -7612,7 +7635,7 @@ async function pintarPontoPedidos(pre){
   const min = (() => { const d = new Date(ptHojeIso() + 'T12:00'); d.setDate(d.getDate() - 60); return d.toISOString().slice(0, 10); })();
   const maxAte = (() => { const d = new Date(ptHojeIso() + 'T12:00'); d.setDate(d.getDate() + 30); return d.toISOString().slice(0, 10); })();
   const princ = PT_TIPOS.filter(([k]) => PT_TIPOS_PRINC.includes(k)), hotel = PT_TIPOS.filter(([k]) => !PT_TIPOS_PRINC.includes(k));
-  const optTb = mais => (mais ? PT_TIPOS : princ).map(([k, r]) => '<option value="' + k + '">' + r + '</option>').join('');
+  const optTb = mais => '<option value="">Escolha qual batida faltou</option>' + (mais ? PT_TIPOS : princ).map(([k, r]) => '<option value="' + k + '">' + r + '</option>').join('');   // S82: começa sem batida marcada
   f.innerHTML = '<div class="et">Novo pedido</div>'
     + '<div class="ptTipos" role="radiogroup">' + PT_PTIPO.map(([k, r]) => '<button type="button" role="radio" data-t="' + k + '" aria-checked="' + (P.tipo === k) + '" class="' + (P.tipo === k ? 'on' : '') + '">' + r + '</button>').join('') + '</div>'
     + '<div class="ptDuas"><div class="campo"><label for="ppDia" id="ppDiaL">Dia</label><input type="date" id="ppDia" min="' + min + '" max="' + esc(ptHojeIso()) + '" value="' + esc(P.dia) + '"></div>'
@@ -7708,7 +7731,10 @@ async function pintarPontoPedidos(pre){
       + (ped.length ? '<p class="ptLembrete almoco">Já tem pedido aguardando para este dia: ' + esc(ped.map(p => p.tipo === 'esqueci' ? p.tipo_batida_rot + ' ' + p.hora
           : p.tipo === 'desconsiderar' ? 'bati por engano ' + p.hora : (PT_PTIPO.find(t => t[0] === p.tipo) || [])[1] || p.tipo).join(', ')) + '.</p>' : '');
     desenharDesc();
-    if (P.tipo === 'esqueci' && !P.tipo_batida && !D.completo && PT_TIPOS_PRINC.includes(D.falta_tipo)){ tb.value = D.falta_tipo; if (!mexeu) preencher(); }
+    if (P.tipo === 'esqueci' && !P.tipo_batida && !D.completo){   // S82 (issue 388): pelos horários e pela escala; sem certeza, fica para escolher
+      const sg = f.querySelector('#ppDia').value < ptHojeIso() ? ptFaltaSug(v.map(b => b.h), D.escala, D.falta_tipo).tipo : D.falta_tipo;
+      tb.value = PT_TIPOS_PRINC.includes(sg) ? sg : ''; if (!mexeu) preencher();
+    }
     const E = D.escala || {}, alvo = tb.value === 'entrada' ? E.entrada : tb.value === 'saida' ? E.saida : null;
     hr.placeholder = alvo ? 'seu horário: ' + alvo : 'HH:MM';
     const sug = P.tipo === 'atestado' ? ptSugerirParte(D) : null, bs = f.querySelector('#ppSug');
@@ -7723,7 +7749,7 @@ async function pintarPontoPedidos(pre){
   f.querySelector('#ppDia').addEventListener('change', () => { P.tipo_batida = null; f.querySelector('#ppAte').min = f.querySelector('#ppDia').value; mostrar(); carregarDia(); });
   f.querySelector('#ppAte').addEventListener('change', mostrar);
   f.querySelector('#ppMais').addEventListener('click', ev => { const v = tb.value; tb.innerHTML = optTb(true); tb.value = v; ev.currentTarget.textContent = ''; });
-  tb.addEventListener('change', () => { if (!mexeu) preencher(); carregarDia(); });
+  tb.addEventListener('change', () => { P.tipo_batida = tb.value || null; if (!mexeu) preencher(); carregarDia(); });   // S82: a escolha não volta ao palpite
   sm.addEventListener('change', () => { mexeu = false; preencher(); });
   tx.addEventListener('input', () => { mexeu = true; });
   f.querySelector('#ppFechar').addEventListener('click', () => { f.hidden = true; bN.hidden = false; });
@@ -7747,6 +7773,7 @@ async function pintarPontoPedidos(pre){
     const ate = P.tipo === 'atestado' ? f.querySelector('#ppAte').value : '';
     const hi = f.querySelector('#ppHi').value.trim(), hf = f.querySelector('#ppHf').value.trim(), varios = !!ate && ate > dia;
     if (!dia){ toast('Escolha o dia.', 'err'); return; }
+    if (P.tipo === 'esqueci' && !tb.value){ toast('Escolha qual batida faltou.', 'err'); tb.focus(); return; }   // S82 (issue 388)
     if (P.tipo === 'esqueci' && !ptHoraOk(hora)){ toast('Informe o horário (HH:MM).', 'err'); return; }
     if (P.tipo === 'atestado' && modoQtd && !qtdN()){ toast('Informe quantos dias (1 ou mais).', 'err'); return; }
     if (P.tipo === 'atestado' && modoQtd && qtdN() > 61){ toast('Atestado de mais de 60 dias: fale com o escritório.', 'err'); return; }
