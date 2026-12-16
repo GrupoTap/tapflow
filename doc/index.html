@@ -64,6 +64,8 @@ main{flex:1;overflow-y:auto;padding:16px 16px 48px}
 .abas .etapas button.on{background:var(--accent);color:#fff;border-color:var(--accent)}
 .abas .etapas button.on .n{background:#fff;color:var(--accent)}
 .abas .etapas button.on small{color:rgba(255,255,255,.85)}
+.abas .etapas small.conta{font-weight:700;color:var(--ink-2)}   /* E92 · issue 385: "N a preparar · M a assinar" */
+.abas .etapas button.on small.conta{color:#fff}
 .abas .abas2{display:flex;flex-wrap:wrap;align-items:center;gap:2px 4px;margin-top:6px;font-size:13px}
 .abas .abas2 .gt{font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--ink-3);margin:0 2px 0 6px}
 .abas .abas2 .gt.grp{margin-left:18px;position:relative}
@@ -264,7 +266,7 @@ table.afLeit input{width:72px} table.afLeit td,table.afLeit th{padding:3px 6px;t
 
 <script>
 'use strict';
-const VERSAO = 'TapDoc E91';   // E91 (S312 · issue 375): o tampo plano com nervuras (a PMTA pelo equipamento de referência: P_teste · 1,5·S / Sy; nada das nervuras).  E90 (S299 · issue 353): o desenho da assinatura do PLH sem o branco em volta e com 35 mm de largura (o carimbo em tamanho real) em todos os documentos
+const VERSAO = 'TapDoc E92';   // E92 (S316 · issue 385): a etapa 4 separa "a preparar" de "a assinar" e a lista marca "falta preparar" / "falta assinar"; o quadro do PDF alterna entre os documentos do vaso (issue 387).
 // S294 · VD6: como as telas chamam a empresa que emite (empresa.js); nunca o nome escrito aqui
 const EMPRESA = window.EmpresaDoc || {}, DA_EMPRESA = EMPRESA.certificado || 'da empresa', A_EMPRESA = EMPRESA.sujeito || 'a empresa';
 // E36 (S165 · 435): issue 30, Parte 2 — o Registro de Segurança (documentos-pdf.js D2): livro completo (termo de abertura, fabricante e caracterização, anotação) ou só a anotação, pela caixa "O cliente já tem a pasta (DataBook) deste vaso" (na revisão e na tela do laudo); o texto da anotação vem dos textos prontos aprovados pelo PLH (proposta s165); sai no "Aprovar e emitir", num PDF próprio, assinado com o token
@@ -503,7 +505,7 @@ async function telaListas(aba){
   $('tela').innerHTML = '<p class="muted">Carregando…</p>';
   // E55 (S215, issue 231): as cinco perguntas vão juntas (antes uma esperava a outra); cada contador trata o próprio erro
   const pRev = rpc('tf_insp_revisao_lista').then(r => { REV_LISTA = r || []; return r.filter(x => x.pode).length; }).catch(() => { REV_LISTA = []; return 0; });   // E8: as revisões que são suas
-  const pLaudo = rpc('tf_laudo_lista').then(r => r.filter(x => x.situacao === 'liberada' && !(x.laudo && x.laudo.situacao !== 'substituido')).length).catch(() => 0);   // E9: liberadas sem laudo
+  const pLaudo = rpc('tf_laudo_lista').then(r => lerSituacaoAssinar(r)).catch(() => ({ prep: new Set(), ass: new Set() }));   // E9 → E92 · issue 385: a preparar e a assinar
   const pCampo = rpc('tf_insp_em_campo_lista').catch(() => []);   // S141 · item 41 (417)
   const pTex = rpc('tf_laudo_textos_ver').then(r => (r.propostas || []).filter(x => x.situacao === 'pendente').length).catch(() => 0);   // S146 · item 79
   // E60 · issue 237 (FE16): as trocas a registrar (e, para o PLH, as anotações a preparar)
@@ -516,12 +518,12 @@ async function telaListas(aba){
   // E84 · issue 333 → E89 · issue 347 (S298): o menu em etapas. As quatro etapas do trabalho, numeradas e com o que cada uma é;
   // embaixo, menor, as pendências à parte e os cadastros. "Laudos" virou "Assinar e entregar"; as chaves das abas não mudaram.
   const ETAPAS = [['os','A preparar','vasos da OS antes de ir ao cliente', (L.os || []).length], ['campo','Em campo','a equipe está no cliente', CAMPO.length],
-                  ['rev','A revisar','o escritório confere o que veio do campo', nRev], ['laudos','Assinar e entregar','o PLH gera e assina os laudos e os certificados', nLaudo]];
+                  ['rev','A revisar','o escritório confere o que veio do campo', nRev], ['laudos','Assinar e entregar','o PLH gera e assina os laudos e os certificados', nLaudo.prep.size + nLaudo.ass.size, resumoAssinar(nLaudo)]];
   const GRUPOS_MENU = [['Pendências', [['conf','Laudos anteriores', (L.a_conferir || []).length], ['plh','Divergências graves', nPlh], ['trocas','Trocas', nTroca]]],
                        ['Cadastros', [['textos','Textos do laudo', nTex], ['inst','Instrumentos', 0], ['mat','Materiais', 0]]]];
   const bolha = n => n ? '<span class="bolha">' + n + '</span>' : '';
-  let h = '<div class="abas"><div class="etapas">' + ETAPAS.map(([k, r, d, n], i) => '<button data-a="' + k + '" class="' + (aba === k ? 'on' : '') + '"><span class="n">' + (i + 1) + '</span>'
-      + '<span class="tx"><span class="nome">' + r + bolha(n) + '</span><small>' + d + '</small></span></button>').join('') + '</div>'
+  let h = '<div class="abas"><div class="etapas">' + ETAPAS.map(([k, r, d, n, ex], i) => '<button data-a="' + k + '" class="' + (aba === k ? 'on' : '') + '"><span class="n">' + (i + 1) + '</span>'
+      + '<span class="tx"><span class="nome">' + r + bolha(n) + '</span><small>' + d + '</small>' + (ex ? '<small class="conta" id="etConta">' + esc(ex) + '</small>' : '') + '</span></button>').join('') + '</div>'
     + '<div class="abas2">' + GRUPOS_MENU.map(([g, L2], gi) => '<span class="gt' + (gi ? ' grp' : '') + '">' + g + ':</span>'
       + L2.map(([k, r, n]) => '<button data-a="' + k + '" class="' + (aba === k ? 'on' : '') + '"><span class="nome">' + r + '</span>' + bolha(n) + '</button>').join('')).join('') + '</div></div>';
   if (aba === 'rev') return abaRevisao(h);   // E8 · R05a
@@ -2276,6 +2278,11 @@ function avisarParaAssinar(itens){
 }
 /** Liga os botões "baixar" e os .zip de um pedaço da tela. */
 function ligarDownloads(cx, D, aviso){
+  // E92 · issue 387: "ver" abre o documento no quadro de baixo, com a fila para passar aos outros documentos do vaso
+  const vers = [...cx.querySelectorAll('[data-ver]')], filaVer = vers.map(b => ({ path: b.dataset.ver, nome: b.dataset.dlnome }));
+  vers.forEach((b, i) => b.addEventListener('click', () => U.semDuploEnvio(b, async () => {
+    try{ if (!$('ldVisor')) return baixarBytes(b.dataset.dlnome, new Blob([await baixar(b.dataset.ver)], { type:'application/pdf' }));
+      await trocaVisor(filaVer, i); $('ldVisor').scrollIntoView({ behavior:'smooth' }); }catch(e){ erro(e); } })));
   cx.querySelectorAll('[data-dl]').forEach(b => b.addEventListener('click', () => U.semDuploEnvio(b, async () => {
     try{ baixarBytes(b.dataset.dlnome, new Blob([await baixar(b.dataset.dl)], { type:'application/pdf' })); }catch(e){ erro(e); }
   })));
@@ -2493,8 +2500,9 @@ function cartaoDocsVaso(D, d, prep){
   const fa = faltaAssinarDe(D, v), nAss = S.linhas.filter(x => x.sit === 'assinatura').length;
   const temAssinado = S.linhas.some(x => x.sit === 'assinado');
   const linhas = S.linhas.concat(temAssinado ? [artArquivo(D)].filter(Boolean) : [], temAssinado ? instrumentosArquivos(D, v) : []);   // E44 · issue 85: o certificado do dia
-  const acao = x => x.sit === 'assinado' || x.tipo === 'art' || x.tipo === 'instrumento' ? btDl(x)
-    : x.sit === 'assinatura' && x.path ? '<button class="btn mini sec" data-dl="' + esc(x.path) + '" data-dlnome="' + esc(x.nome) + '" data-minuta="1">baixar a minuta</button>' : '';
+  const ver = x => x.path && (x.sit === 'assinado' || x.sit === 'assinatura') ? ' <button class="btn mini sec" data-ver="' + esc(x.path) + '" data-dlnome="' + esc(x.nome) + '">ver</button>' : '';   // E92 · issue 387
+  const acao = x => (x.sit === 'assinado' || x.tipo === 'art' || x.tipo === 'instrumento' ? btDl(x)
+    : x.sit === 'assinatura' && x.path ? '<button class="btn mini sec" data-dl="' + esc(x.path) + '" data-dlnome="' + esc(x.nome) + '" data-minuta="1">baixar a minuta</button>' : '') + ver(x);
   return '<h2>Documentos deste vaso</h2><div class="card" id="cxDocsVaso">' + faltaAssinarHtml(fa, 'ldFaltaAssinar') + '<div class="linha" style="justify-content:space-between;margin-bottom:6px"><span class="muted" id="docsAviso">'
     + (v.laudo && v.laudo.docs_juntos ? 'Laudo emitido antes da separação dos documentos: os certificados estão dentro do relatório.'
       : (nAss ? nAss + ' documento(s) com o PLH para assinar com o token (a minuta, sem a assinatura, só serve para conferir). ' : '')
@@ -5848,6 +5856,21 @@ function mostrarPdf(bytes, nome){
   $('ldBaixar').href = url; $('ldBaixar').download = nome; const ifr = cx.querySelector('iframe'); ifr.src = url + PDF_LARGURA;
   $('ldCheia').addEventListener('click', () => pdfTelaCheia(ifr, url));
 }
+// E92 · S316 · issue 387: o quadro mostrava só o 1º documento (depois de preparar, o Certificado 1) e não dava para passar aos outros.
+// trocaVisor(lista, i): mostra o documento i e, com mais de um, a fila "Ver no quadro" para alternar. Cada item é { nome, bytes }
+// ou { nome, path } (lido do armazenamento só quando escolhido). Os botões "ver" de "Documentos deste vaso" usam a mesma fila.
+const rotVisor = nome => String(nome || '').split(' - ')[0].replace(/\.pdf$/, '');
+async function trocaVisor(lista, i){
+  const x = lista[i]; if (!x) return;
+  if (!x.bytes && x.path) x.bytes = await baixar(x.path);
+  mostrarPdf(x.bytes, x.nome);
+  const cx = $('ldVisor'); if (!cx || lista.length < 2) return;
+  const div = document.createElement('div'); div.className = 'linha'; div.id = 'ldVisorDocs'; div.style.margin = '0 0 6px';
+  div.innerHTML = '<span class="muted">Ver no quadro (' + lista.length + '):</span>' + lista.map((y, j) => '<button type="button" class="btn mini ' + (j === i ? 'pri' : 'sec') + '" data-vis="' + j + '">' + esc(rotVisor(y.nome)) + '</button>').join('');
+  div.querySelectorAll('[data-vis]').forEach(b => b.addEventListener('click', () => U.semDuploEnvio(b, async () => {
+    try{ await trocaVisor(lista, Number(b.dataset.vis)); }catch(e){ erro(e); } })));
+  cx.insertBefore(div, cx.firstChild);
+}
 /** E35 · issue 30: os outros documentos do rascunho, para baixar (a minuta de cada um). */
 function mostrarDocs(docs, d, o){
   const cx = $('ldVisor'); if (!cx || !docs || !docs.length) return;
@@ -5874,6 +5897,33 @@ function buscaLaudo(x){
   if (x._tfBusca == null) x._tfBusca = semAcento([x.tag, x.cliente, x.os, x.laudo && x.laudo.numero, x.laudo && x.laudo.revisao ? 'rev ' + x.laudo.revisao : ''].filter(Boolean).join(' '));
   return x._tfBusca;
 }
+// E92 · S316 · issue 385: a etapa 4 separa o que falta PREPARAR (gerar os PDFs) do que falta ASSINAR (já preparado, espera o token).
+// Entra a inspeção "liberada" (aprovada pelo PLH; com tudo assinado ela passa a "assinada" e sai sozinha). Preparada: o laudo emitido
+// ou assinado, os certificados da aferição preparados (tf_insp_afericao_preparou) ou algum documento no pacote do PLH; a reaberta
+// que espera ser preparada de novo (tf_laudo_falta_revisao) volta para "a preparar". Sem o poder de PLH o pacote não vem: a Nota
+// Técnica do desenquadramento já preparada conta como "a preparar" para quem não é PLH.
+let SIT_ASS = { prep: new Set(), ass: new Set() };
+function situacaoAssinar(L, preparou, pac, rev){
+  const noPac = new Set((pac || []).map(x => x.inspecao_id)), deNovo = new Set((rev || []).map(x => x.inspecao_id));
+  const S = { prep: new Set(), ass: new Set() };
+  (L || []).forEach(x => {
+    if (x.situacao !== 'liberada') return;
+    const pronto = noPac.has(x.id) || !!(preparou || {})[x.id] || !!(x.laudo && ['emitido','assinado'].indexOf(x.laudo.situacao) >= 0);
+    (pronto && !deNovo.has(x.id) ? S.ass : S.prep).add(x.id);
+  });
+  return S;
+}
+/** pac: o pacote do PLH já lido (pacoteParaAssinar, com .revisao); sem ele, lê o que precisa (só o PLH alcança o pacote). */
+async function lerSituacaoAssinar(L, pac){
+  const ids = (L || []).filter(x => x.situacao === 'liberada').map(x => x.id);
+  const [prep, P, D, R] = await Promise.all([ids.length ? rpc('tf_insp_afericao_preparou', { p_ids: ids }).catch(() => ({})) : {},
+    pac ? pac : PLH ? rpc('tf_laudo_para_assinar').catch(() => []) : [],
+    pac || !PLH ? [] : rpc('tf_insp_docs_para_assinar').catch(() => []),
+    pac ? (pac.revisao || []) : PLH ? rpc('tf_laudo_falta_revisao').catch(() => []) : []]);
+  return situacaoAssinar(L, prep, (P || []).concat(D || []), R);
+}
+const resumoAssinar = S => [S.prep.size ? S.prep.size + ' a preparar' : '', S.ass.size ? S.ass.size + ' a assinar' : ''].filter(Boolean).join(' · ');
+const chipAssinar = id => SIT_ASS.prep.has(id) ? ' <span class="chip s-precisa_laudo">falta preparar</span>' : SIT_ASS.ass.has(id) ? ' <span class="chip s-pegar_cliente">falta assinar</span>' : '';
 function laudosListaHtml(L){
   const q = semAcento(LD_BUSCA).trim(), ps = q ? q.split(/\s+/) : [];
   const F = ps.length ? L.filter(x => ps.every(p => buscaLaudo(x).indexOf(p) >= 0)) : L, V = F.slice(0, LD_MOSTRA);
@@ -5884,7 +5934,7 @@ function laudosListaHtml(L){
          : soAfer(x.id) ? CHIP_AFER + '<div class="muted">certificados, sem laudo</div>'   // E59 · issue 242
          : x.laudo ? '<b>' + esc(x.laudo.numero) + (x.laudo.revisao ? ' Rev. ' + x.laudo.revisao : '') + '</b><div><span class="chip ' + (SIT_LAUDO[x.laudo.situacao] || ['', ''])[1] + '">' + esc((SIT_LAUDO[x.laudo.situacao] || [x.laudo.situacao])[0]) + '</span></div>'
          : '<span class="muted">não emitido</span>') + '</td><td data-r="Antes de emitir">'
-      + (soAfer(x.id) || desenqDe(x.id) ? '<span class="chip s-pronto">conferida</span>' : x.faltas ? '<span class="chip s-precisa_laudo">' + x.faltas + ' pendência(s)</span>' : '<span class="chip s-pronto">ok</span>') + '</td></tr>').join('') + '</table>'
+      + (soAfer(x.id) || desenqDe(x.id) ? '<span class="chip s-pronto">conferida</span>' : x.faltas ? '<span class="chip s-precisa_laudo">' + x.faltas + ' pendência(s)</span>' : '<span class="chip s-pronto">ok</span>') + chipAssinar(x.id) + '</td></tr>').join('') + '</table>'
     + '<div class="linha" style="margin-top:6px"><span class="muted" id="ldConta">' + V.length + ' de ' + F.length + (ps.length ? ' encontrada(s)' : '') + '</span>'
     + (F.length > V.length ? '<button class="btn mini sec" id="ldMais">Ver mais ' + Math.min(LD_PASSO, F.length - V.length) + '</button>' : '')
     + (L.length >= LD_LIMITE_BANCO && V.length === F.length ? '<span class="muted">A lista traz as ' + LD_LIMITE_BANCO + ' inspeções mais recentes; para uma mais antiga, abra pela OS (aba Preparação).</span>' : '') + '</div>';
@@ -5907,13 +5957,18 @@ async function abaLaudos(h){
     rpc('tf_laudo_prontuario_numeracao', { p_proximo: null }).catch(() => null),
     rpc('tf_laudo_numeros_cancelados').catch(() => [])]);   // E57 · LF-N3   // E37: o próximo P do mês   // E35 · issue 30: com os documentos
   if (!vigente(vez)) return;   // E48 · issue 65, item 11
+  SIT_ASS = await lerSituacaoAssinar(L, PLH ? PAC : null);   // E92 · issue 385
+  if (!vigente(vez)) return;
+  const resAss = resumoAssinar(SIT_ASS);
   h += '<div class="card"><div class="linha" style="justify-content:space-between"><div><b>Emissão oficial: ' + (cfg.oficial ? 'ligada' : 'desligada') + '</b>'
     + '<div class="muted">' + (cfg.oficial ? 'O número do laudo sai quando a Revisão 2 fecha; o PLH prepara o laudo para assinar.' : 'Piloto: sai só o rascunho, marcado "PILOTO", sem gastar número. Compare com o PDF do TapDoc antigo.')
     + ' Numeração automática de ' + String(cfg.mes).padStart(2, '0') + '/' + cfg.ano + ' (recomeça do 001 todo mês): próximo <b>' + esc(cfg.proximo_codigo || '') + '</b>'
     + (NP ? ' · prontuários: próximo <b>' + esc(NP.proximo_codigo) + '</b>' : '') + '.</div></div>'
     + (cfg.admin ? '<button class="btn" id="ldCfg">Configurar</button>' : '') + '</div></div>';
   h += cartaoDesenho(DES) + cartaoPacote(PAC) + cartaoCancelados(CAN);
-  h += '<div class="card"><h3>Inspeções liberadas e laudos</h3>' + (L.length ? '<input class="t" id="ldBusca" type="search" autocomplete="off" name="ldbusca_nofill" data-lpignore="true" data-1p-ignore readonly onfocus="this.removeAttribute(\'readonly\')"'
+  h += '<div class="card"><h3>Inspeções liberadas e laudos</h3>'
+    + (resAss ? '<p class="muted" id="ldResumo"><b>' + esc(resAss) + '.</b> "Falta preparar": abra o vaso e gere os documentos; depois eles vão para "Para assinar com o token". "Falta assinar": já estão no pacote do token.</p>' : '')
+    + (L.length ? '<input class="t" id="ldBusca" type="search" autocomplete="off" name="ldbusca_nofill" data-lpignore="true" data-1p-ignore readonly onfocus="this.removeAttribute(\'readonly\')"'
       + ' placeholder="Procurar por TAG, cliente, OS ou número do laudo" value="' + esc(LD_BUSCA) + '" style="max-width:420px"><div id="ldLista">' + laudosListaHtml(L) + '</div>'
     : '<p class="vazio">Nenhuma inspeção liberada ainda. A inspeção chega aqui depois da aprovação do PLH (aba A revisar).</p>') + '</div>';
   $('tela').innerHTML = h;
@@ -6328,7 +6383,7 @@ function ligarLaudoAfericao(){
       const docs = await gerarCertificadosAfer(d, { plh: d.plh, textosRegistro: await textosMinutaDe(d, 'registro_afericao', 's228a') });   // E60
       const nReg = docs.filter(x => x.tipo === 'registro').length;
       aviso('Rascunho pronto (' + (docs.length - nReg) + ' certificado(s)' + (nReg ? ' e o Registro de Segurança' : '') + ', sem a assinatura).');
-      if (docs.length){ mostrarPdf(docs[0].bytes, nomeArq(docs[0].tipo, { tag:d.vaso.tag, tap:d.vaso.numero_tap, cliente:clienteCurto(d), ordem:docs[0].ordem, total:docs[0].total }).replace(/\.pdf$/, ' (rascunho).pdf'));
+      if (docs.length){ await trocaVisor(docs.map(x => ({ bytes: x.bytes, nome: nomeArq(x.tipo, { tag:d.vaso.tag, tap:d.vaso.numero_tap, cliente:clienteCurto(d), ordem:x.ordem, total:x.total }).replace(/\.pdf$/, ' (rascunho).pdf') })), 0);   // E92 · issue 387
         mostrarDocs(docs.slice(1), d, { extra:'rascunho' }); }
     }catch(e){ aviso(''); erro(e); }
   }));
@@ -6354,7 +6409,7 @@ function ligarLaudoAfericao(){
       aviso('');
       U.toast(docs.length + ' documento(s) preparado(s)' + (docs.some(x => x.tipo === 'registro') ? ' (com o Registro de Segurança)' : '') + '. Assine com o token ou o gov.br (aba "Assinar e entregar" › Para assinar).' + (carimbo && carimbo.desenho_novo ? ' O desenho da sua assinatura é novo: confira no PDF antes de assinar.' : ''), 'ok');
       await recarregar();
-      if (docs.length) mostrarPdf(docs[0].bytes, nomeArq(docs[0].tipo, { tag:d.vaso.tag, tap:d.vaso.numero_tap, cliente:clienteCurto(d), ordem:docs[0].ordem, total:docs[0].total, paraAssinar:true }));
+      if (docs.length) await trocaVisor(docs.map(x => ({ bytes: x.bytes, nome: nomeArq(x.tipo, { tag:d.vaso.tag, tap:d.vaso.numero_tap, cliente:clienteCurto(d), ordem:x.ordem, total:x.total, paraAssinar:true }) })), 0);   // E92 · issue 387
     }catch(e){ aviso(''); erro(e); recarregar(); }
   }));
   const bs = $('ldAssinado'); if (bs) bs.addEventListener('click', () => { $('ldArqAss').value = ''; $('ldArqAss').click(); });
@@ -6616,8 +6671,10 @@ function ligarLaudo(){
       A('', 'anexos', 1);
       const docs = await gerarDocumentos(d, Object.assign({}, opcR, { imagens: g.imagens }), A); A.fim();   // E35 · issue 30 (DP3): a minuta de cada documento
       aviso(g.semFoto.length || g.semAnexo.length ? 'Rascunho pronto. ' + [g.semFoto.length ? g.semFoto.length + ' foto(s) não abriram' : '', g.semAnexo.length ? 'sem ' + g.semAnexo.join(' e ') : ''].filter(Boolean).join('; ') + '.' : 'Rascunho pronto (' + g.paginas + ' páginas).');
-      mostrarPdf(g.bytes, nomeLaudo(d, { extra: oficial ? 'rascunho' : 'piloto' }));
-      mostrarDocs(docs, d, { extra: oficial ? 'rascunho' : 'piloto' });
+      const ex = oficial ? 'rascunho' : 'piloto';   // E92 · issue 387: o relatório e cada documento na fila do quadro
+      await trocaVisor([{ bytes: g.bytes, nome: nomeLaudo(d, { extra: ex }) }].concat(docs.map(x => ({ bytes: x.bytes,
+        nome: nomeArq(x.tipo, { tag:d.vaso.tag, tap:d.vaso.numero_tap, cliente:clienteCurto(d), ordem:x.ordem, total:x.total }).replace(/\.pdf$/, ' (' + ex + ').pdf') }))), 0);
+      mostrarDocs(docs, d, { extra: ex });
     }catch(e){ if (e && e.refeito) return; A.fim(); aviso(''); erro(e); }
   }));
   // emitir: reserva o número (ou retoma) e grava o PDF feito da fotografia
@@ -6653,7 +6710,8 @@ function ligarLaudo(){
     U.toast('Laudo ' + L.numero + (L.revisao ? ' Rev. ' + L.revisao : '') + ' preparado: o relatório (' + g.paginas + ' páginas) e mais ' + docs.length + ' documento(s). Assine todos com o token ou o gov.br (aba "Assinar e entregar" › Para assinar).'
       + (carimbo && carimbo.desenho_novo ? ' O desenho da sua assinatura é novo: confira no PDF antes de assinar.' : ''), 'ok');   // E57 · LF-AS7 b
     await recarregar();
-    mostrarPdf(g.bytes, nomeLaudo(dd, { revisao: L.revisao, paraAssinar: true }));
+    await trocaVisor([{ bytes: g.bytes, nome: nomeLaudo(dd, { revisao: L.revisao, paraAssinar: true }) }].concat(docs.map(x => ({ bytes: x.bytes,   // E92 · issue 387
+      nome: nomeArq(x.tipo, { tag:dd.vaso.tag, tap:dd.vaso.numero_tap, cliente:clienteCurto(dd), ordem:x.ordem, total:x.total, revisao:L.revisao, paraAssinar:true }) }))), 0);
   };
   const be = $('ldEmitir'); if (be) be.addEventListener('click', () => U.semDuploEnvio(be, async () => {
     if ((d.faltas || []).length){ marcarProblema($('ldFaltas'), 'Falta para emitir: ' + d.faltas.length + ' item(ns) em "Antes de emitir" (Laudo).'); return; }   // E33 · issue 15
