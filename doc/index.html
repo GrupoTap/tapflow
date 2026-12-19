@@ -266,7 +266,7 @@ table.afLeit input{width:72px} table.afLeit td,table.afLeit th{padding:3px 6px;t
 
 <script>
 'use strict';
-const VERSAO = 'TapDoc E93';   // E93 (S318 · issue 390): "Apagar a ART" na preparação da OS e "não precisa" na OS só de aferição. E92 (S316 · issue 385): a etapa 4 separa "a preparar" de "a assinar" e a lista marca "falta preparar" / "falta assinar"; o quadro do PDF alterna entre os documentos do vaso (issue 387).
+const VERSAO = 'TapDoc E94';   // E94 (S322 · issue 276, P1 das caldeiras): na preparação, a caldeira ganha o selo "Caldeira" (com a categoria) e a "Ficha da caldeira" (481); o celular ainda não tem as telas dela (P2).
 // S294 · VD6: como as telas chamam a empresa que emite (empresa.js); nunca o nome escrito aqui
 const EMPRESA = window.EmpresaDoc || {}, DA_EMPRESA = EMPRESA.certificado || 'da empresa', A_EMPRESA = EMPRESA.sujeito || 'a empresa';
 // E36 (S165 · 435): issue 30, Parte 2 — o Registro de Segurança (documentos-pdf.js D2): livro completo (termo de abertura, fabricante e caracterização, anotação) ou só a anotação, pela caixa "O cliente já tem a pasta (DataBook) deste vaso" (na revisão e na tela do laudo); o texto da anotação vem dos textos prontos aprovados pelo PLH (proposta s165); sai no "Aprovar e emitir", num PDF próprio, assinado com o token
@@ -1706,6 +1706,7 @@ async function telaOS(os){
   // E59 · issue 242: quais vasos são "só aferição" (454). E61 · issue 256: na OS de contrato, o contrato, a ART dele e os dias de campo (457; null na OS comum)
   const [, CTR, , ESCO] = await Promise.all([lerSoAfericao(marc.map(v => v.inspecao.id)), rpc('tf_insp_os_contrato', { p_os: os }).catch(() => null),
     lerNr13((P.vasos || []).map(v => v.id)),   // E68 · issue 245 (P7): o selo "Fora da NR-13" e "A condição mudou"
+    lerCald((P.vasos || []).map(v => v.id)),   // E94 · issue 276 (481): as caldeiras da lista e a ficha delas (banco sem a 481: nada muda)
     rpc('tf_insp_escopo_os', { p_os: os }).catch(() => null)]);   // E77 · issue 321 (468): o que aferir em cada vaso vem dos itens da OS (banco sem a 468: nada muda)
   if (!vigente(vez)) return;
   const t05 = P.t05 || {}, vis = P.visita || {};
@@ -1846,6 +1847,7 @@ async function telaOS(os){
   }));
   ligarArt(os, P);
   $('tela').querySelectorAll('[data-nr13mudou]').forEach(b => b.addEventListener('click', () => janelaNr13Mudou(b.dataset.nr13mudou, b.dataset.tag, pintar)));   // E68 · P7
+  $('tela').querySelectorAll('[data-cald]').forEach(b => b.addEventListener('click', () => janelaCaldeira(b.dataset.cald, b.dataset.tag, pintar)));   // E94 · issue 276
   $('tela').querySelectorAll('[data-amb]').forEach(sl => sl.addEventListener('change', async () => {
     try{ await rpc('tf_insp_vaso_ambiente', { p_equip: sl.dataset.amb, p_ambiente: sl.value || null }); U.toast('Ambiente previsto gravado. O inspetor confirma no local.', 'ok'); }
     catch(e){ erro(e); }
@@ -2023,12 +2025,74 @@ function ligarEscopoOS(E){
     catch(e){ erro(e); pintar(); }
   })));
 }
+// ── E94 · S322 · issue 276 (481; desenho processos/caldeiras-desenho.md, P1): a caldeira na preparação ─────────────
+// A caldeira é o equipamento com o tipo "Caldeira" nos Cadastros (ou com a ficha gravada aqui). A ficha guarda o que o
+// relatório de hoje traz da plaqueta e da operação; a categoria (NR-13 13.4.1.1) e o prazo (13.4.4.4, sem SPIE) vêm do
+// banco. Pressões em MPa no banco (regra 4); aqui em bar, como no laudo. O celular ainda não tem as telas (P2).
+const CALD = new Map();
+async function lerCald(ids){
+  ids = [...new Set((ids || []).filter(Boolean))]; if (!ids.length) return;
+  try{ const r = await rpc('tf_insp_caldeira_ver', { p_ids: ids }); ids.forEach(i => CALD.delete(i)); (r || []).forEach(x => CALD.set(x.id, x)); }catch(e){}
+}
+function chipCald(eq){
+  const x = CALD.get(eq); if (!x) return '';
+  return ' <span class="chip s-provisorio" data-chipcald="' + esc(x.categoria || '') + '" title="Caldeira (NR-13, item 13.4)'
+    + (x.categoria ? ' · categoria ' + esc(x.categoria) + (x.prazo_meses ? ', próxima inspeção em ' + x.prazo_meses + ' meses' : '') : ' · categoria: falta a pressão de operação') + '">Caldeira'
+    + (x.categoria ? ' ' + esc(x.categoria) : '') + '</span>';
+}
+function avisoCald(eq){
+  const x = CALD.get(eq); if (!x) return '';
+  return '<div class="muted" data-avisocald="1" style="color:var(--warn)">Caldeira: o celular ainda não tem as telas da caldeira (vêm na próxima versão). Nesta inspeção, use o checklist de papel.</div>'
+    + ((x.faltam || []).length ? '<div class="muted">Ficha: falta ' + esc(x.faltam.join(', ')) + '</div>' : '');
+}
+const TIPOS_CALD = [['', '—'], ['flamotubular', 'Flamotubular'], ['aquatubular', 'Aquatubular'], ['mista', 'Mista']];
+const CAMPOS_CALD = [   // [chave, rótulo, tipo: t texto · n número · b bar (MPa no banco), dica]
+  ['fabricante', 'Fabricante', 't'], ['numero_serie', 'Nº de série', 't'], ['ano_fabricacao', 'Ano de fabricação', 'n'], ['codigo_construcao', 'Código de construção', 't', 'ex.: ASME Seção I'],
+  ['p_operacao_min_mpa', 'Pressão de operação, de (bar)', 'b'], ['p_operacao_max_mpa', 'Pressão de operação, até (bar)', 'b'], ['pmta_mpa', 'PMTA (bar)', 'b'], ['pressao_teste_mpa', 'Pressão de teste (bar)', 'b'],
+  ['fluido', 'Fluido', 't', 'ex.: vapor saturado'], ['volume_m3', 'Volume (m³)', 'n'], ['area_troca_m2', 'Área de troca (m²)', 'n'], ['producao_vapor_kgh', 'Produção de vapor (kg/h)', 'n'],
+  ['combustivel', 'Combustível', 't', 'ex.: lenha, gás natural'], ['passes', 'Nº de passes', 'n'], ['bombas_alimentacao', 'Nº de bombas de alimentação', 'n']];
+const numCald = v => { let t = String(v == null ? '' : v).trim(); if (t.indexOf(',') >= 0) t = t.replace(/\./g, '').replace(',', '.'); return t === '' ? null : Number(t); };   // 10,5 e 10.5 = dez e meio; 1.234,5 = mil
+function catCald(mpa){ return mpa == null || !isFinite(mpa) ? null : mpa >= 1.96 ? 'A' : mpa > 0.06 ? 'B' : null; }   // = tf__caldeira_categoria (481)
+function textoCatCald(mpa, recup){
+  const c = catCald(mpa);
+  if (mpa == null || !isFinite(mpa)) return 'Categoria: informe a pressão de operação (até).';
+  if (!c) return 'Até 60 kPa (0,6 bar): sem categoria pela NR-13 (13.4.1.1); o PLH avalia.';
+  return 'Categoria <b>' + c + '</b> (NR-13 13.4.1.1: A a partir de 19,6 bar) · próxima inspeção em <b>' + (recup ? 18 : 12) + ' meses</b> (13.4.4.4, sem SPIE' + (recup ? ', recuperação de álcalis' : '') + ').';
+}
+function janelaCaldeira(eq, tag, depois){
+  const x = CALD.get(eq) || {}, f = x.ficha || {};
+  const val = (k, t) => t === 'b' ? (f[k] == null ? '' : fmt(Number(f[k]) * 10, 3)) : t === 'n' ? (f[k] == null ? '' : fmt(f[k], 2)) : (f[k] || '');
+  const h = '<p class="muted" style="margin-top:0">Os dados da plaqueta e da operação, como no relatório de hoje. O inspetor confere em campo quando o celular tiver as telas da caldeira.</p>'
+    + '<label class="f">Tipo<select class="t" id="cdTipo">' + TIPOS_CALD.map(o => '<option value="' + o[0] + '"' + ((f.tipo_caldeira || '') === o[0] ? ' selected' : '') + '>' + o[1] + '</option>').join('') + '</select></label>'
+    + '<div class="g2" style="display:grid;grid-template-columns:1fr 1fr;gap:8px">' + CAMPOS_CALD.map(([k, r, t, dica]) => '<label class="f">' + esc(r)
+        + '<input class="t" id="cd_' + k + '" data-cdt="' + t + '"' + (t === 't' ? '' : ' inputmode="decimal"') + ' value="' + esc(val(k, t)) + '"' + (dica ? ' placeholder="' + esc(dica) + '"' : '') + '></label>').join('') + '</div>'
+    + '<label style="display:flex;gap:6px;align-items:center;margin:6px 0"><input type="checkbox" id="cdRecup"' + (f.recuperacao_alcalis ? ' checked' : '') + '> Caldeira de recuperação de álcalis</label>'
+    + '<label class="f">Observação<textarea class="t" id="cdObs" rows="2">' + esc(f.observacao || '') + '</textarea></label>'
+    + '<div class="card" id="cdCat" style="margin:8px 0 0">' + textoCatCald(f.p_operacao_max_mpa == null ? null : Number(f.p_operacao_max_mpa), !!f.recuperacao_alcalis) + '</div>'
+    + ((x.avisos || []).length ? '<div class="alerta" id="cdAvisos" style="margin-top:6px">' + x.avisos.map(a => '<div>' + esc(a) + '</div>').join('') + '</div>' : '')
+    + (f.gravado_em ? '<p class="muted" style="font-size:12px">Gravada por ' + esc(f.gravado_por_nome || '—') + ' em ' + dataBR(String(f.gravado_em).slice(0, 10)) + '.</p>' : '');
+  janela('Ficha da caldeira · ' + (tag || ''), h, [{ rotulo:'Cancelar' }, { rotulo:'Gravar', classe:'pri', acao:async () => {
+    const d = { tipo_caldeira: $('cdTipo').value || null, recuperacao_alcalis: $('cdRecup').checked, observacao: $('cdObs').value };
+    for (const [k, r, t] of CAMPOS_CALD){
+      const el = $('cd_' + k), v = el.value;
+      if (t === 't'){ d[k] = v; continue; }
+      const n = numCald(v);
+      if (n != null && !isFinite(n)){ marcarProblema(el, r + ': número inválido.'); return false; }
+      d[k] = n == null ? null : t === 'b' ? Math.round(n / 10 * 1e6) / 1e6 : n;
+    }
+    if (d.p_operacao_min_mpa != null && d.p_operacao_max_mpa != null && d.p_operacao_min_mpa > d.p_operacao_max_mpa){ marcarProblema($('cd_p_operacao_min_mpa'), 'A pressão de operação "de" é maior que a "até".'); return false; }
+    try{ const r = await rpc('tf_insp_caldeira_gravar', { p_equip: eq, p_dados: d }); if (r && r.id) CALD.set(r.id, r);
+      U.toast('Ficha da caldeira gravada' + (r && r.categoria ? ': categoria ' + r.categoria + '.' : '.'), 'ok'); if (depois) depois(); }
+    catch(e){ erro(e); return false; } } }]);
+  const atual = () => { const c = $('cdCat'); if (c) c.innerHTML = textoCatCald((n => n == null ? null : n / 10)(numCald($('cd_p_operacao_max_mpa').value)), $('cdRecup').checked); };
+  $('cd_p_operacao_max_mpa').addEventListener('input', atual); $('cdRecup').addEventListener('change', atual);
+}
 function tabelaVasos(lista, marcados){
   return '<table class="tv"><tr><th style="width:42px">Na OS</th><th>Vaso</th><th>Situação</th>' + (marcados ? '<th class="h-ins">Instruções para o campo</th>' : '') + '<th></th></tr>'
     + lista.map(v => {
       const ins = v.inspecao, emCampo = ins && ins.situacao !== 'em_preparo';
       return '<tr><td><input type="checkbox" class="ck" data-marca="' + esc(v.id) + '"' + (ins ? ' checked' : '') + (emCampo ? ' disabled title="Já começou em campo"' : '') + '></td>'
-        + '<td><b>' + esc(v.tag) + '</b>' + (ins && soAfer(ins.id) ? ' ' + CHIP_AFER : '') + (ins && desenqDe(ins.id) ? ' ' + CHIP_DESENQ : '') + chipNr13(v.id) + (v.nome ? '<div class="muted">' + esc(v.nome) + '</div>' : '') + '</td>'
+        + '<td><b>' + esc(v.tag) + '</b>' + (ins && soAfer(ins.id) ? ' ' + CHIP_AFER : '') + (ins && desenqDe(ins.id) ? ' ' + CHIP_DESENQ : '') + chipNr13(v.id) + chipCald(v.id) + (v.nome ? '<div class="muted">' + esc(v.nome) + '</div>' : '') + avisoCald(v.id) + '</td>'
         + '<td>' + (marcados ? (ins && soAfer(ins.id) && v.situacao === 'precisa_laudo' ? '<span class="chip s-pronto">sem laudo anterior (só aferição)</span>'
           : ins && desenqDe(ins.id) && ['precisa_laudo','em_conferencia'].indexOf(v.situacao) >= 0 ? '<span class="chip s-pronto">sem laudo anterior (desenquadramento)</span>' : chipSit(v.situacao)) : '<span class="chip s-fora">fora desta OS</span>')
         + (emCampo ? '<div class="muted">em campo</div>' : '')
@@ -2055,6 +2119,7 @@ function tabelaVasos(lista, marcados){
             + '</td>' : '')
         + '<td class="acoes" style="text-align:right;white-space:nowrap">' + (v.provisorio ? '<button class="btn mini sec" data-conf="' + esc(v.id) + '">Confirmar cadastro</button> ' : '')
         + (marcados && ins && ins.situacao === 'em_campo' ? '<button class="btn mini sec" data-tirar="' + esc(v.id) + '" data-tag="' + esc(v.tag) + '">Tirar da OS</button> ' : '')
+        + (CALD.has(v.id) ? '<button class="btn mini sec" data-cald="' + esc(v.id) + '" data-tag="' + esc(v.tag) + '">Ficha da caldeira</button> ' : '')   // E94 · issue 276
         + ((NR13.get(v.id) || {}).situacao === 'fora' ? '<button class="btn mini sec" data-nr13mudou="' + esc(v.id) + '" data-tag="' + esc(v.tag) + '">A condição mudou</button> ' : '')   // E68 · P7
         + (marcados ? '<button class="btn mini" data-abre="' + esc(v.id) + '">Laudo anterior ›</button>' : '') + '</td></tr>';
     }).join('') + '</table>';
