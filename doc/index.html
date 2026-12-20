@@ -266,7 +266,7 @@ table.afLeit input{width:72px} table.afLeit td,table.afLeit th{padding:3px 6px;t
 
 <script>
 'use strict';
-const VERSAO = 'TapDoc E95';   // E95 (S323 · issue 276, P2 das caldeiras): o aviso da caldeira na preparação diz que a coleta já é pelo celular (TapDoc 49); a revisão e o relatório próprios vêm nas próximas versões.
+const VERSAO = 'TapDoc E96';   // E96 (S324 · issue 276, P3 das caldeiras): a revisão da caldeira tem o quadro "3 · PMTA da caldeira" (casco PG-27.2.2, espelhos PG-46, avisos, categoria e prazo em meses) e o PLH aprova a PMTA adotada; o relatório próprio vem na próxima versão.
 // S294 · VD6: como as telas chamam a empresa que emite (empresa.js); nunca o nome escrito aqui
 const EMPRESA = window.EmpresaDoc || {}, DA_EMPRESA = EMPRESA.certificado || 'da empresa', A_EMPRESA = EMPRESA.sujeito || 'a empresa';
 // E36 (S165 · 435): issue 30, Parte 2 — o Registro de Segurança (documentos-pdf.js D2): livro completo (termo de abertura, fabricante e caracterização, anotação) ou só a anotação, pela caixa "O cliente já tem a pasta (DataBook) deste vaso" (na revisão e na tela do laudo); o texto da anotação vem dos textos prontos aprovados pelo PLH (proposta s165); sai no "Aprovar e emitir", num PDF próprio, assinado com o token
@@ -2042,7 +2042,7 @@ function chipCald(eq){
 }
 function avisoCald(eq){
   const x = CALD.get(eq); if (!x) return '';
-  return '<div class="muted" data-avisocald="1" style="color:var(--warn)">Caldeira: a coleta já é pelo celular (TapDoc 49). A revisão e o relatório próprios da caldeira vêm nas próximas versões: até lá, o relatório continua no Word.</div>'
+  return '<div class="muted" data-avisocald="1" style="color:var(--warn)">Caldeira: a coleta é pelo celular e a revisão, com a PMTA da caldeira, pelo TapDoc. O relatório próprio da caldeira vem na próxima versão: até lá, continua no Word.</div>'
     + ((x.faltam || []).length ? '<div class="muted">Ficha: falta ' + esc(x.faltam.join(', ')) + '</div>' : '');
 }
 const TIPOS_CALD = [['', '—'], ['flamotubular', 'Flamotubular'], ['aquatubular', 'Aquatubular'], ['mista', 'Mista']];
@@ -3767,7 +3767,10 @@ async function telaRevisao(id, manter){
   // E53: o giro das fotos (issue 220) e o mapa-3d.js antes de pintar: o quadro do mapa nasce pronto, sem empurrar a tela depois
   const pG = reler ? giroCarregar(id, true) : Promise.resolve(), pLib = libMapa(false).catch(() => null);   // ao gravar, o giro fica (o "Girar" atualiza sozinho)
   const pSo = reler ? lerSoAfericao([id]) : Promise.resolve();   // E59 · issue 242: o vaso só de aferição (454; ao gravar, fica o que já se sabia)
-  const [R, P, afs, M, TX, pasta, pront, qr] = await Promise.all([pR, pP, pAf, pM, pT, pPa, pPr, pQ, pG, pLib, pSo]);
+  // E96 (S324 · issue 276, P3 das caldeiras): a conta da PMTA da caldeira (483) e, só nela, a lista de materiais para escolher
+  const pC = rpc('tf_insp_caldeira_calc_ver', { p_id:id }).catch(() => null)
+    .then(c => c ? rpc('tf_insp_materiais_lista').then(L => ({ c, L:L || [] }), () => ({ c, L:[] })) : null);
+  const [R, P, afs, M, TX, pasta, pront, qr, , , , CD] = await Promise.all([pR, pP, pAf, pM, pT, pPa, pPr, pQ, pG, pLib, pSo, pC]);
   if (!vigente(vez) || vezR !== REV_VEZ) return;   // E48 · issue 65, item 11 e issue 67: outra tela (ou uma leitura mais nova) já está a caminho
   const v = (P.vasos || []).find(x => x.inspecao && x.inspecao.id === id);
   if (!v) throw new Error('O vaso desta inspeção não veio no pacote da OS.');
@@ -3781,6 +3784,7 @@ async function telaRevisao(id, manter){
   REV.afs = afs; REV.M = M;
   REV_TEXTOS = TX; REV_PRONTOS = TX.prontos || null;
   REV.pasta = pasta; REV.pront = pront; REV.qr = qr;
+  REV.cald = CD ? CD.c : null; REV.caldMat = CD ? CD.L : []; REV.caldEsc = (antAgora && antAgora.caldEsc) || {};   // E96 · a escolha do PLH digitada fica ao gravar
   if (desenqDe(id)) return pintarDesenqVer();   // E67 · issue 245, parte 1a: só o que o celular coletou (a conferência é a parte 1b)
   if (soAfer(id)) return pintarAfericaoConf();   // E59 · issue 242 (AF3, P3)
   pintarRevisao();
@@ -4077,6 +4081,51 @@ function revCab(k, t, direita){
   return '<div class="linha cfcab" data-cfcab="' + k + '" style="justify-content:space-between"><h3 style="margin:0">' + t + '</h3><span class="linha" style="gap:10px">' + (direita || '')
     + (e && e < 3 ? '<label class="okrev"><input type="checkbox" data-ok="' + k + '"' + (revOk(k) ? ' checked' : '') + (pode ? '' : ' disabled') + '> conferido</label>' : '') + '</span></div>';
 }
+// E96 (S324 · issue 276, P3 das caldeiras): o quadro "3 · PMTA da caldeira". O casco pelo ASME I PG-27.2.2 e cada espelho pelo
+// PG-46 (o banco faz a conta, 483); o escritório informa o material, o E e a margem C do casco e o passo máximo entre os estais de
+// cada espelho; o PLH escolhe a PMTA adotada (nunca acima da calculada) e o prazo em meses (NR-13 13.4.4.4). Fornalha e tubos: só registro.
+function revCaldHtml(pode, plhAprova, pr){
+  const C = REV.cald, k = C.calculo || {}, en = C.entradas || {}, res = C.resultado, ed = pode && !res, ps = en.passo_mm || {};
+  const n = (x, d) => x == null ? '—' : fmt(x, d == null ? 2 : d), mat = k.material || null;
+  let h = '<p class="muted" style="margin:0 0 8px">Conta pelo ASME I: o casco (PG-27.2.2) e cada espelho (PG-46, chapa estaiada). Vale a menor. A espessura é a menor leitura do CSV, menos a corrosão admissível.</p>';
+  if (ed){
+    const L = (REV.caldMat || []).filter(m => (m.forma || 'chapa') === 'chapa' || (mat && m.id === mat.id));
+    h += '<div class="linha" style="flex-wrap:wrap;gap:10px;align-items:flex-end">'
+      + '<label class="f" style="min-width:240px">Material do casco e dos espelhos<select class="t" id="cdMat"><option value="">—</option>'
+        + L.map(m => '<option value="' + esc(m.id) + '"' + (mat && mat.id === m.id ? ' selected' : '') + '>' + esc(m.especificacao) + ' · S ' + fmt(m.s_mpa, 1) + ' MPa' + (m.conferido ? '' : ' (sem conferir)') + '</option>').join('') + '</select></label>'
+      + '<label class="f" style="max-width:150px">E da junta do casco<input class="t" id="cdE" inputmode="decimal" placeholder="ex.: 0,85" value="' + (en.e_casco != null ? fmt(en.e_casco, 2) : '') + '"></label>'
+      + '<label class="f" style="max-width:150px">Margem C (mm)<input class="t" id="cdC" inputmode="decimal" placeholder="0" value="' + (en.c_mm != null ? fmt(en.c_mm, 2) : '') + '"></label>'
+      + (k.espelhos || []).map(x => '<label class="f" style="max-width:220px">Passo entre os estais, ' + esc(x.nome) + ' (mm)<input class="t" data-cdpasso="' + esc(x.componente_id) + '" inputmode="decimal" value="' + (ps[x.componente_id] != null ? fmt(ps[x.componente_id], 0) : '') + '"></label>').join('')
+      + '<button class="btn" id="cdGravar" type="button">Gravar e calcular</button></div>';
+  } else if (mat) h += '<p class="muted" style="margin:0 0 8px">Material: ' + esc(mat.especificacao) + ' · S ' + n(mat.s_mpa, 1) + ' MPa</p>';
+  const ca = k.casco || {};
+  h += '<table style="margin-top:8px"><tr><th>Parte</th><th>Regra</th><th>Dados</th><th>PMTA</th></tr>'
+    + '<tr><td><b>Casco</b></td><td>' + esc(ca.regra || '') + '<div class="muted">' + esc(ca.formula || '') + '</div></td><td>t ' + n(ca.t_mm) + ' mm (menor ' + n(ca.t_min_mm) + ' − corrosão ' + n(ca.corrosao_mm) + ') · D ' + n(ca.d_mm, 0) + ' mm · S ' + n(ca.s_mpa, 1) + ' MPa · E ' + n(ca.e) + ' · C ' + n(ca.c_mm) + ' mm · y 0,4</td><td><b>' + (ca.pmta_mpa != null ? pr(ca.pmta_mpa) : '—') + '</b></td></tr>'
+    + (k.espelhos || []).map(x => '<tr><td><b>' + esc(x.nome) + '</b></td><td>' + esc(x.regra || '') + '<div class="muted">' + esc(x.formula || '') + '</div></td><td>t ' + n(x.t_mm) + ' mm · passo ' + n(x.passo_mm, 0) + ' mm · S ' + n(x.s_mpa, 1) + ' MPa · C ' + n(x.c, 1) + '</td><td><b>' + (x.pmta_mpa != null ? pr(x.pmta_mpa) : '—') + '</b></td></tr>').join('')
+    + '<tr><td colspan="3"><b>PMTA calculada (a menor)</b></td><td><b id="cdCalc">' + (k.pmta_calc_mpa != null ? pr(k.pmta_calc_mpa) : '—') + '</b></td></tr></table>';
+  const o = k.outras || {};
+  h += '<p class="muted" style="margin:6px 0 0">' + esc(o.texto || '') + ' Fornalha: ' + n(o.fornalha_mm) + ' mm · tubos: ' + n(o.tubos_mm) + ' mm' + (o.tubulao_mm != null ? ' · tubulão: ' + n(o.tubulao_mm) + ' mm' : '') + '.</p>';
+  if ((k.faltam || []).length) h += '<div class="alerta falta" style="margin-top:8px"><b>Falta para a conta:</b><ul style="margin:4px 0 0;padding-left:18px">' + k.faltam.map(x => '<li>' + esc(x) + '</li>').join('') + '</ul></div>';
+  if ((k.avisos || []).length) h += '<div class="alerta" style="margin-top:8px"><b>Avisos:</b><ul style="margin:4px 0 0;padding-left:18px">' + k.avisos.map(x => '<li>' + esc(x) + '</li>').join('') + '</ul></div>';
+  h += '<p style="margin:8px 0 0">PMTA da ficha: <b>' + pr(k.pmta_ficha_mpa) + '</b> · operação máxima: <b>' + pr(k.p_operacao_max_mpa) + '</b> · <b>categoria ' + esc(k.categoria || '—') + '</b>'
+    + (k.prazo_meses ? ' · próxima inspeção de segurança periódica pela NR-13: <b>' + k.prazo_meses + ' meses</b> (' + dataBR(k.proxima) + ')' : '') + '</p>';
+  if (res){
+    h += '<div class="alerta ok" style="margin-top:8px"><b>Aprovada por ' + esc(res.aprovado_por_nome || '') + '</b> (' + quandoBR(res.aprovado_em) + '): PMTA adotada <b>' + pr(res.pmta_adotada_mpa) + '</b> ('
+      + ({ calculada:'a calculada', anterior:'a da ficha', outro:'outro valor' }[res.regra] || '') + ') · categoria ' + esc(res.categoria || '') + ' · próxima em ' + res.prazo_meses + ' meses (' + dataBR(res.proxima) + ')'
+      + (res.justificativa ? '<div class="muted">Justificativa: ' + esc(res.justificativa) + '</div>' : '') + '</div>';
+  } else if (plhAprova && k.pmta_calc_mpa != null){
+    const E = REV.caldEsc, regra = E.regra || 'calculada', ficha = k.pmta_ficha_mpa, u = CALC.unidadeDe(REV.v);
+    const prz = [k.prazo_meses].concat(k.pode_24 ? [24] : []).concat(k.prazo_meses === 18 ? [12] : []);
+    h += '<div class="linha" style="flex-wrap:wrap;gap:10px;align-items:flex-end;margin-top:10px"><label class="f" style="min-width:220px">PMTA adotada (o PLH)<select class="t" id="cdRegra">'
+      + '<option value="calculada"' + (regra === 'calculada' ? ' selected' : '') + '>a calculada (' + pr(k.pmta_calc_mpa) + ')</option>'
+      + (ficha != null && ficha <= k.pmta_calc_mpa + 1e-4 ? '<option value="anterior"' + (regra === 'anterior' ? ' selected' : '') + '>a da ficha (' + pr(ficha) + ')</option>' : '')
+      + '<option value="outro"' + (regra === 'outro' ? ' selected' : '') + '>outro valor…</option></select></label>'
+      + '<label class="f" style="max-width:170px"' + (regra === 'outro' ? '' : ' hidden') + ' id="cdValW">Valor (' + CALC.UNID_ROT[u] + ')<input class="t" id="cdVal" inputmode="decimal" value="' + esc(E.valor || '') + '"></label>'
+      + '<label class="f" style="max-width:190px">Próxima inspeção<select class="t" id="cdPrazo">' + prz.map(m => '<option value="' + m + '"' + (Number(E.prazo || k.prazo_meses) === m ? ' selected' : '') + '>' + m + ' meses' + (m === k.prazo_meses ? ' (NR-13)' : m === 24 ? ' (categoria A, 13.4.4.5)' : ' (menor, com justificativa)') + '</option>').join('') + '</select></label>'
+      + '<label class="f" style="flex:1;min-width:240px">Justificativa do PLH (outro valor, prazo menor ou abaixo da operação)<input class="t" id="cdJust" maxlength="500" value="' + esc(E.just || '') + '"></label></div>';
+  } else if (plhAprova) h += '<p class="alerta falta" style="margin-top:8px">Complete a conta para o PLH escolher a PMTA adotada.</p>';
+  return h;
+}
 function pintarRevisao(){
   const { R, v, prev } = REV, I = R.inspecao, eu = R.eu, e = I.etapa;
   const u = CALC.unidadeDe(v), pr = x => x == null ? '—' : fmt(CALC.deMPa(x, u), 2) + ' ' + CALC.UNID_ROT[u];
@@ -4232,13 +4281,14 @@ function pintarRevisao(){
     + revPlacaAlerta(recs) + revSugestoesHtml(recs, eu.pode) + '</div>';   // S148 · item 91
   h += revTextosHtml(eu.pode && e && e <= 3);   // S146 · item 79
   // S144 · item 70: prazo menor que o da norma (campo ou revisão)
-  h += revPrazoHtml(prev, eu.pode && e && e <= 3);
+  if (!REV.cald) h += revPrazoHtml(prev, eu.pode && e && e <= 3);   // E96: na caldeira, o prazo fica no quadro 3 (meses da NR-13)
   // S144 · item 77: o que vai anexado ao laudo, página por página
   h += revMapaHtml();   // S151 · issue 7: o mapa dos pontos em 3D
   h += revAnexosHtml();
   // 3 · PMTA
   const plhAprova = e === 3 && eu.pode;
-  h += cardConf('pmta') + cab('pmta', '3 · PMTA') + '<table><tr><th>Câmara</th><th>Operação</th><th>Calculada</th><th>Anterior</th><th>Plaqueta</th><th>Adotada</th></tr>'
+  if (REV.cald) h += cardConf('pmta') + cab('pmta', '3 · PMTA da caldeira') + revCaldHtml(eu.pode && e && e <= 3, plhAprova, pr) + '</div>';   // E96 · issue 276, P3
+  else h += cardConf('pmta') + cab('pmta', '3 · PMTA') + '<table><tr><th>Câmara</th><th>Operação</th><th>Calculada</th><th>Anterior</th><th>Plaqueta</th><th>Adotada</th></tr>'
     + prev.camaras.map(ck => {
         const k = ck.cam, calc = ck.governante ? ck.governante.pmta : null, ant = k.pmta_vigente_mpa;
         const esc0 = revEscolha(ck), px = REV.pext[k.id] || {};   // E45: a escolha num lugar só (revEscolha); a PMTA externa digitada fica (issue 58)
@@ -5429,6 +5479,17 @@ function ligarRevisao(){
     if (!await N.janela.confirmar('Tirar a recomendação?', '<p>' + esc((R.recomendacoes.find(x => x.id === b.dataset.rmrec) || {}).texto || '') + '</p>', 'Tirar', true)) return;
     try{ await rpc('tf_insp_recomendacao_remover', { p_id:id, p_rec:b.dataset.rmrec }); recarregar(); }catch(e){ erro(e); }
   }));
+  // E96 · a caldeira: gravar as entradas da conta e guardar a escolha do PLH
+  const bcd = $('cdGravar'); if (bcd) bcd.addEventListener('click', () => U.semDuploEnvio(bcd, async () => {
+    const ps = {}; T.querySelectorAll('[data-cdpasso]').forEach(x => { if (x.value.trim()) ps[x.dataset.cdpasso] = x.value.trim(); });
+    try{
+      REV.cald = await rpc('tf_insp_caldeira_calc_gravar', { p_id:id, p_ent:{ material_id:$('cdMat').value || null, e_casco:$('cdE').value.trim() || null, c_mm:$('cdC').value.trim() || null, passo_mm:ps } });
+      U.toast('Conta gravada.', 'ok'); recarregar();
+    }catch(e){ erro(e); }
+  }));
+  [['cdRegra','regra'], ['cdVal','valor'], ['cdPrazo','prazo'], ['cdJust','just']].forEach(([i, c]) => { const x = $(i); if (x) x.addEventListener('change', () => {
+    REV.caldEsc[c] = x.value; if (i === 'cdRegra') manterLugar(async () => pintarRevisao());
+  }); });
   // PMTA (PLH)
   const u = CALC.unidadeDe(REV.v), paraM = x => x == null ? null : Math.round(x * ({ 'bar':0.1, 'kgf/cm2':0.0980665, 'MPa':1, 'psi':0.00689476 })[u] * 1e4) / 1e4;
   // S141 · item 43 (417): a escolha fica guardada (a próxima etapa da revisão vê o que foi escolhido)
@@ -5481,6 +5542,18 @@ function ligarRevisao(){
       const pop = verm.map(tr => (tr.dataset.pk || '').split('|')).find(x => x[0] === 'pmta_op'), cx = pop && T.querySelector('[data-popcx="' + pop[1] + '"]');
       if (cx && verm.length === 1){ REV.abertos.pmta = true; marcarProblema(cx, 'Falta resolver em 3 · PMTA: corrija a pressão de operação ou escreva a justificativa do PLH.'); const ta = cx.querySelector('[data-pop]'); if (ta) ta.focus({ preventScroll:true }); return; }
       marcarProblema(verm, 'Falta resolver: 1 · O que o sistema confere (' + verm.length + ' em vermelho).'); return;
+    }
+    if (REV.cald){   // E96 · a caldeira: a PMTA adotada e o prazo em meses (o banco confere tudo de novo, 483)
+      const E = REV.caldEsc, k = REV.cald.calculo || {}, regra = E.regra || 'calculada', prazo = Number(E.prazo || k.prazo_meses);
+      const val = regra === 'outro' ? paraM(Number(String(E.valor || '').replace(',', '.')) || null) : null;
+      const adot = regra === 'calculada' ? k.pmta_calc_mpa : regra === 'anterior' ? k.pmta_ficha_mpa : val;
+      const d0 = new Date(k.data_inspecao + 'T12:00:00'), prx = new Date(d0.getFullYear(), d0.getMonth() + prazo, 1, 12);   // como o banco: o fim do mês mais curto fica no último dia (31/08 + 18 meses = 28/02)
+      prx.setDate(Math.min(d0.getDate(), new Date(prx.getFullYear(), prx.getMonth() + 1, 0).getDate()));
+      if (!await N.janela.confirmar('Aprovar e liberar', '<p>PMTA adotada da caldeira: <b>' + (adot != null ? esc(fmt(CALC.deMPa(adot, u), 2) + ' ' + CALC.UNID_ROT[u]) : '—') + '</b> · categoria <b>' + esc(k.categoria || '—') + '</b>.</p>'
+        + '<p>Próxima inspeção de segurança periódica: <b>' + prazo + ' meses</b> (' + prx.toLocaleDateString('pt-BR') + ')' + (prazo === k.prazo_meses ? ', o prazo da NR-13.' : '.') + '</p>'
+        + '<p class="muted">O relatório da caldeira continua no Word até a próxima versão.</p>', 'Aprovar')) return;
+      try{ await rpc('tf_insp_revisao_aprovar', { p_id:id, p_r:{ regra, valor_mpa:val, justificativa:E.just || null, prazo_meses:prazo } }); U.toast('Aprovada e liberada.', 'ok'); location.hash = 'aba=rev'; }catch(e){ problemaRev(e); }
+      return;
     }
     let r; try{ r = revMontarResultado(); }catch(e){ problemaRev(e); return; }
     // E45 · issue 60: quem aprova assim vê o que sai no laudo (e se o texto novo ainda espera a aprovação dele)
