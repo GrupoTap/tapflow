@@ -222,7 +222,7 @@ input.t.suspeita{border-color:var(--crit);background:var(--crit-soft);color:var(
 
 <script>
 'use strict';
-const VERSAO = 'TapDoc 48';   // 48 (S312 · issue 375): o "Tampo plano com nervuras" (a PMTA vem do equipamento de referência, que o escritório informa na revisão; nada das nervuras é medido). 47 (S298 · issue 349, sem SQL): "aba Eu" virou "Minha área" no aviso da participação; o modulos.js M5. 46 (S293 · issue 342, sem SQL): sem as linhas das versões antigas (o histórico fica no GitHub); nada muda na tela
+const VERSAO = 'TapDoc 49';   // 49 (S323 · issue 276, P2 das caldeiras): a caldeira no celular. Segue as telas do vaso (espelhos no lugar dos tampos, teste de pressão com a bomba) e ganha a tela "Caldeira": exame interno, alimentação e controle de nível, as válvulas (aferida pela Engetap, calibrada por terceiro ou sem calibração válida), a casa de caldeiras (13 perguntas) e o operador presente.
 // 405: uma linha curta com a faixa do material, para conferir com a plaqueta ou o certificado da chapa
 function linhaFaixa(m){
   if (!m || m.resist_min_mpa == null) return '';
@@ -815,6 +815,14 @@ async function lerSoAfer(){
     const pend = new Set(N.fila.listar({ tipo:'insp' }).filter(e => e.id.indexOf('desenq~') === 0 || e.id === 'desenq').map(e => e.grupo));
     (E.vasos || []).forEach(v => { if (v.inspecao && E.dq_local[v.inspecao.id] && !pend.has('insp|' + v.id)) delete E.dq_local[v.inspecao.id]; });
     salvar(); }catch(e){}
+  // TapDoc 49 · issue 276 (482): as caldeiras, com a ficha e o que já foi gravado na tela "Caldeira" (como o desenquadramento:
+  // o que este aparelho gravou fica enquanto está na fila; depois vale o do servidor). Banco sem a 482: nenhuma.
+  try{ const r = await N.api.rpc('tf_insp_caldeira_campo_ver', { p_ids: ids }); const m = {};
+    (Array.isArray(r) ? r : []).forEach(x => { m[x.id] = x; });
+    E.cald = m; E.cald_local = E.cald_local || {};
+    const pend = new Set(N.fila.listar({ tipo:'insp' }).filter(e => e.id.indexOf('cald~') === 0 || e.id === 'cald').map(e => e.grupo));
+    (E.vasos || []).forEach(v => { if (v.inspecao && E.cald_local[v.inspecao.id] && !pend.has('insp|' + v.id)) delete E.cald_local[v.inspecao.id]; });
+    salvar(); }catch(e){}
 }
 // ── TapDoc 38 · issue 245, parte 1a (desenho processos/desenquadramento-desenho.md, P1 e P2): o equipamento "Desenquadramento" ──
 // O escritório marca na preparação (um ou outro com o "só aferição"). Uma tela só; a conta sugere o motivo e quem decide é o PLH.
@@ -981,6 +989,181 @@ function telaDesenq(v){
     });
   }, 'click');
 }
+// ── TapDoc 49 · issue 276, P2 (desenho processos/caldeiras-desenho.md, aprovado em 19/12/2026): a caldeira ──
+// "Todas as premissas do vaso de pressão valem pra caldeira. Porém é uma caldeira." (Bruno): a caldeira segue as telas do vaso
+// (plaqueta, exame visual, acessórios, ultrassom, teste, fechamento) e ganha a tela "Caldeira" (CA3, itens 3, 4, 8, 9 e 10).
+// O escritório cadastra a caldeira (P1, 481); o celular pergunta à parte (tf_insp_caldeira_campo_ver, 482) e guarda no aparelho.
+// Banco sem a 482: nenhuma caldeira (as telas do vaso, como antes).
+const caldV = v => !!(v && v.inspecao && E && E.cald && E.cald[v.inspecao.id]);
+// As 13 perguntas da casa de caldeiras, na ordem do checklist (a mesma lista do servidor: tf__cald_casa_chaves)
+const CASA_CALD = [['cobertura', 'Existe cobertura?'],
+  ['manual', 'Existe manual de operação (em português, de fácil acesso, com partida e parada, rotina, emergência e segurança)?'],
+  ['luminarias', 'Existem luminárias de emergência?'], ['iluminacao', 'A iluminação é adequada?'],
+  ['isolamento', 'Os isolamentos térmicos estão em condições?'], ['bloqueio', 'Existem métodos de bloqueio para a calibração dos acessórios?'],
+  ['saidas', 'Ambiente fechado: tem duas saídas amplas, em direções distintas?'],
+  ['ventilacao', 'Tem ventilação permanente, com entradas de ar que não possam ser bloqueadas?'],
+  ['pintura', 'Existe a pintura da categoria?'], ['aterramento', 'Existe aterramento?'], ['manometro', 'Existe manômetro?'],
+  ['instrumentos', 'Os instrumentos estão em local de fácil acesso?'], ['treinados', 'Os operadores são treinados?']];
+const ITENS_VISUAL_CALD = ['Casco', 'Espelhos', 'Conexões', 'Base ou suporte', 'Aterramento'];
+const NOME_ESPELHO = { frontal:'Espelho dianteiro', traseiro:'Espelho traseiro' };
+const OPC_VALV = [['engetap', 'Aferida pela Engetap'], ['terceiro', 'Calibrada por terceiro'], ['sem', 'Sem calibração válida']];
+function caldDados(v){ const id = v.inspecao.id, loc = E.cald_local && E.cald_local[id]; return JSON.parse(JSON.stringify(loc || (E.cald[id] || {}).dados || {})); }
+const caldFicha = v => (E.cald[v.inspecao.id] || {}).ficha || {};
+const nomeValvCald = a => a.tag || a.marca || 'sem TAG';
+// as válvulas da caldeira, na ordem do servidor (ordem e id)
+const valvsCald = v => acessDe(v).filter(a => (a.tipo === 'valvula_seguranca' || a.tipo === 'valvula_alivio') && a.situacao !== 'ausente' && a.situacao !== 'retirado')
+  .sort((x, y) => (x.ordem || 0) - (y.ordem || 0) || cmpId(String(x.id).toLowerCase(), String(y.id).toLowerCase()));
+// CA-D5: a calibrada por terceiro e a sem calibração válida não pedem a aferição da Engetap (a mesma conta do tf__cald_valv_fora)
+const caldValvFora = (v, a) => caldV(v) && (a.tipo === 'valvula_seguranca' || a.tipo === 'valvula_alivio')
+  && ['terceiro', 'sem'].indexOf(((caldDados(v).valvulas || {})[a.id] || {}).opcao) >= 0;
+/** A bitola em polegadas ("1 1/4"" = 1,25); null se não der para ler. */
+function polegadas(s){
+  const t = String(s || '').replace(',', '.');
+  let m = t.match(/^\s*(?:(\d+)\s+)?(\d+)\/(\d+)/);
+  if (m) return (m[1] ? Number(m[1]) : 0) + Number(m[2]) / Number(m[3]);
+  m = t.match(/^\s*(\d+(?:\.\d+)?)/);
+  return m ? Number(m[1]) : null;
+}
+/** O que falta na tela "Caldeira": a mesma lista, ordem e texto da tf__insp_faltas_caldeira do servidor (482). */
+function faltasEnvioCald(v){
+  const f = [], d = caldDados(v), tx = (o, k) => String((o || {})[k] || '').trim(), i = v.inspecao || {};
+  if (!d.interno) f.push('Caldeira: exame interno, diga se foi feito.');
+  else if (d.interno === 'feito'){
+    if (!tx(d, 'interno_texto')) f.push('Caldeira: exame interno, escreva o que foi visto.');
+    if (!((i.fotos || []).some(x => x.item_ref === 'cald:interno'))) f.push('Caldeira: exame interno, tire pelo menos uma foto.');
+  } else if (!tx(d, 'interno_motivo')) f.push('Caldeira: exame interno, diga por que não foi feito.');
+  if (!d.alarme) f.push('Caldeira: teste do alarme de nível baixo sem resposta.');
+  else if (d.alarme !== 'funcionou' && !tx(d, 'alarme_obs')) f.push('Caldeira: teste do alarme de nível baixo, escreva a observação.');
+  if (!d.rearme) f.push('Caldeira: teste de rearme da bomba sem resposta.');
+  else if (d.rearme !== 'funcionou' && !tx(d, 'rearme_obs')) f.push('Caldeira: teste de rearme da bomba, escreva a observação.');
+  valvsCald(v).forEach(a => {
+    const nm = nomeValvCald(a), x = (d.valvulas || {})[a.id] || {};
+    if (!x.opcao) f.push('Caldeira: válvula "' + nm + '", escolha: aferida pela Engetap, calibrada por terceiro ou sem calibração válida.');
+    else if (x.opcao === 'terceiro'){
+      if (!tx(x, 'empresa') || !tx(x, 'certificado') || !x.data_calib || !x.validade || x.abertura_mpa == null)
+        f.push('Caldeira: válvula "' + nm + '", complete o certificado do terceiro (empresa, número, data, validade e abertura).');
+      if (!((i.fotos || []).some(y => y.item_ref === 'cald:cert:' + a.id))) f.push('Caldeira: válvula "' + nm + '", foto do certificado do terceiro.');
+    } else if (x.opcao === 'sem' && !tx(x, 'motivo')) f.push('Caldeira: válvula "' + nm + '", diga por que não tem calibração válida.');
+  });
+  const n = CASA_CALD.filter(([k]) => ['sim', 'nao', 'na'].indexOf((d.casa || {})[k]) < 0).length;
+  if (n) f.push('Caldeira: casa de caldeiras, ' + n + (n === 1 ? ' pergunta sem resposta.' : ' perguntas sem resposta.'));
+  if (!tx(d, 'operador')) f.push('Caldeira: nome do operador presente.');
+  if (i.teste && i.teste.realizado === true && !fotosDe(v, 'teste').length) f.push('Caldeira: teste de pressão, foto do manômetro durante o teste.');
+  return f;
+}
+function estCald(v){ const d = caldDados(v); return !Object.keys(d).length ? 'vazia' : faltasEnvioCald(v).length ? 'inc' : 'ok'; }
+const CALD_SEL = [[/exame interno/, '#cdInt'], [/alarme/, '#cdAlarme'], [/rearme/, '#cdRearme'], [/casa de caldeiras/, '#cdCasa'], [/operador/, '#cdOper']];
+function alvoFaltaCald(v, t){
+  if (/teste de pressão/.test(t)) return { tela:'teste', sel:'#tR' };
+  const m = t.match(/válvula "(.+?)"/);
+  if (m){ const a = valvsCald(v).find(x => nomeValvCald(x) === m[1]); return { tela:'caldeira', sel:a ? '[data-cv="' + a.id + '"]' : null }; }
+  const x = CALD_SEL.find(y => y[0].test(t)); return { tela:'caldeira', sel:x ? x[1] : null };
+}
+function gravarCald(v, d, repintar){
+  E.cald_local = E.cald_local || {}; E.cald_local[v.inspecao.id] = d; salvar(); mostrarSalvo();
+  enfileirar(v, 'cald', 'caldeira', { funcao:'tf_insp_caldeira_coleta_gravar', payload:{ p_id:v.inspecao.id, p_dados:d } });
+  if (repintar) pintar(); else pintarFaltasCald(v);
+}
+function faltasCaldHtml(v){
+  const f = faltasEnvioCald(v);
+  return f.length ? '<div class="alerta crit" id="cdFaltas"><b>Falta nesta tela</b><ul>' + f.map((x, k) => '<li>' + esc(x) + ' <button class="ir" data-cfalta="' + k + '">ir ›</button></li>').join('') + '</ul></div>'
+    : '<div class="alerta" style="background:var(--ok-soft);color:var(--ok)" id="cdFaltas"><b>Tela completa</b>Tudo o que é obrigatório nesta tela foi preenchido.</div>';
+}
+function pintarFaltasCald(v){ const el = $('cdFaltasBox'); if (!el) return; el.innerHTML = faltasCaldHtml(v); ligarFaltasCald(v); }
+function ligarFaltasCald(v){ const f = faltasEnvioCald(v); $('tela').querySelectorAll('[data-cfalta]').forEach(b => b.addEventListener('click', () => irFalta(v, f[Number(b.dataset.cfalta)]))); }
+function telaCaldeira(v){
+  titulo('Caldeira', v.tag);
+  const pode = ed(v), d = caldDados(v), fi = caldFicha(v), u = unidadeDe(v), hoje = new Date().toISOString().slice(0, 10);
+  const seg = (id, L, val, extra) => '<div class="seg" id="' + id + '"' + (extra || '') + '>' + L.map(([k, r]) => '<button data-k="' + esc(k) + '" class="' + (val === k ? 'on' : '') + '">' + esc(r) + '</button>').join('') + '</div>';
+  const area = (id, rot, val, ajuda) => '<label class="f">' + rot + (ajuda ? '<small>' + ajuda + '</small>' : '') + '<textarea class="t" id="' + id + '">' + esc(val || '') + '</textarea></label>';
+  let h = '<div class="alerta" style="background:var(--accent-soft);color:var(--accent-ink)"><b>Caldeira</b>O que é só da caldeira. A plaqueta, o exame visual, os acessórios, o ultrassom e o teste de pressão ficam nas telas de sempre.</div>';
+  // 3 · exame interno
+  h += '<div class="card" id="cdInt"><b>Exame interno</b><p class="muted" style="margin:2px 0 6px">Com os espelhos abertos.</p>' + seg('cdIntS', [['feito', 'Feito'], ['nao_feito', 'Não feito']], d.interno || null);
+  if (d.interno === 'feito') h += area('cdIntTx', 'O que foi visto', d.interno_texto, 'Tubos, espelhos, fornalha: incrustação, corrosão, deformação, vazamento…')
+    + '<p style="margin:10px 0 2px;font-weight:600">Fotos (pelo menos uma)</p>' + gradeFotos(v, 'geral', 6, null, 'cald:interno');
+  if (d.interno === 'nao_feito') h += area('cdIntMot', 'Por que não foi feito', d.interno_motivo);
+  h += '</div>';
+  // 4 · alimentação e controle de nível
+  h += '<div class="card"><b>Alimentação e controle de nível</b>'
+    + '<label class="f">Bombas de alimentação<small>' + (fi.bombas_alimentacao != null ? 'Na ficha: ' + fi.bombas_alimentacao + '. ' : '') + 'Quantas existem na caldeira.</small><input class="t" id="cdBombas" inputmode="numeric" value="' + esc(d.bombas == null ? '' : String(d.bombas)) + '"' + SEM_AUTO + '></label>';
+  if (d.bombas === 1 && Number(fi.area_troca_m2) > 50) h += '<div class="alerta">Área de troca acima de 50 m² com uma bomba só (NBR 12177-1, 6.9.2.1). O escritório confere.</div>';
+  h += '<div id="cdAlarme"><label class="f">Teste do alarme de nível baixo (abastecimento insuficiente)' + seg('cdAlS', [['funcionou', 'Funcionou'], ['falhou', 'Falhou'], ['nao_feito', 'Não feito'], ['nao_tem', 'Não tem alarme']], d.alarme || null) + '</label>'
+    + (d.alarme && d.alarme !== 'funcionou' ? area('cdAlObs', 'Observação', d.alarme_obs) : '') + '</div>';
+  h += '<div id="cdRearme"><label class="f">Teste de rearme da bomba' + seg('cdReS', [['funcionou', 'Funcionou'], ['falhou', 'Falhou'], ['nao_feito', 'Não feito']], d.rearme || null) + '</label>'
+    + (d.rearme && d.rearme !== 'funcionou' ? area('cdReObs', 'Observação', d.rearme_obs) : '') + '</div></div>';
+  // 8 · válvulas de segurança (CA-D5): uma escolha por válvula, sem opção marcada antes
+  const vs = valvsCald(v), pmta = Number(fi.pmta_mpa) || null;
+  h += '<div class="card"><b>Válvulas de segurança</b><p class="muted" style="margin:2px 0 6px">Para cada válvula, escolha uma opção. A lista vem da tela Acessórios.</p>';
+  if (!vs.length) h += '<p class="muted">Nenhuma válvula na lista. Cadastre em Acessórios.</p><button class="btn peq" data-irac="1">Ir para Acessórios</button>';
+  vs.forEach(a => {
+    const x = (d.valvulas || {})[a.id] || {};
+    h += '<div class="lugar" data-cv="' + esc(a.id) + '"><div class="lt"><b>' + esc(nomeValvCald(a)) + '</b>' + (a.conexao ? '<span class="chip">' + esc(a.conexao) + '</span>' : '') + '</div>'
+      + seg('cvS_' + a.id, OPC_VALV, x.opcao || null, ' data-cvs="' + esc(a.id) + '"');
+    if (x.opcao === 'engetap'){
+      h += '<p class="info" style="margin:6px 0 0">Afira na tela Acessórios (3 ciclos, lacre e fotos): sai o certificado com o número V.</p><button class="btn peq" data-irac="1">Ir para Acessórios</button>';
+      const pol = polegadas(a.conexao);
+      if (pol != null && pol > 1) h += '<div class="alerta">Conexão acima de 1": a proposta não inclui a calibração acima de 1". Confira com o escritório (não trava).</div>';
+    } else if (x.opcao === 'terceiro'){
+      const cp = (k, rot, extra) => '<label class="f">' + rot + '<input class="t" data-cvk="' + k + '" data-cva="' + esc(a.id) + '" value="' + esc(x[k] || '') + '"' + SEM_AUTO + (extra || '') + '></label>';
+      h += cp('empresa', 'Empresa que calibrou') + '<div class="lin"><div>' + cp('certificado', 'Nº do certificado') + '</div><div>' + cp('lacre', 'Lacre') + '</div></div>'
+        + '<div class="lin"><div>' + cp('data_calib', 'Data da calibração', ' type="date"') + '</div><div>' + cp('validade', 'Validade', ' type="date"') + '</div></div>'
+        + campoPressao('Pressão de abertura ajustada', 'cvP_' + a.id, x.abertura_mpa == null ? null : Number(x.abertura_mpa), u, pmta ? 'PMTA da ficha: ' + fmtP(pmta, u) + ' ' + UNID_ROT[u] : null);
+      if (pmta && x.abertura_mpa != null && Number(x.abertura_mpa) > pmta) h += '<div class="alerta crit">A pressão de abertura está acima da PMTA. Sai a recomendação de calibrar a válvula.</div>';
+      if (x.validade && x.validade < hoje) h += '<div class="alerta crit">Certificado vencido. Se não houver outro, escolha "Sem calibração válida".</div>';
+      h += '<p style="margin:10px 0 2px;font-weight:600">Foto do certificado (o PDF pode ser anexado depois, no escritório)</p>' + gradeFotos(v, 'acessorios', 2, null, 'cald:cert:' + a.id);
+    } else if (x.opcao === 'sem'){
+      h += '<label class="f">Motivo<small>Vencida, sem certificado ou ilegível. Sai a recomendação de calibrar a válvula.</small><textarea class="t" data-cvk="motivo" data-cva="' + esc(a.id) + '">' + esc(x.motivo || '') + '</textarea></label>';
+    }
+    h += '</div>';
+  });
+  h += '</div>';
+  // espessura mínima de fornalha, tubos e tubulão (CA6: registrada, sem conta nesta versão)
+  const es = d.esp || {}, campoEsp = (k, rot) => '<div><label class="f">' + rot + ' (mm)<input class="t" data-cde="' + k + '" inputmode="decimal" value="' + esc(es[k] == null ? '' : fmt(es[k], 2)) + '"' + SEM_AUTO + '></label></div>';
+  h += '<div class="card"><b>Espessura mínima: fornalha, tubos e tubulão</b><p class="muted" style="margin:2px 0 6px">O casco e os espelhos são medidos no Ultrassom. Aqui, só a menor leitura destas partes, se foram medidas (sem cálculo nesta versão).</p>'
+    + '<div class="lin">' + campoEsp('fornalha', 'Fornalha') + campoEsp('tubos', 'Tubos') + '</div><div class="lin">' + campoEsp('tubulao', 'Tubulão') + '<div></div></div></div>';
+  // 9 · casa de caldeiras
+  h += '<div class="card" id="cdCasa"><b>Casa de caldeiras</b><p class="muted" style="margin:2px 0 6px">Cada "Não" sugere a recomendação pronta no laudo.</p>';
+  CASA_CALD.forEach(([k, rot], n) => {
+    h += '<div style="margin:10px 0 0"><div style="font-size:14px;margin-bottom:4px">' + (n + 1) + '. ' + esc(rot) + '</div>' + seg('cdC_' + k, [['sim', 'Sim'], ['nao', 'Não'], ['na', 'Não se aplica']], (d.casa || {})[k] || null, ' data-casa="' + k + '"') + '</div>';
+  });
+  h += '</div>';
+  // 10 · operador e pendências
+  h += '<div class="card"><label class="f" id="cdOper">Operador presente<small>O nome de quem acompanhou. A assinatura é feita à mão no Registro de Segurança.</small><input class="t" id="cdOpTx" value="' + esc(d.operador || '') + '"' + SEM_AUTO + '></label>'
+    + area('cdPend', 'Pendências', d.pendencias, 'O que ficou para depois ou o que o escritório precisa saber.') + '</div>';
+  h += '<div id="cdFaltasBox">' + faltasCaldHtml(v) + '</div>';
+  $('tela').innerHTML = h;
+  ligarFotos(v, 'geral', () => 'Exame interno', 'cald:interno');
+  vs.forEach(a => ligarFotos(v, 'acessorios', () => 'Certificado da válvula ' + nomeValvCald(a), 'cald:cert:' + a.id));
+  $('tela').querySelectorAll('[data-irac]').forEach(b => { b.disabled = false; b.addEventListener('click', () => ir({ nome:'acessorios', vaso:v.id })); });
+  ligarFaltasCald(v);
+  if (!pode){ $('tela').querySelectorAll('input,select,textarea,.seg button').forEach(el => { el.disabled = true; }); somenteLeitura(); return; }
+  const novo = () => caldDados(v);
+  const segL = (id, fn) => { const el = $(id); if (el) el.querySelectorAll('[data-k]').forEach(b => b.addEventListener('click', () => fn(b.dataset.k))); };
+  segL('cdIntS', k => { const x = novo(); x.interno = k; gravarCald(v, x, true); });
+  segL('cdAlS', k => { const x = novo(); x.alarme = k; gravarCald(v, x, true); });
+  segL('cdReS', k => { const x = novo(); x.rearme = k; gravarCald(v, x, true); });
+  [['cdIntTx', 'interno_texto'], ['cdIntMot', 'interno_motivo'], ['cdAlObs', 'alarme_obs'], ['cdReObs', 'rearme_obs'], ['cdOpTx', 'operador'], ['cdPend', 'pendencias']]
+    .forEach(([id, k]) => ligar(id, el => { const x = novo(); x[k] = el.value.trim() || null; gravarCald(v, x); }));
+  ligar('cdBombas', el => { const n = numOuAviso(el, 0, 10, 'Bombas de alimentação'); if (n === undefined) return; const x = novo(); x.bombas = n == null ? null : Math.round(n); gravarCald(v, x, true); });
+  $('tela').querySelectorAll('[data-cde]').forEach(el => el.addEventListener('change', () => {
+    const n = numOuAviso(el, 0.01, 299, 'Espessura'); if (n === undefined) return;
+    const x = novo(); x.esp = Object.assign({}, x.esp || {}); if (n == null) delete x.esp[el.dataset.cde]; else x.esp[el.dataset.cde] = n; gravarCald(v, x); }));
+  $('tela').querySelectorAll('[data-casa]').forEach(s => s.querySelectorAll('[data-k]').forEach(b => b.addEventListener('click', () => {
+    const x = novo(); x.casa = Object.assign({}, x.casa || {}); x.casa[s.dataset.casa] = b.dataset.k; gravarCald(v, x, true); })));
+  const valv = (id, fn) => { const x = novo(); x.valvulas = Object.assign({}, x.valvulas || {}); x.valvulas[id] = Object.assign({}, x.valvulas[id] || {}); fn(x.valvulas[id]); return x; };
+  $('tela').querySelectorAll('[data-cvs]').forEach(s => s.querySelectorAll('[data-k]').forEach(b => b.addEventListener('click', async () => {
+    const id = s.dataset.cvs, atual = ((novo().valvulas || {})[id] || {});
+    if (atual.opcao === b.dataset.k) return;
+    const tinha = atual.opcao === 'terceiro' ? (atual.empresa || atual.certificado || atual.abertura_mpa != null) : atual.opcao === 'sem' ? (atual.motivo || '').trim() : false;
+    if (tinha && !(await trocarResposta(OPC_VALV.find(o => o[0] === b.dataset.k)[1], atual.opcao === 'terceiro' ? 'os dados do certificado' : 'o motivo'))) return;
+    gravarCald(v, valv(id, o => { Object.keys(o).forEach(k => delete o[k]); o.opcao = b.dataset.k; }), true);
+  })));
+  $('tela').querySelectorAll('[data-cvk]').forEach(el => el.addEventListener('change', () => {
+    const k = el.dataset.cvk, val = el.value.trim() || null;
+    gravarCald(v, valv(el.dataset.cva, o => { o[k] = val; }), k === 'validade');
+  }));
+  vs.forEach(a => ligarPressao('cvP_' + a.id, u, m => { gravarCald(v, valv(a.id, o => { o.abertura_mpa = m; }), true); }, 100, { positivo:true, rot:'Pressão de abertura' }));
+}
 const soAferV = v => !!(v && v.inspecao && E && (E.so_afer || []).indexOf(v.inspecao.id) >= 0);
 // TapDoc 36 · issue 255: o acessório fora do escopo da visita (o escritório desmarcou "Válvula" ou "Manômetro" na preparação). É a mesma conta da tf__insp_afer_no_escopo (457).
 const escopoAfer = v => { const x = soAferV(v) && E.afer_esc && E.afer_esc[v.inspecao.id]; return { valvula: !x || x.valvula !== false, manometro: !x || x.manometro !== false }; };
@@ -1062,7 +1245,7 @@ function pintar(){
   if (telaAtual.nome === 'vaso') return (v.inspecao && v.inspecao.situacao !== 'em_preparo') ? telaPainel(v) : telaCartao(v);
   const f = { plaqueta:telaPlaqueta, operacao:telaOperacao, componentes:telaComponentes, localizacao:telaLocal, laudo:telaLaudo,
              visual:telaVisual, acessorios:telaAcessorios, ultrassom:telaUltrassom, boroscopia:telaBoroscopia, teste:telaTeste,
-             fechamento:telaFechamento, previa:telaPrevia, afericao:telaAfericao, desenq:telaDesenq }[telaAtual.nome];
+             fechamento:telaFechamento, previa:telaPrevia, afericao:telaAfericao, desenq:telaDesenq, caldeira:telaCaldeira }[telaAtual.nome];
   if (f){ const r = f(v); aplicarMarca(v); return r; }   // S162 · issue 15
 }
 
@@ -1072,6 +1255,13 @@ function fotosDe(v, secao, item){ return ((v.inspecao && v.inspecao.fotos) || []
 // Os tampos seguem a posição do vaso; sem posição vale horizontal (como no servidor).
 function lugaresDe(v){
   const vt = v.posicao === 'vertical';
+  // TapDoc 49 · issue 276 (482): a caldeira tem os espelhos no lugar dos tampos e as fotos do checklist (CA4), na ordem do servidor
+  if (caldV(v)) return [{ lugar:'placa_fabricacao', secao:'plaqueta', rotulo:'Placa de fabricação' }, { lugar:'placa_tag', secao:'plaqueta', rotulo:'Placa de TAG' },
+    { lugar:'placa_categoria', secao:'plaqueta', rotulo:'Placa de categoria' }, { lugar:'espelho_dianteiro', secao:'geral', rotulo:'Espelho dianteiro' },
+    { lugar:'espelho_traseiro', secao:'geral', rotulo:'Espelho traseiro' }, { lugar:'acessorios_foco', secao:'geral', rotulo:'Caldeira focada nos acessórios' },
+    { lugar:'acessorios_detalhe', secao:'geral', rotulo:'Detalhe dos acessórios' }, { lugar:'registros', secao:'geral', rotulo:'Registros' },
+    { lugar:'conexoes', secao:'geral', rotulo:'Conexões' }, { lugar:'base', secao:'geral', rotulo:'Base de sustentação / aterramento' }]
+    .concat(v.inspecao && v.inspecao.pede_foto_medicao === true ? [{ lugar:'medicao_espessura', secao:'componentes', rotulo:'Medição de espessura' }] : []);
   return [{ lugar:'placa_fabricacao', secao:'plaqueta', rotulo:'Placa de fabricação' },
     { lugar:'placa_tag', secao:'plaqueta', rotulo:'Placa de TAG' },
     { lugar:'placa_categoria', secao:'plaqueta', rotulo:'Placa de categoria' },   // S149 · item 82 (a foto antiga "TAG e categoria" vale como a de TAG)
@@ -1152,8 +1342,11 @@ function estLaudo(v){
 }
 function est(itens){ const n = itens.filter(Boolean).length; return n === 0 ? 'vazia' : n === itens.length ? 'ok' : 'inc'; }
 const EST_ROT = { vazia:'vazia', inc:'incompleta', ok:'ok' };
-function estados(v){ return [estPlaqueta(v), estOperacao(v), estComp(v), estLocal(v), estLaudo(v), estVisual(v), estAcess(v), estUltra(v), estBoro(v), estTeste(v), estFech(v)]; }   // S149 · item 84: com a boroscopia
-const N_SECOES = 11;
+function estados(v){   // S149 · item 84: com a boroscopia; TapDoc 49 · issue 276: a caldeira, com a tela "Caldeira"
+  const e = [estPlaqueta(v), estOperacao(v), estComp(v), estLocal(v), estLaudo(v), estVisual(v), estAcess(v), estUltra(v), estBoro(v), estTeste(v), estFech(v)];
+  return caldV(v) ? e.concat(estCald(v)) : e;
+}
+const nSecoes = v => estados(v).length;
 function secoesOk(v){ return estados(v).filter(x => x === 'ok').length; }
 function alertas(v){
   const a = [];
@@ -1189,7 +1382,7 @@ function telaLista(){
       const sit = v.inspecao.situacao;
       chips.push(sit === 'em_campo' && desenqV(v) ? '<span class="chip ' + (faltasEnvio(v).length ? 'inc' : 'ok') + '">' + (faltasEnvio(v).length ? 'a completar' : 'pronta para enviar') + '</span>'
         : sit === 'em_campo' && soAferV(v) ? '<span class="chip ' + (faltasEnvio(v).length ? 'inc' : 'ok') + '">' + (faltasEnvio(v).length ? 'acessórios a completar' : 'pronta para enviar') + '</span>'
-        : sit === 'em_campo' ? '<span class="chip ' + (secoesOk(v) === N_SECOES ? 'ok' : 'inc') + '">' + secoesOk(v) + ' de ' + N_SECOES + ' seções</span>'
+        : sit === 'em_campo' ? '<span class="chip ' + (secoesOk(v) === nSecoes(v) ? 'ok' : 'inc') + '">' + secoesOk(v) + ' de ' + nSecoes(v) + ' seções</span>'
         : v.inspecao.nao_inspecionado_motivo ? '<span class="chip inc">não inspecionado</span>'
         : sit === 'enviada' ? '<span class="chip ok">enviada</span>'
         : sit === 'em_preparo' ? '<span class="chip ok">preparado pelo escritório</span>'
@@ -1281,6 +1474,9 @@ function telaCartao(v){
     $('comecar').addEventListener('click', () => { comecar(v); ir({ nome:'acessorios', vaso:v.id }, true); });
     return;
   }
+  // TapDoc 49 · issue 276 (P2): a caldeira segue as telas do vaso, com os espelhos no lugar dos tampos, e ganha a tela "Caldeira"
+  if (caldV(v)) h += '<div class="alerta" style="background:var(--accent-soft);color:var(--accent-ink)" id="cCald"><b>Caldeira</b>As telas de sempre, com os espelhos '
+    + 'no lugar dos tampos, e mais a tela "Caldeira": exame interno, alimentação e controle de nível, válvulas, casa de caldeiras e o operador presente.</div>';
   // S112 · C10: a posição vem antes de a lista de componentes nascer (os nomes dos tampos dependem dela)
   h += '<div class="card"><b>Posição do vaso</b><div class="seg" id="cPos">' + ['vertical','horizontal'].map(p => '<button data-p="' + p + '" class="' + (v.posicao === p ? 'on' : '') + '">' + p + '</button>').join('') +
        '</div><p class="muted" style="margin:6px 0 0">Define os nomes dos tampos e do costado (vertical: superior e inferior · horizontal: esquerdo e direito).</p></div>';
@@ -1320,7 +1516,7 @@ const tampo = t => ['eliptico','torisferico','hemisferico','conico','plano','pla
 function nomeAuto(v, c){
   let n = c.tipo === 'costado' ? (siglaReg(c) ? 'Costado ' + siglaReg(c) : 'Costado')
     : c.tipo === 'janela' ? 'Janela de visita' + (c.posicao ? ' ' + c.posicao : '')
-    : NOME_TAMPO[c.posicao] || ('Tampo' + (c.posicao ? ' ' + c.posicao : ''));
+    : (caldV(v) && NOME_ESPELHO[c.posicao]) || NOME_TAMPO[c.posicao] || ('Tampo' + (c.posicao ? ' ' + c.posicao : ''));   // TapDoc 49: os espelhos da caldeira
   const outros = compsAtivos(v).filter(x => x.id !== c.id).map(x => x.nome);
   if (outros.indexOf(n) >= 0){ let k = 2; while (outros.indexOf(n + ' (' + k + ')') >= 0) k++; n += ' (' + k + ')'; }
   return n;
@@ -1373,8 +1569,9 @@ function comecar(v){
   }
   if (!compsAtivos(v).length){
     const cam = ativas(v)[0].id, hz = v.posicao === 'horizontal';
-    [['costado','Costado',null], ['eliptico', hz ? 'Tampo esquerdo' : 'Tampo superior', hz ? 'esquerdo' : 'superior'],
-     ['eliptico', hz ? 'Tampo direito' : 'Tampo inferior', hz ? 'direito' : 'inferior']].forEach((x, i) => {
+    // TapDoc 49 · issue 276 (D5): a caldeira começa com o casco (o costado, com as regiões) e os dois espelhos
+    (caldV(v) ? [['costado','Costado',null], ['plano','Espelho dianteiro','frontal'], ['plano','Espelho traseiro','traseiro']] : [['costado','Costado',null], ['eliptico', hz ? 'Tampo esquerdo' : 'Tampo superior', hz ? 'esquerdo' : 'superior'],
+     ['eliptico', hz ? 'Tampo direito' : 'Tampo inferior', hz ? 'direito' : 'inferior']]).forEach((x, i) => {
       const c = { id:uid(), tipo:x[0], nome:x[1], posicao:x[2], camara_id:cam, nao_medir:false, ordem:i + 1, ativo:true };
       v.componentes.push(c);
       if (x[0] !== 'costado') gravarComp(v, c);
@@ -1420,15 +1617,18 @@ function telaPainel(v){
     la === 'sem_laudo' ? 'O vaso nunca teve laudo' : la === 'em_conferencia' ? 'Coletado, aguardando a conferência' : 'Fotos do laudo impresso, PDF ou "o cliente não tem"', estLaudo(v));
   // S79 · R03a
   const vis = v.inspecao.visual || [], nc = vis.filter(x => x.conforme === false).length;
-  h += sec('visual', 'Exame visual', nc ? nc + ' não conforme' + (nc > 1 ? 's' : '') : 'Fotos dos tampos, conexões e base; costado, tampos, conexões, base e aterramento', estVisual(v));
+  h += sec('visual', 'Exame visual', nc ? nc + ' não conforme' + (nc > 1 ? 's' : '') : caldV(v) ? 'Fotos dos espelhos, acessórios e registros; casco, espelhos, conexões, base e aterramento'
+    : 'Fotos dos tampos, conexões e base; costado, tampos, conexões, base e aterramento', estVisual(v));
   const acs = acessDe(v);
   h += sec('acessorios', 'Acessórios', acs.length ? acs.length + ' na lista' : 'Válvulas e manômetros, com lacre e foto', estAcess(v));
   const nMed = compsAtivos(v).filter(c => !c.nao_medir).length, nLid = compsAtivos(v).filter(c => !c.nao_medir && leiturasDe(v, c.id).length).length;
   h += sec('ultrassom', 'Ultrassom', nMed ? nLid + ' de ' + nMed + ' componentes medidos' : 'Medidor e espessuras por componente', estUltra(v));
   h += sec('boroscopia', 'Inspeção interna (boroscopia)', 'Foi feita? O que você viu (as imagens do boroscópio sobem no escritório)', estBoro(v));   // S149 · item 84
   h += sec('teste', 'Teste de pressão', 'Realizado ou o motivo', estTeste(v));
+  // TapDoc 49 · issue 276 (P2): a tela só da caldeira; a prévia do cálculo da caldeira vem na revisão (P3)
+  if (caldV(v)) h += sec('caldeira', 'Caldeira', 'Exame interno, alimentação, válvulas, casa de caldeiras e operador', estCald(v));
   h += sec('fechamento', 'Fechamento e envio', 'Observações, foto de capa e enviar', estFech(v));
-  h += '<h2>Cálculo</h2><button class="card secao" data-s="previa"><span class="sn">Prévia do cálculo<small>PMTA por câmara, categoria e prazos. Só informativa: o resultado oficial sai na revisão.</small></span><span class="est vazia">ver</span></button>';
+  if (!caldV(v)) h += '<h2>Cálculo</h2><button class="card secao" data-s="previa"><span class="sn">Prévia do cálculo<small>PMTA por câmara, categoria e prazos. Só informativa: o resultado oficial sai na revisão.</small></span><span class="est vazia">ver</span></button>';
   $('tela').innerHTML = h;
   $('tela').querySelectorAll('[data-s]').forEach(b => { if (b.dataset.s === 'previa') b.disabled = false; b.addEventListener('click', () => ir({ nome:b.dataset.s, vaso:v.id })); });
   ligarRecusa(v);
@@ -2568,6 +2768,7 @@ function faltasEnvio(v){
       .forEach(l => f.push('Acessório "' + (a.tag || a.marca || 'sem TAG') + '": foto da aferição (' + ({ bancada:'bancada montada', padrao:'manômetro padrão', instrumento:'instrumento em teste' })[l.item.split(':')[2]] + ') ou o motivo de não ter.'));
   });
   if (!i.ambiente) f.push('Localização: diga se o vaso fica em local fechado ou a céu aberto.');   // S94 · 410 (mesma ordem do servidor)
+  if (caldV(v)) faltasEnvioCald(v).forEach(x => f.push(x));   // TapDoc 49 · issue 276 (482): a tela "Caldeira", antes da capa
   if (!fotosDe(v, 'capa').length) f.push('Falta a foto de capa.');
   return f;
 }
@@ -2585,8 +2786,9 @@ function faltasEnvioAfer(v){
 }
 // S162 · issue 15: cada falta do envio leva até a tela e a parte com problema (o texto continua o mesmo do servidor)
 const ROT_TELA = { plaqueta:'Plaqueta', operacao:'Operação e câmaras', componentes:'Componentes', localizacao:'Localização', visual:'Exame visual', acessorios:'Acessórios',
-                   ultrassom:'Ultrassom', boroscopia:'Inspeção interna (boroscopia)', teste:'Teste de pressão', fechamento:'Fechamento e envio', laudo:'Laudo anterior' };
+                   ultrassom:'Ultrassom', boroscopia:'Inspeção interna (boroscopia)', teste:'Teste de pressão', fechamento:'Fechamento e envio', laudo:'Laudo anterior', caldeira:'Caldeira' };
 function alvoFalta(v, t){
+  if (/^Caldeira:/.test(t)) return alvoFaltaCald(v, t);   // TapDoc 49 · issue 276
   if (/^Desenquadramento:/.test(t)){ const x = DQ_SEL.find(y => y[0].test(t)); return { tela:'desenq', sel:x ? x[1] : null }; }   // TapDoc 38 · issue 245
   const acPor = (nome, fn) => acessDe(v).find(a => fn(a) === nome);
   let m = t.match(/^Foto "(.+?)"/);
@@ -2676,15 +2878,16 @@ const adiar2 = debounce((tipo, v, x) => {
 function telaVisual(v){
   titulo('Exame visual', v.tag);
   const i = v.inspecao;
-  if (!i.visual || !i.visual.length){ i.visual = ITENS_VISUAL.map((n, k) => ({ item:n, conforme:null, anomalia:null, ordem:k + 1 })); salvar(); }
+  if (!i.visual || !i.visual.length){ i.visual = (caldV(v) ? ITENS_VISUAL_CALD : ITENS_VISUAL).map((n, k) => ({ item:n, conforme:null, anomalia:null, ordem:k + 1 })); salvar(); }
   const pode = ed(v);
   // S140 · item 49: as 4 fotos de detalhe, com o lugar certo no laudo (obrigatórias: a foto ou o motivo)
   const lugV = lugaresDe(v).filter(l => l.secao === 'geral');   // S154: a da medição fica no Ultrassom
-  let h = '<div class="card"><b>Fotos de detalhe</b><p class="muted" style="margin:2px 0 0">Vão no laudo logo depois do exame visual, com estes nomes.</p>' + lugV.map(l => blocoLugar(v, l)).join('') + '</div>';
+  let h = '<div class="card"><b>Fotos de detalhe</b><p class="muted" style="margin:2px 0 0">Vão no laudo logo depois do exame visual, com estes nomes.'
+    + (caldV(v) ? ' Caldeira: fotos com o celular deitado (na horizontal, modo paisagem).' : '') + '</p>' + lugV.map(l => blocoLugar(v, l)).join('') + '</div>';
   h += '<p class="muted" style="margin:0 2px 10px">Não conforme pede a descrição e pelo menos uma foto. A conclusão do exame sai sozinha.</p>';
   i.visual.forEach((x, k) => {
     h += '<div class="card"><div class="ct" style="display:flex;align-items:center;gap:8px"><b style="flex:1">' + esc(x.item) + '</b>' +
-      (k >= ITENS_VISUAL.length && pode ? '<button class="btn peq perigo" data-vrm="' + k + '">Tirar</button>' : '') + '</div>' +
+      (k >= (caldV(v) ? ITENS_VISUAL_CALD : ITENS_VISUAL).length && pode ? '<button class="btn peq perigo" data-vrm="' + k + '">Tirar</button>' : '') + '</div>' +
       '<div class="seg" data-vis="' + k + '"><button data-c="1" class="' + (x.conforme === true ? 'on' : '') + '">Conforme</button>' +
       '<button data-c="0" class="' + (x.conforme === false ? 'on' : '') + '">Não conforme</button></div>';
     if (x.conforme === false){
@@ -2802,6 +3005,7 @@ function faltasAfericao(v){
   // TapDoc 36 · issue 255: fora do escopo não é cobrado. TapDoc 44 · issue 321 (a mesma conta da tf__insp_faltas_envio, 468): na
   // inspeção completa, o fora com a aferição começada pede terminar; o contratado só se dispensa por um defeito
   acessDe(v).filter(a => AFERIVEIS.includes(a.tipo) && (!foraEscopo(v, a) || (!soAferV(v) && !!afDe(v, a))) && a.situacao !== 'ausente' && a.situacao !== 'retirado'
+      && !caldValvFora(v, a)   // TapDoc 49 · issue 276 (482): a válvula da caldeira calibrada por terceiro ou sem calibração válida
       && (!(a.afericao_motivo || '').trim() || (modoOS && !casoDefeito(a.afericao_caso) && !afDe(v, a))))
     .sort((x, y) => (x.ordem || 0) - (y.ordem || 0)).forEach(a => {
       const af = afDe(v, a), r = af ? resultadoAf(v, a, af) : null;
@@ -3877,17 +4081,25 @@ function telaTeste(v){
   const i = v.inspecao, pode = ed(v), u = unidadeDe(v);
   const t = i.teste || (i.teste = { realizado:null });
   const pth = Math.max(0, ...ativas(v).map(c => c.pth_mpa || 0)) || null;
-  let h = '<div class="card"><b>Foi feito o teste de pressão?</b><div class="seg" id="tR"><button data-r="1" class="' + (t.realizado === true ? 'on' : '') + '">Sim</button>' +
+  // TapDoc 49 · issue 276 (CA-D2, D9): na caldeira, o teste de pressão com a bomba (até pouco mais da abertura das válvulas) ou o
+  // hidrostático, só quando o PLH pedir. Acima de 1,06 × PMTA, só o aviso (não trava).
+  const cald = caldV(v), pmtaC = cald ? Number(caldFicha(v).pmta_mpa) || null : null;
+  const TIPOS_T = cald ? [['caldeira','De pressão (bomba)'],['hidrostatico','Hidrostático']] : [['hidrostatico','Hidrostático'],['pneumatico','Pneumático'],['hidropneumatico','Hidropneumático']];
+  let h = (cald ? '<div class="alerta" style="background:var(--accent-soft);color:var(--accent-ink)"><b>Caldeira</b>A pressão sobe com a bomba de alimentação até um pouco acima da abertura das válvulas (varia). O hidrostático só quando o PLH pedir.</div>' : '')
+    + '<div class="card"><b>Foi feito o teste de pressão?</b><div class="seg" id="tR"><button data-r="1" class="' + (t.realizado === true ? 'on' : '') + '">Sim</button>' +
     '<button data-r="0" class="' + (t.realizado === false ? 'on' : '') + '">Não</button></div>';
   if (t.realizado === true){
-    h += '<label class="f">Tipo<div class="seg" id="tTipo">' + [['hidrostatico','Hidrostático'],['pneumatico','Pneumático'],['hidropneumatico','Hidropneumático']]
+    h += '<label class="f">Tipo<div class="seg" id="tTipo">' + TIPOS_T
       .map(x => '<button data-t="' + x[0] + '" class="' + (t.tipo === x[0] ? 'on' : '') + '">' + x[1] + '</button>').join('') + '</div></label>';
-    h += '<div class="lin"><div>' + campoPressao('Pressão do teste', 'tP', t.pressao_mpa, u, pth ? 'PTH da plaqueta: ' + fmt(deMPa(pth, u), 3) + ' ' + UNID_ROT[u] : null) + '</div><div>' +
+    const ajT = cald && t.tipo === 'caldeira' ? (pmtaC ? 'PMTA da ficha: ' + fmt(deMPa(pmtaC, u), 3) + ' ' + UNID_ROT[u] + '. ' : '') + 'Referência: a abertura das válvulas.'
+      : pth ? 'PTH da plaqueta: ' + fmt(deMPa(pth, u), 3) + ' ' + UNID_ROT[u] : null;
+    h += '<div class="lin"><div>' + campoPressao('Pressão do teste', 'tP', t.pressao_mpa, u, ajT) + '</div><div>' +
       campoNum('Duração (min)', 'tD', t.duracao_min, null, 'inputmode="numeric"') + '</div></div>';
+    if (cald && t.tipo === 'caldeira' && pmtaC && t.pressao_mpa > 1.06 * pmtaC) h += '<div class="alerta" id="tAcima">A pressão do teste passou de 1,06 × PMTA (' + fmt(deMPa(1.06 * pmtaC, u), 3) + ' ' + UNID_ROT[u] + '). Confira e anote o motivo no resultado ou nas pendências (não trava).</div>';
     h += '<label class="f">Resultado<div class="seg" id="tRes"><button data-x="aprovado" class="' + (t.resultado === 'aprovado' ? 'on' : '') + '">Aprovado</button>' +
       '<button data-x="reprovado" class="' + (t.resultado === 'reprovado' ? 'on' : '') + '">Reprovado</button></div></label>';
     if (t.resultado === 'reprovado') h += '<label class="f">O que reprovou<textarea class="t" id="tAn">' + esc(t.anomalia || '') + '</textarea></label>';
-    h += '<p style="margin:12px 0 0;font-size:13px;font-weight:600;color:var(--ink-2)">Fotos' + (t.resultado === 'reprovado' ? ' (obrigatória)' : '') + '</p>' + gradeFotos(v, 'teste', 3);
+    h += '<p style="margin:12px 0 0;font-size:13px;font-weight:600;color:var(--ink-2)">Fotos' + (cald ? ' (obrigatória: o manômetro durante o teste)' : t.resultado === 'reprovado' ? ' (obrigatória)' : '') + '</p>' + gradeFotos(v, 'teste', 3);
   } else if (t.realizado === false){
     const outro = t.motivo_nao && MOTIVOS_TESTE.indexOf(t.motivo_nao) < 0;
     h += '<label class="f">Motivo<select class="t" id="tMot"><option value="">—</option>' + MOTIVOS_TESTE.map(m => '<option' + (m === t.motivo_nao ? ' selected' : '') + '>' + esc(m) + '</option>').join('') +
@@ -3906,10 +4118,10 @@ function telaTeste(v){
     if (t.realizado === r) return;   // S174b · issue 48: tocar de novo em "Sim" não apaga a pressão, a duração e o resultado
     if (t.realizado != null && (t.realizado ? (t.pressao_mpa != null || t.duracao_min != null || t.resultado || (t.anomalia || '').trim()) : ((t.motivo_nao || '').trim() || t.th_fabricacao_comprovado))
         && !(await trocarResposta(r ? 'Sim' : 'Não', t.realizado ? 'a pressão, a duração e o resultado' : 'o motivo'))) return;
-    i.teste = { realizado:r, unidade_campo:u, tipo:r ? 'hidrostatico' : null, pressao_mpa:r ? pth : null }; mudou(); pintar();
+    i.teste = { realizado:r, unidade_campo:u, tipo:r ? (cald ? 'caldeira' : 'hidrostatico') : null, pressao_mpa:r && !cald ? pth : null }; mudou(); pintar();
   }));
   const tp = $('tTipo'); if (tp) tp.querySelectorAll('[data-t]').forEach(x => x.addEventListener('click', () => { t.tipo = x.dataset.t; mudou(); pintar(); }));
-  ligarPressao('tP', u, m => { t.pressao_mpa = m; t.unidade_campo = u; mudou(); }, 150);
+  ligarPressao('tP', u, m => { t.pressao_mpa = m; t.unidade_campo = u; mudou(); if (cald) pintar(); }, 150);
   ligar('tD', el => { const d = numOuAviso(el, 1, 1440, 'Duração'); if (d !== undefined){ t.duracao_min = d == null ? null : Math.round(d); mudou(); } });
   const tr = $('tRes'); if (tr) tr.querySelectorAll('[data-x]').forEach(x => x.addEventListener('click', async () => {
     if (t.resultado === x.dataset.x) return;
