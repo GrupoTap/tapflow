@@ -228,10 +228,11 @@ function textosCaldeira(M0, MC) {
   });
   return M;
 }
-/** A válvula calibrada por terceiro vale: certificado na validade no dia da inspeção e abertura até a PMTA adotada (a mesma regra do banco, 484). */
+/** A válvula calibrada por terceiro vale: certificado emitido até o dia da inspeção, na validade nesse dia, e abertura até a PMTA adotada (a mesma regra do banco, 484). */
 function terceiroValida(o, dataInsp, pmtaMpa) {
   o = o || {};
   return !!(o.validade && dataInsp && String(o.validade) >= String(dataInsp).slice(0, 10)
+    && (!o.data_calib || String(o.data_calib).slice(0, 10) <= String(dataInsp).slice(0, 10))   // certificado emitido depois da inspeção não vale
     && o.abertura_mpa != null && pmtaMpa != null && Number(o.abertura_mpa) <= Number(pmtaMpa) + 0.00005);
 }
 const CAL_CASA_REC = { aterramento: 'C3', cobertura: 'C11', manual: 'C12', luminarias: 'C13', iluminacao: 'C14', isolamento: 'C15', bloqueio: 'C16',
@@ -242,7 +243,7 @@ const numC = k => parseFloat(String(k).slice(1)) + (/b$/.test(k) ? 0.5 : 0);
  * As recomendações da caldeira (seção 9; desenho, seção 5: C1 a C20). ctx = { rec: os textos (bloco caldeira.rec), coleta,
  * acessorios:[{ id, tipo, situacao, afericao }], data, pmta (MPa), linhas:[recomendações escritas na revisão], ajustes:{ fora, textos } }.
  * Sempre: C1, C2, C4, C5, C6 e C7. Quando: C3 e C11 a C18 (casa de caldeiras = não), C9b (sem manômetro), C8 (manômetro não
- * aferido), C9 (reprovado), C10 (válvula sem calibração válida, de terceiro inválida ou reprovada), C19 (alarme falhou ou não
+ * aferido), C9 (reprovado), C10 (válvula sem calibração válida, de terceiro inválida, não aferida ou reprovada), C19 (alarme falhou ou não
  * existe), C20 (rearme falhou). As escritas na revisão vêm primeiro. Devolve [{ chave, texto, origem, marcada, prazo }].
  */
 function recsCaldeira(ctx) {
@@ -255,7 +256,8 @@ function recsCaldeira(ctx) {
   if (mans.some(a => a.afericao && a.afericao.resultado === 'reprovado')) cs.add('C9');
   acs.filter(a => a.tipo === 'valvula_seguranca' || a.tipo === 'valvula_alivio').forEach(a => {
     const o = VV[a.id] || {};
-    if (o.opcao === 'sem' || (o.opcao === 'terceiro' && !terceiroValida(o, ctx.data, ctx.pmta)) || (a.afericao && a.afericao.resultado === 'reprovado')) cs.add('C10'); });
+    const semResultado = o.opcao !== 'sem' && o.opcao !== 'terceiro' && (!a.afericao || ['aprovado', 'reprovado'].indexOf(a.afericao.resultado) < 0);   // aferição da Engetap não feita
+    if (o.opcao === 'sem' || (o.opcao === 'terceiro' && !terceiroValida(o, ctx.data, ctx.pmta)) || semResultado || (a.afericao && a.afericao.resultado === 'reprovado')) cs.add('C10'); });
   if (K.alarme === 'falhou' || K.alarme === 'nao_tem') cs.add('C19');
   if (K.rearme === 'falhou') cs.add('C20');
   const out = (ctx.linhas || []).map(r => ({ chave: 'r:' + r.id, texto: r.texto, origem: 'livre', marcada: true, prazo: r.prazo || null }));
