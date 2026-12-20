@@ -256,7 +256,7 @@ function recsCaldeira(ctx) {
   if (mans.some(a => a.afericao && a.afericao.resultado === 'reprovado')) cs.add('C9');
   acs.filter(a => a.tipo === 'valvula_seguranca' || a.tipo === 'valvula_alivio').forEach(a => {
     const o = VV[a.id] || {};
-    const semResultado = o.opcao !== 'sem' && o.opcao !== 'terceiro' && (!a.afericao || ['aprovado', 'reprovado'].indexOf(a.afericao.resultado) < 0);   // aferição da Engetap não feita
+    const semResultado = o.opcao !== 'sem' && o.opcao !== 'terceiro' && (!a.afericao || ['aprovado', 'reprovado'].indexOf(a.afericao.resultado) < 0);   // aferida pela casa, sem resultado
     if (o.opcao === 'sem' || (o.opcao === 'terceiro' && !terceiroValida(o, ctx.data, ctx.pmta)) || semResultado || (a.afericao && a.afericao.resultado === 'reprovado')) cs.add('C10'); });
   if (K.alarme === 'falhou' || K.alarme === 'nao_tem') cs.add('C19');
   if (K.rearme === 'falhou') cs.add('C20');
