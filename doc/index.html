@@ -266,7 +266,8 @@ table.afLeit input{width:72px} table.afLeit td,table.afLeit th{padding:3px 6px;t
 
 <script>
 'use strict';
-const VERSAO = 'TapDoc E96';   // E96 (S324 · issue 276, P3 das caldeiras): a revisão da caldeira tem o quadro "3 · PMTA da caldeira" (casco PG-27.2.2, espelhos PG-46, avisos, categoria e prazo em meses) e o PLH aprova a PMTA adotada; o relatório próprio vem na próxima versão.
+const VERSAO = 'TapDoc E97';   // E97 (S325 · issue 276, P4a das caldeiras): o Relatório de Inspeção da caldeira sai do sistema (modelo de 2026, seções 1 a 12), com os textos da proposta "Relatório de inspeção da caldeira" que o PLH aprova; os textos em branco (C9b, C11 a C20, 7.7 de terceiro e sem calibração) o PLH escreve depois.
+// antes: 'TapDoc E96';   // E96 (S324 · issue 276, P3 das caldeiras): a revisão da caldeira tem o quadro "3 · PMTA da caldeira" (casco PG-27.2.2, espelhos PG-46, avisos, categoria e prazo em meses) e o PLH aprova a PMTA adotada; o relatório próprio vem na próxima versão.
 // S294 · VD6: como as telas chamam a empresa que emite (empresa.js); nunca o nome escrito aqui
 const EMPRESA = window.EmpresaDoc || {}, DA_EMPRESA = EMPRESA.certificado || 'da empresa', A_EMPRESA = EMPRESA.sujeito || 'a empresa';
 // E36 (S165 · 435): issue 30, Parte 2 — o Registro de Segurança (documentos-pdf.js D2): livro completo (termo de abertura, fabricante e caracterização, anotação) ou só a anotação, pela caixa "O cliente já tem a pasta (DataBook) deste vaso" (na revisão e na tela do laudo); o texto da anotação vem dos textos prontos aprovados pelo PLH (proposta s165); sai no "Aprovar e emitir", num PDF próprio, assinado com o token
@@ -631,7 +632,7 @@ const TX_CONC = { us_ok:'ultrassom conforme', us_abaixo:'ultrassom abaixo da esp
   valv_nenhuma:'vaso sem válvula', boro_ok:'boroscopia sem anomalia', boro_nao:'boroscopia não feita', boro_anomalia:'boroscopia com anomalia',
   teste_ok:'teste hidrostático aprovado', teste_nao:'teste hidrostático não feito', teste_reprovado:'teste hidrostático reprovado',
   teste_desaconselhado:'teste hidrostático desaconselhado', visual_ok:'exame visual conforme', visual_nc:'exame visual não conforme' };
-const TX_SUB = { rec_regra:'11 · recomendação pronta', prazo_just:'13 · justificativa do prazo', referencias:'2 · referência', conc:'12 · conclusão', titulos:'Título' };
+const TX_SUB = { caldeira:'Caldeira', rec_regra:'11 · recomendação pronta', prazo_just:'13 · justificativa do prazo', referencias:'2 · referência', conc:'12 · conclusão', titulos:'Título' };
 const TX_ACESS = { manometro:'manômetro', manovacuometro:'manovacuômetro', valvula_seguranca:'válvula de segurança', valvula_alivio:'válvula de alívio',
   quebra_vacuo:'quebra-vácuo', valvula_pmta:'válvula acima da PMTA' };
 function legivel(t){ t = String(t || '').replace(/_/g, ' '); return t.charAt(0).toUpperCase() + t.slice(1); }
@@ -687,7 +688,8 @@ function txLinhaHtml(p, m, B, comMotivo){
     antes = '<i class="muted">(não existe)</i>'; depois = '<ins>' + esc(c.texto || '') + '</ins>' + (c.conc ? '\n\n<span class="muted">Conclusão (12): </span><ins>' + esc(c.conc) + '</ins>' : '');
   } else {
     nome = rotTexto(m.chave, B);
-    [antes, depois] = difPalavras(typeof m.antes === 'string' ? m.antes : '', typeof m.depois === 'string' ? m.depois : JSON.stringify(m.depois));
+    [antes, depois] = difPalavras(typeof m.antes === 'string' ? m.antes : '', typeof m.depois === 'string' ? m.depois : Array.isArray(m.depois) ? m.depois.join('\n') : JSON.stringify(m.depois));
+    if (m.depois === '') depois = '<i class="muted">(em branco: o PLH escreve depois, em "Propor mudança")</i>';   // E97 · S325: os textos da caldeira que o PLH escreve
   }
   const dec = m.decisao === 'aprovada' ? '<span class="chip s-pronto">aprovado · versão ' + esc(m.versao || '') + '</span>'
     : m.decisao ? '<span class="chip s-grave">recusado</span> <span class="muted">' + esc(m.motivo_recusa || '') + '</span>' : '';
@@ -2042,7 +2044,7 @@ function chipCald(eq){
 }
 function avisoCald(eq){
   const x = CALD.get(eq); if (!x) return '';
-  return '<div class="muted" data-avisocald="1" style="color:var(--warn)">Caldeira: a coleta é pelo celular e a revisão, com a PMTA da caldeira, pelo TapDoc. O relatório próprio da caldeira vem na próxima versão: até lá, continua no Word.</div>'
+  return '<div class="muted" data-avisocald="1" style="color:var(--warn)">Caldeira: a coleta é pelo celular e a revisão, com a PMTA da caldeira, pelo TapDoc. O Relatório de Inspeção da caldeira sai do sistema depois que o PLH aprovar os textos dele (Textos do laudo › "Relatório de inspeção da caldeira").</div>'
     + ((x.faltam || []).length ? '<div class="muted">Ficha: falta ' + esc(x.faltam.join(', ')) + '</div>' : '');
 }
 const TIPOS_CALD = [['', '—'], ['flamotubular', 'Flamotubular'], ['aquatubular', 'Aquatubular'], ['mista', 'Mista']];
@@ -2767,6 +2769,17 @@ async function textosMinutaDe(d, bloco, origem){
   if (d.modelo && d.modelo.blocos && d.modelo.blocos[bloco]) return null;
   try{ const T = await rpc('tf_laudo_textos_ver'); const x = ((T && T.propostas) || []).find(p => p.origem === origem && p.situacao === 'pendente');
     return x && window.DocumentosPDF ? DocumentosPDF.textosDaProposta(x.mudancas, bloco) : null; }catch(e){ return null; }
+}
+// E97 · S325 · issue 276 (P4a): a minuta do relatório da caldeira, com os textos da proposta s325 enquanto o PLH não aprova
+async function textosCaldeiraMinuta(d){
+  if (!d.caldeira || (d.modelo && d.modelo.blocos && d.modelo.blocos.caldeira)) return null;
+  try{ const T = await rpc('tf_laudo_textos_ver'); const x = ((T && T.propostas) || []).find(p => p.origem === 's325' && p.situacao === 'pendente');
+    if (!x) return null;
+    const out = {};
+    (x.mudancas || []).forEach(m => { const p = String(m.chave || '').split('.'); if (p[0] !== 'caldeira' || p.length < 2) return;
+      let o = out; for (let i = 1; i < p.length - 1; i++){ if (!o[p[i]] || typeof o[p[i]] !== 'object') o[p[i]] = {}; o = o[p[i]]; }
+      o[p[p.length - 1]] = m.depois; });
+    return out; }catch(e){ return null; }
 }
 async function textosRegistroMinuta(d){
   if (d.modelo && d.modelo.blocos && d.modelo.blocos.registro) return null;
@@ -5551,7 +5564,7 @@ function ligarRevisao(){
       prx.setDate(Math.min(d0.getDate(), new Date(prx.getFullYear(), prx.getMonth() + 1, 0).getDate()));
       if (!await N.janela.confirmar('Aprovar e liberar', '<p>PMTA adotada da caldeira: <b>' + (adot != null ? esc(fmt(CALC.deMPa(adot, u), 2) + ' ' + CALC.UNID_ROT[u]) : '—') + '</b> · categoria <b>' + esc(k.categoria || '—') + '</b>.</p>'
         + '<p>Próxima inspeção de segurança periódica: <b>' + prazo + ' meses</b> (' + prx.toLocaleDateString('pt-BR') + ')' + (prazo === k.prazo_meses ? ', o prazo da NR-13.' : '.') + '</p>'
-        + '<p class="muted">O relatório da caldeira continua no Word até a próxima versão.</p>', 'Aprovar')) return;
+        + '<p class="muted">O relatório da caldeira sai do sistema (aba Laudo), com os textos da caldeira aprovados pelo PLH.</p>', 'Aprovar')) return;
       try{ await rpc('tf_insp_revisao_aprovar', { p_id:id, p_r:{ regra, valor_mpa:val, justificativa:E.just || null, prazo_meses:prazo } }); U.toast('Aprovada e liberada.', 'ok'); location.hash = 'aba=rev'; }catch(e){ problemaRev(e); }
       return;
     }
@@ -5819,7 +5832,7 @@ function libsLaudo(){
     if (!window.pdfMake) await carregarScript('vendor/pdfmake.min.js?v=0.2.20');
     if (!window.pdfMake.vfs || !Object.keys(window.pdfMake.vfs).length) await carregarScript('vendor/vfs_fonts.js?v=0.2.20');
     if (!window.PDFLib) await carregarScript('vendor/pdf-lib.min.js?v=1.17.1');
-    if (!window.LaudoPDF) await carregarScript('laudo-pdf.js?v=S196');
+    if (!window.LaudoPDF) await carregarScript('laudo-pdf.js?v=S325');
     if (!window.DocumentosPDF) await carregarScript('documentos-pdf.js?v=D16');   // E35 · issue 30: o Resumo e os nomes dos arquivos
     if (!window.AssinaturaPDF) await carregarScript('assinatura-pdf.js?v=S221');
     return true;
@@ -6817,7 +6830,8 @@ function ligarLaudo(){
       const opcR = { marca: oficial ? 'MINUTA' + (NR && NR.numero ? ' ' + NR.numero : '') + ' — NÃO VALE COMO LAUDO' : 'PILOTO — NÃO VALE COMO LAUDO',
         variante: regVarianteDe(LD.pasta), textosRegistro: await textosRegistroMinuta(d),   // E36 · issue 30, Parte 2
         prontuario: await prontuarioMinuta(d, LD.pront),   // E37 · issue 30, Parte 3: a minuta do Prontuário (sem número)
-        textosPressao: await textosPressaoMinuta(d) };   // E45 · issue 60: a minuta do "não liberado para operar nessa pressão"
+        textosPressao: await textosPressaoMinuta(d),   // E45 · issue 60
+        textosCaldeira: await textosCaldeiraMinuta(d) };   // E97 · S325: a minuta da caldeira com a proposta s325   // E45 · issue 60: a minuta do "não liberado para operar nessa pressão"
       const g = await gerarLaudo(d, opcR, A);
       A('', 'anexos', 1);
       const docs = await gerarDocumentos(d, Object.assign({}, opcR, { imagens: g.imagens }), A); A.fim();   // E35 · issue 30 (DP3): a minuta de cada documento
