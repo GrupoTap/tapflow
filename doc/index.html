@@ -266,7 +266,8 @@ table.afLeit input{width:72px} table.afLeit td,table.afLeit th{padding:3px 6px;t
 
 <script>
 'use strict';
-const VERSAO = 'TapDoc E97';   // E97 (S325 · issue 276, P4a das caldeiras): o Relatório de Inspeção da caldeira sai do sistema (modelo de 2026, seções 1 a 12), com os textos da proposta "Relatório de inspeção da caldeira" que o PLH aprova; os textos em branco (C9b, C11 a C20, 7.7 de terceiro e sem calibração) o PLH escreve depois.
+const VERSAO = 'TapDoc E98';   // E98 (S327 · issue 276, P4b das caldeiras): o Resumo, o Registro de Segurança (com o operador presente e a assinatura dele), o fichário e a lombada da caldeira; a minuta junta as propostas pendentes da caldeira
+// antes: 'TapDoc E97';   // E97 (S325 · issue 276, P4a das caldeiras): o Relatório de Inspeção da caldeira sai do sistema (modelo de 2026, seções 1 a 12), com os textos da proposta "Relatório de inspeção da caldeira" que o PLH aprova; os textos em branco (C9b, C11 a C20, 7.7 de terceiro e sem calibração) o PLH escreve depois.
 // antes: 'TapDoc E96';   // E96 (S324 · issue 276, P3 das caldeiras): a revisão da caldeira tem o quadro "3 · PMTA da caldeira" (casco PG-27.2.2, espelhos PG-46, avisos, categoria e prazo em meses) e o PLH aprova a PMTA adotada; o relatório próprio vem na próxima versão.
 // S294 · VD6: como as telas chamam a empresa que emite (empresa.js); nunca o nome escrito aqui
 const EMPRESA = window.EmpresaDoc || {}, DA_EMPRESA = EMPRESA.certificado || 'da empresa', A_EMPRESA = EMPRESA.sujeito || 'a empresa';
@@ -2771,14 +2772,19 @@ async function textosMinutaDe(d, bloco, origem){
     return x && window.DocumentosPDF ? DocumentosPDF.textosDaProposta(x.mudancas, bloco) : null; }catch(e){ return null; }
 }
 // E97 · S325 · issue 276 (P4a): a minuta do relatório da caldeira, com os textos da proposta s325 enquanto o PLH não aprova
+// E98 · S327 (P4b): o bloco caldeira aprovado (se houver) + toda proposta pendente com chaves "caldeira." (s325, s326, s327: o
+// Registro da caldeira), para a minuta do relatório e do Registro. Sem proposta pendente, null (vale o bloco aprovado da fotografia).
 async function textosCaldeiraMinuta(d){
-  if (!d.caldeira || (d.modelo && d.modelo.blocos && d.modelo.blocos.caldeira)) return null;
-  try{ const T = await rpc('tf_laudo_textos_ver'); const x = ((T && T.propostas) || []).find(p => p.origem === 's325' && p.situacao === 'pendente');
-    if (!x) return null;
-    const out = {};
-    (x.mudancas || []).forEach(m => { const p = String(m.chave || '').split('.'); if (p[0] !== 'caldeira' || p.length < 2) return;
+  if (!d.caldeira) return null;
+  try{ const T = await rpc('tf_laudo_textos_ver');
+    const pend = ((T && T.propostas) || []).filter(p => p.situacao === 'pendente' && (p.mudancas || []).some(m => /^caldeira\./.test(String(m.chave || ''))));
+    if (!pend.length) return null;
+    const B = d.modelo && d.modelo.blocos && d.modelo.blocos.caldeira;
+    const out = B && typeof B === 'object' ? JSON.parse(JSON.stringify(B)) : {};
+    pend.sort((a, b) => String(a.proposto_em || '').localeCompare(String(b.proposto_em || ''))).forEach(x => (x.mudancas || []).forEach(m => {
+      const p = String(m.chave || '').split('.'); if (p[0] !== 'caldeira' || p.length < 2) return;
       let o = out; for (let i = 1; i < p.length - 1; i++){ if (!o[p[i]] || typeof o[p[i]] !== 'object') o[p[i]] = {}; o = o[p[i]]; }
-      o[p[p.length - 1]] = m.depois; });
+      o[p[p.length - 1]] = m.depois; }));
     return out; }catch(e){ return null; }
 }
 async function textosRegistroMinuta(d){
@@ -5833,7 +5839,7 @@ function libsLaudo(){
     if (!window.pdfMake.vfs || !Object.keys(window.pdfMake.vfs).length) await carregarScript('vendor/vfs_fonts.js?v=0.2.20');
     if (!window.PDFLib) await carregarScript('vendor/pdf-lib.min.js?v=1.17.1');
     if (!window.LaudoPDF) await carregarScript('laudo-pdf.js?v=S325');
-    if (!window.DocumentosPDF) await carregarScript('documentos-pdf.js?v=D16');   // E35 · issue 30: o Resumo e os nomes dos arquivos
+    if (!window.DocumentosPDF) await carregarScript('documentos-pdf.js?v=D17');   // E35 · issue 30: o Resumo e os nomes dos arquivos
     if (!window.AssinaturaPDF) await carregarScript('assinatura-pdf.js?v=S221');
     return true;
   })().catch(e => { LIBS = null; throw e; });
@@ -6287,7 +6293,7 @@ function cartaoCancelados(C){
 }
 // A4/A5: o pacote para o token (Assinador SERPRO, em lote) e a devolução dos assinados
 // E35 · issue 30 (DP4): o pacote leva todos os documentos técnicos (o relatório, o Resumo e os certificados), cada um num PDF
-function libDocs(){ return window.DocumentosPDF ? Promise.resolve(true) : carregarScript('documentos-pdf.js?v=D16').then(() => true, () => false); }
+function libDocs(){ return window.DocumentosPDF ? Promise.resolve(true) : carregarScript('documentos-pdf.js?v=D17').then(() => true, () => false); }
 /** O que falta assinar: os relatórios (tf_laudo_para_assinar) e os outros documentos (tf_insp_docs_para_assinar). insps: só dessas inspeções. */
 async function pacoteParaAssinar(insps){
   // E51 · issue 70: R = os laudos de inspeção reaberta e aprovada de novo, que esperam a revisão (não se assinam)
