@@ -266,7 +266,7 @@ table.afLeit input{width:72px} table.afLeit td,table.afLeit th{padding:3px 6px;t
 
 <script>
 'use strict';
-const VERSAO = 'TapDoc E98';   // E98 (S327 · issue 276, P4b das caldeiras): o Resumo, o Registro de Segurança (com o operador presente e a assinatura dele), o fichário e a lombada da caldeira; a minuta junta as propostas pendentes da caldeira
+const VERSAO = 'TapDoc E99';   // E99 (S332 · issue 414): o "Corrigir" do tampo na revisão troca também o tipo do tampo (banco 489)
 // antes: 'TapDoc E97';   // E97 (S325 · issue 276, P4a das caldeiras): o Relatório de Inspeção da caldeira sai do sistema (modelo de 2026, seções 1 a 12), com os textos da proposta "Relatório de inspeção da caldeira" que o PLH aprova; os textos em branco (C9b, C11 a C20, 7.7 de terceiro e sem calibração) o PLH escreve depois.
 // antes: 'TapDoc E96';   // E96 (S324 · issue 276, P3 das caldeiras): a revisão da caldeira tem o quadro "3 · PMTA da caldeira" (casco PG-27.2.2, espelhos PG-46, avisos, categoria e prazo em meses) e o PLH aprova a PMTA adotada; o relatório próprio vem na próxima versão.
 // S294 · VD6: como as telas chamam a empresa que emite (empresa.js); nunca o nome escrito aqui
@@ -3543,7 +3543,13 @@ function eMinDe(v, c){
     const g = geoDe(v, c);
     const e = MotorNR13.espessuraMinima(g, k.p_operacao_max_mpa, Number(m.s_mpa), g.E);
     return { valor: Math.max(e, 1.5) + (Number(v.corrosao_mm) || 0), padrao:g.padrao };
-  }catch(e){ return { erro:e.message }; }
+  }catch(e){ return { erro:msgConta(c, e) }; }
+}
+// E99 · issue 414: sem o texto interno da conta ("Valor inválido ou ausente para Pref: undefined"): o que falta, em português
+function msgConta(c, e){
+  const msg = String((e && e.message) || e);
+  if (c && c.tipo === 'plano_nervurado' && /(Pref|tRef|Sy)\b|referência/.test(msg)) return 'falta a referência do teste: preencha em "3 · PMTA" › "E e geometria dos componentes" › Corrigir';
+  return msg.replace(/^Valor inválido ou ausente para /, 'falta ').replace(/: (undefined|null|NaN|0)$/, '');
 }
 
 
@@ -3575,7 +3581,7 @@ function previa(v){
           const rc = res.componentes[0];
           x.eMin = rc.eMin; x.pmta = rc.pmtaMPa; x.abaixo = rc.abaixoDaMinima;
           g.padrao.forEach(p => padrao.add(c.nome));
-        }catch(e){ x.erro = e.message; }
+        }catch(e){ x.erro = msgConta(c, e); }   // E99 · issue 414
       }
       ck.comps.push(x);
     });
@@ -4568,7 +4574,9 @@ document.addEventListener('change', ev => {
 }, true);
 const MAPA_TAMPOS = ['eliptico', 'torisferico', 'hemisferico', 'conico', 'plano'];
 // E91 · issue 375: no desenho, o tampo plano com nervuras é um tampo plano (o mapa-3d.js não muda: a assinatura dos mapas fica a mesma)
-const mapaTipo = cs => (cs || []).map(c => c && c.tipo === 'plano_nervurado' ? Object.assign({}, c, { tipo:'plano' }) : c);
+// E99 · issue 414 (Bruno, 21/12): o desenho é o mesmo, mas o texto diz "plano com nervuras" (a conta não é a do plano)
+const MAPA_NERV = new Set(), tipoNomeMapa = t => t && t.id && MAPA_NERV.has(t.id) ? 'plano com nervuras' : (t && t.tipo_nome) || '';
+const mapaTipo = cs => (cs || []).map(c => { if (c && c.tipo === 'plano_nervurado'){ if (c.id) MAPA_NERV.add(c.id); return Object.assign({}, c, { tipo:'plano' }); } return c; });
 /** As regiões que têm leitura (o desenho só marca essas); sem nenhuma leitura, todas. */
 function mapaRegioes(posicao, comps, leituras){
   comps = mapaTipo(comps);
@@ -4718,8 +4726,8 @@ async function ligarMapa(){
   // decisão 9: medida × calculada, por tampo
   if (O0.tampos.length) h += '<table style="margin-top:12px" id="mpQuadro"><tr><th>Altura do tampo</th><th>Tipo</th><th>Calculada (mm)</th><th>Medida (mm)</th><th>Diferença</th><th>No desenho (mm)</th></tr>'
     + O0.tampos.slice().reverse().map(t => t.do_modelo   // S152: tampo que só existe no modelo (o vaso não tem o componente): não se edita aqui
-      ? '<tr data-mptampo="' + esc(t.id) + '"><td><b>' + esc(t.rotulo) + '</b> (' + t.sigla + ')</td><td>' + esc(t.tipo_nome) + ' <span class="muted">(do modelo)</span></td><td data-mpcalc></td><td>—</td><td data-mpdif></td><td>' + esc(fmt(t.h_uso, 1)) + '</td></tr>'
-      : '<tr data-mptampo="' + esc(t.id) + '"><td><b>' + esc(t.rotulo) + '</b> (' + t.sigla + ')</td><td>' + esc(t.tipo_nome) + '</td><td data-mpcalc></td>'
+      ? '<tr data-mptampo="' + esc(t.id) + '"><td><b>' + esc(t.rotulo) + '</b> (' + t.sigla + ')</td><td>' + esc(tipoNomeMapa(t)) + ' <span class="muted">(do modelo)</span></td><td data-mpcalc></td><td>—</td><td data-mpdif></td><td>' + esc(fmt(t.h_uso, 1)) + '</td></tr>'
+      : '<tr data-mptampo="' + esc(t.id) + '"><td><b>' + esc(t.rotulo) + '</b> (' + t.sigla + ')</td><td>' + esc(tipoNomeMapa(t)) + '</td><td data-mpcalc></td>'
       + '<td><input class="t" style="width:110px;margin:0" inputmode="decimal" data-mpmed="' + esc(t.id) + '" value="' + esc(fmt(t.h_med, 1)) + '"' + des + '></td><td data-mpdif></td>'
       + '<td><input class="t" style="width:110px;margin:0" inputmode="decimal" data-mpdes="' + esc(t.id) + '" value="' + esc(fmt(t.h_cor, 1)) + '" title="Só preencha para corrigir o valor que o desenho usa"' + des + '></td></tr>').join('')
     + '</table><p class="muted" style="margin:4px 0 0">O desenho usa a altura medida; sem ela, a calculada pelo tipo do tampo. Preencha "No desenho" só para corrigir.</p><div id="mpObs"></div>';
@@ -5334,7 +5342,11 @@ function ligarRevisao(){
     const nerv = c.tipo === 'plano_nervurado', g = CALC.geoDe(REV.v, c), ks = (nerv ? [] : ['E']).concat(CALC.GEO_CAMPOS[c.tipo] || []);
     const ROT = k => k === 'E' ? 'E · eficiência de solda' : CALC.GEO_ROT[k], inf = k => c[CALC.GEO_COL[k]];
     const syMat = nerv ? Number((CALC.materialDe(REV.v, c) || {}).escoamento_min_mpa) : NaN;
-    janela('Corrigir · ' + c.nome, (nerv ? '<p class="muted">A PMTA deste tampo vem do equipamento de referência, de mesma construção, aprovado no teste hidrostático: PMTA = P_ref · 1,5·S / Sy (UG-23(c)). Nada das nervuras é pedido.</p>'
+    // E99 · issue 414 (Bruno, 21/12): o tipo do tampo também se corrige na revisão (o campo pode ter marcado errado)
+    const ehTampo = TIPOS_TAMPO.indexOf(c.tipo) >= 0;
+    janela('Corrigir · ' + c.nome, (ehTampo ? '<label class="f">Tipo do tampo<select class="t" id="rgTipo">' + TIPOS_TAMPO.map(t => '<option value="' + t + '"' + (t === c.tipo ? ' selected' : '') + '>' + esc(TIPO_TAMPO_ROT[t] || t) + '</option>').join('') + '</select></label>'
+        + '<p class="muted" id="rgTipoAviso" hidden>Trocar o tipo grava só o tipo. Depois, abra o "Corrigir" de novo para as medidas que o tipo novo pede.</p>' : '')
+      + (nerv ? '<p class="muted">A PMTA deste tampo vem do equipamento de referência, de mesma construção, aprovado no teste hidrostático: PMTA = P_ref · 1,5·S / Sy (UG-23(c)). Nada das nervuras é pedido.</p>'
         + '<label class="f">TAG do equipamento de referência<input class="t" id="rgTag" maxlength="60" value="' + esc(c.ref_tag || '') + '" placeholder="ex.: o vaso igual que passou no teste"></label>' : '')
       + ks.map(k => '<label class="f">' + esc(ROT(k)) + '<input class="t" inputmode="decimal" data-geok="' + k + '" value="' + (inf(k) == null ? '' : fmt(inf(k), 3)) + '"'
         + ' placeholder="' + (g.padrao.indexOf(k) >= 0 && g[k] != null ? 'padrão: ' + fmt(g[k], 3) : k === 'Sy' && syMat > 0 ? 'do material: ' + fmt(syMat, 0) : 'sem padrão: informe') + '"></label>').join('')
@@ -5342,6 +5354,13 @@ function ligarRevisao(){
       + '<p class="muted">Em branco vale o padrão da conta. Fica registrado o antes, o depois e o seu nome; a espessura mínima e a PMTA se refazem.</p>',
       [{ rotulo:'Cancelar' }, { rotulo:'Gravar', classe:'pri', acao:async () => {
         const mud = [];
+        if (ehTampo && $('rgTipo').value !== c.tipo){   // E99 · issue 414: só o tipo; as medidas do tipo novo vêm depois
+          try{
+            const r = await rpc('tf_insp_revisao_corrigir', { p_id:id, p_alvo:'componente', p_ref:c.id, p_campo:'tipo', p_valor:$('rgTipo').value, p_motivo:$('rgMot').value });
+            revCorrigido(r || { mudou:false }, 'Abra o "Corrigir" de novo para as medidas do tipo novo.');
+          }catch(e){ erro(e); return false; }
+          recarregar(); return;
+        }
         try{
           for (const k of ks){
             const el = document.querySelector('[data-geok="' + k + '"]'), x = numMedida(el, ROT(k)), a = inf(k) == null ? null : Number(inf(k));
@@ -5364,6 +5383,7 @@ function ligarRevisao(){
         revCorrigido({ mudou:n > 0, desmarcou:caiu });
         recarregar();
       } }]);
+    const st = $('rgTipo'); if (st) st.addEventListener('change', () => { $('rgTipoAviso').hidden = st.value === c.tipo; });
   }));
   // S141 · item 46 (417): as imagens da boroscopia, do computador, com a legenda; entram no laudo
   // E53 · issue 220: as miniaturas da boroscopia (o lugar já reservado) e, ao clicar, a imagem grande com "Girar"
