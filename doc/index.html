@@ -266,7 +266,7 @@ table.afLeit input{width:72px} table.afLeit td,table.afLeit th{padding:3px 6px;t
 
 <script>
 'use strict';
-const VERSAO = 'TapDoc E101';   // E101 (S334 · issue 418): vaso sem placa com o motivo não pede a foto da plaqueta na revisão (banco 490); "Que," vale como "Que…"; E100 (S333 · issue 416): na etapa 4, "falta preparar" passa a "falta gerar" ("N a gerar · M a assinar"); E99 (S332 · issue 414): o "Corrigir" do tampo na revisão troca também o tipo do tampo (banco 489)
+const VERSAO = 'TapDoc E102';   // E102 (S335 · issue 420): "ver a conta" da PMTA em cada componente de "E e geometria" e a linha "Governa a PMTA"; E101 E101 (S334 · issue 418): vaso sem placa com o motivo não pede a foto da plaqueta na revisão (banco 490); "Que," vale como "Que…"; E100 (S333 · issue 416): na etapa 4, "falta preparar" passa a "falta gerar" ("N a gerar · M a assinar"); E99 (S332 · issue 414): o "Corrigir" do tampo na revisão troca também o tipo do tampo (banco 489)
 // antes: 'TapDoc E97';   // E97 (S325 · issue 276, P4a das caldeiras): o Relatório de Inspeção da caldeira sai do sistema (modelo de 2026, seções 1 a 12), com os textos da proposta "Relatório de inspeção da caldeira" que o PLH aprova; os textos em branco (C9b, C11 a C20, 7.7 de terceiro e sem calibração) o PLH escreve depois.
 // antes: 'TapDoc E96';   // E96 (S324 · issue 276, P3 das caldeiras): a revisão da caldeira tem o quadro "3 · PMTA da caldeira" (casco PG-27.2.2, espelhos PG-46, avisos, categoria e prazo em meses) e o PLH aprova a PMTA adotada; o relatório próprio vem na próxima versão.
 // S294 · VD6: como as telas chamam a empresa que emite (empresa.js); nunca o nome escrito aqui
@@ -3609,7 +3609,7 @@ function previa(v){
   }catch(e){ r.vaso = { erro:e.message }; }
   return r;
 }
-  return { usar:p => { E = p || { materiais:[] }; }, previa, minimaDe, eMinDe, compsMedir, ativas, materialDe, unidadeDe, deMPa, UNID, UNID_ROT, geoDe, GEO_CAMPOS, GEO_COL, GEO_ROT };
+  return { usar:p => { E = p || { materiais:[] }; }, previa, minimaDe, eMinDe, compsMedir, ativas, materialDe, unidadeDe, deMPa, UNID, UNID_ROT, geoDe, GEO_CAMPOS, GEO_COL, GEO_ROT, msgConta };
 })();
 
 const REV_ITENS = [['dados','Dados contra as fotos'], ['recomendacoes','Anomalias e recomendações'], ['pmta','PMTA'], ['espessuras','Espessuras contra o laudo anterior']];
@@ -4085,12 +4085,51 @@ function revGeoHtml(v, eu){
         const nerv = c.tipo === 'plano_nervurado';   // E91 · issue 375: sem E; a TAG da referência
         return '<tr data-georow="' + esc(c.id) + '"><td><b>' + esc(c.nome) + '</b><div class="muted">' + esc(TIPOS_COMP[c.tipo] || c.tipo) + (c.nao_medir ? ' · fora da conta (não medido)' : '') + '</div></td><td>' + (nerv ? '<span class="muted">não entra</span>' : val(c, g, 'E')) + '</td><td>'
           + (nerv ? 'Referência: ' + (c.ref_tag ? '<b>' + esc(c.ref_tag) + '</b>' : '<span style="color:var(--crit)">falta a TAG</span>') + ' · ' : '')
-          + (CALC.GEO_CAMPOS[c.tipo] || []).map(k => esc(CALC.GEO_ROT[k]) + ': ' + val(c, g, k)).join(' · ') + '</td><td>'
+          + (CALC.GEO_CAMPOS[c.tipo] || []).map(k => esc(CALC.GEO_ROT[k]) + ': ' + val(c, g, k)).join(' · ')
+          + (c.nao_medir ? '' : '<details class="contaPmta" data-conta="' + esc(c.id) + '"><summary>ver a conta</summary><div data-contacorpo class="muted">calculando…</div></details>')   // E102 · issue 420
+          + '</td><td>'
           + (pode ? '<button class="btn mini" data-corg="' + esc(c.id) + '">Corrigir</button>' : '') + '</td></tr>'; }).join('') + '</table>'
+    + revGovernaHtml(v)
     + '<p class="muted" style="margin:6px 0 0">' + (pode ? 'Corrigir registra o antes, o depois e o motivo. Em branco vale o padrão da conta.' : 'Quem está na vez da revisão corrige o E e a geometria.')
     + ' Padrão: E = 0,7 no costado e no cone e 1,0 nos tampos; o raio vem da circunferência.'
     + (cs.some(c => c.tipo === 'plano_nervurado') ? ' Tampo plano com nervuras: a PMTA vem do equipamento de referência, de mesma construção, aprovado no teste hidrostático (PMTA = P_ref · 1,5·S / Sy); nada das nervuras é medido.' : '') + '</p>';
 }
+/** E102 · issue 420 (Bruno, 21/12): qual componente governa a PMTA de cada câmara (a menor PMTA calculada), embaixo de "E e geometria". */
+function revGovernaHtml(v){
+  let pr; try{ pr = CALC.previa(v); }catch(e){ return ''; }
+  const u = CALC.unidadeDe(v), un = CALC.UNID_ROT[u], cams = (pr.camaras || []).filter(ck => ck.governante);
+  if (!cams.length) return '';
+  return '<p data-governa="1" style="margin:8px 0 0"><b>Governa a PMTA:</b> ' + cams.map(ck => (cams.length > 1 ? esc(ck.cam.nome) + ': ' : '')
+    + '<b>' + esc(ck.governante.c.nome) + '</b>, ' + esc(fmt(CALC.deMPa(ck.governante.pmta, u), 2)) + ' ' + un
+    + ' <span class="muted">(a menor PMTA calculada entre ' + ck.comps.filter(x => x.pmta != null).length + ' componente(s): '
+    + ck.comps.filter(x => x.pmta != null).sort((a, b) => a.pmta - b.pmta).map(x => esc(x.c.nome) + ' ' + esc(fmt(CALC.deMPa(x.pmta, u), 2))).join(' · ') + ')</span>').join('<br>') + '</p>';
+}
+/** E102 · issue 420: a conta de um componente, com as letras e com os números — a mesma memória de cálculo do laudo (laudo-pdf.js, memoria). */
+async function revContaHtml(v, cid){
+  const c = (v.componentes || []).find(x => x.id === cid); if (!c) return 'Componente não encontrado.';
+  if (!window.LaudoPDF) await carregarScript('laudo-pdf.js?v=S327');
+  const k = CALC.ativas(v).find(x => x.id === c.camara_id) || CALC.ativas(v)[0] || {};
+  const u = CALC.unidadeDe(v), un = CALC.UNID_ROT[u], P = k.p_operacao_max_mpa != null ? Math.abs(Number(k.p_operacao_max_mpa)) : null;
+  const mat = CALC.materialDe(v, c), S = mat ? Number(mat.s_mpa) : null, cor = Number(v.corrosao_mm) || 0;
+  const tMin = CALC.minimaDe(v, c.id), t = tMin != null ? tMin - cor : null;
+  if (P == null) return 'Sem a pressão de operação: a conta não sai.';
+  if (!(S > 0)) return 'Sem o material (S): a conta não sai.';
+  let m; try{ m = window.LaudoPDF.memoria(CALC.geoDe(v, c), P, S, t); }catch(e){ return esc(CALC.msgConta(c, e)); }
+  const lin = (a, b) => '<div style="font-family:ui-monospace,Consolas,monospace;font-size:12.5px;margin:2px 0">' + esc(a) + (b ? '<br>' + esc(b) : '') + '</div>';
+  return '<div style="color:var(--ink,inherit)">'
+    + '<div>P = ' + esc(fmt(P, 3)) + ' MPa (' + esc(fmt(CALC.deMPa(P, u), 2)) + ' ' + un + ', a operação) · S = ' + esc(fmt(S, 1)) + ' MPa' + (mat && mat.especificacao ? ' (' + esc(mat.especificacao) + ')' : '')
+    + (tMin != null ? ' · t = ' + esc(fmt(tMin, 2)) + ' mm (menor leitura)' + (cor ? ' − ' + esc(fmt(cor, 2)) + ' mm (corrosão) = ' + esc(fmt(t, 2)) + ' mm' : '') : ' · sem leitura de espessura') + '</div>'
+    + '<div style="margin-top:6px"><b>Espessura mínima</b> <span class="muted">' + esc(m.ref || '') + '</span></div>' + lin(m.fe, m.se)
+    + '<div>e = <b>' + esc(fmt(m.e, 2)) + ' mm</b>' + (cor ? ' + ' + esc(fmt(cor, 2)) + ' mm de corrosão' : '') + '</div>'
+    + (m.p != null ? '<div style="margin-top:6px"><b>PMTA</b></div>' + lin(m.fp, m.sp)
+      + '<div>PMTA = <b>' + esc(fmt(m.p, 3)) + ' MPa = ' + esc(fmt(CALC.deMPa(m.p, u), 2)) + ' ' + un + '</b></div>' : '<div class="muted">Sem a espessura medida, a PMTA não sai.</div>')
+    + '</div>';
+}
+document.addEventListener('toggle', ev => {   // E102 · issue 420: a conta só é feita ao abrir o "ver a conta"
+  const d = ev.target; if (!d || !d.matches || !d.matches('details[data-conta]') || !d.open) return;
+  const corpo = d.querySelector('[data-contacorpo]'); if (!corpo || !REV || !REV.v) return;
+  revContaHtml(REV.v, d.dataset.conta).then(h => { corpo.classList.remove('muted'); corpo.innerHTML = h; }).catch(e => { corpo.textContent = e.message || String(e); });
+}, true);
 /** O aviso depois de corrigir: o banco devolve em "desmarcou" as marcas "conferido" que caíram (444 · issue 81). */
 function revCorrigido(r, aviso){
   if (!r || !r.mudou){ U.toast('Era o mesmo valor.' + (aviso ? ' ' + aviso : ''), aviso ? undefined : 'ok'); return; }
