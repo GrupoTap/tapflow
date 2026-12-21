@@ -266,7 +266,8 @@ table.afLeit input{width:72px} table.afLeit td,table.afLeit th{padding:3px 6px;t
 
 <script>
 'use strict';
-const VERSAO = 'TapDoc E102';   // E102 (S335 · issues 420 e 421): "ver a conta" da PMTA em cada componente de "E e geometria" e a linha "Governa a PMTA"; o botão "Gerar os certificados para assinar"; E101 E101 (S334 · issue 418): vaso sem placa com o motivo não pede a foto da plaqueta na revisão (banco 490); "Que," vale como "Que…"; E100 (S333 · issue 416): na etapa 4, "falta preparar" passa a "falta gerar" ("N a gerar · M a assinar"); E99 (S332 · issue 414): o "Corrigir" do tampo na revisão troca também o tipo do tampo (banco 489)
+const VERSAO = 'TapDoc E103';   // S336 · issues 422, 425 e 426: a assinatura no centro do certificado quando cabe em 1 página; o desenho na linha do PLH no Registro; o "ver a conta" com vácuo, espessura esgotada e o mínimo de 1,5 mm
+// VERSAO = 'TapDoc E102';   // E102 (S335 · issues 420 e 421): "ver a conta" da PMTA em cada componente de "E e geometria" e a linha "Governa a PMTA"; o botão "Gerar os certificados para assinar"; E101 E101 (S334 · issue 418): vaso sem placa com o motivo não pede a foto da plaqueta na revisão (banco 490); "Que," vale como "Que…"; E100 (S333 · issue 416): na etapa 4, "falta preparar" passa a "falta gerar" ("N a gerar · M a assinar"); E99 (S332 · issue 414): o "Corrigir" do tampo na revisão troca também o tipo do tampo (banco 489)
 // antes: 'TapDoc E97';   // E97 (S325 · issue 276, P4a das caldeiras): o Relatório de Inspeção da caldeira sai do sistema (modelo de 2026, seções 1 a 12), com os textos da proposta "Relatório de inspeção da caldeira" que o PLH aprova; os textos em branco (C9b, C11 a C20, 7.7 de terceiro e sem calibração) o PLH escreve depois.
 // antes: 'TapDoc E96';   // E96 (S324 · issue 276, P3 das caldeiras): a revisão da caldeira tem o quadro "3 · PMTA da caldeira" (casco PG-27.2.2, espelhos PG-46, avisos, categoria e prazo em meses) e o PLH aprova a PMTA adotada; o relatório próprio vem na próxima versão.
 // S294 · VD6: como as telas chamam a empresa que emite (empresa.js); nunca o nome escrito aqui
@@ -1358,7 +1359,7 @@ async function afRascunho(ins, x, btn){
     const comAf = (dd.acessorios || []).filter(a => a.afericao && (a.afericao.resultado === 'aprovado' || a.afericao.resultado === 'reprovado'));
     const k = comAf.findIndex(a => a.id === x.acessorio_id), lista = LaudoPDF.documentosAfericao(dd, { plh: d.plh, marca: 'RASCUNHO' });
     if (k < 0 || !lista[k]){ cx.textContent = 'Esta aferição ainda não tem certificado (não terminou).'; return; }
-    const bytes = await pdfBytes(lista[k].def);
+    const bytes = await pdfCert(lista[k]);
     const nome = (x.codigo || (x.tipo === 'valvula' ? 'certificado' : 'relatorio')).replace(/[\\/:*?"<>|]+/g, '-') + ' (rascunho).pdf';
     // E74 · issue 296: abre na tela (uma janela larga), com o "Baixar"; no celular, o botão que abre no leitor do aparelho
     cx.textContent = ''; afVerPdf(urlVisor(new Blob([bytes], { type:'application/pdf' })), nome, 'Rascunho · ' + (x.codigo || nome));
@@ -4107,20 +4108,26 @@ function revGovernaHtml(v){
 /** E102 · issue 420: a conta de um componente, com as letras e com os números — a mesma memória de cálculo do laudo (laudo-pdf.js, memoria). */
 async function revContaHtml(v, cid){
   const c = (v.componentes || []).find(x => x.id === cid); if (!c) return 'Componente não encontrado.';
-  if (!window.LaudoPDF) await carregarScript('laudo-pdf.js?v=S327');
+  if (!window.LaudoPDF) await carregarScript('laudo-pdf.js?v=S336');
   const k = CALC.ativas(v).find(x => x.id === c.camara_id) || CALC.ativas(v)[0] || {};
   const u = CALC.unidadeDe(v), un = CALC.UNID_ROT[u], P = k.p_operacao_max_mpa != null ? Math.abs(Number(k.p_operacao_max_mpa)) : null;
   const mat = CALC.materialDe(v, c), S = mat ? Number(mat.s_mpa) : null, cor = Number(v.corrosao_mm) || 0;
   const tMin = CALC.minimaDe(v, c.id), t = tMin != null ? tMin - cor : null;
   if (P == null) return 'Sem a pressão de operação: a conta não sai.';
+  // E103 · S336 · issue 426: as mesmas recusas do CALC.previa — vácuo é conta do escritório; sem espessura restante não há PMTA
+  if (k.pressao_externa || Number(k.p_operacao_max_mpa) <= 0) return 'Pressão externa (vácuo): a PMTA externa é do escritório (PLH).';
   if (!(S > 0)) return 'Sem o material (S): a conta não sai.';
+  if (t != null && !(t > 0)) return 'A corrosão (' + esc(fmt(cor, 2)) + ' mm) consome toda a menor leitura (' + esc(fmt(tMin, 2)) + ' mm): sem espessura restante, a PMTA não sai.';
   let m; try{ m = window.LaudoPDF.memoria(CALC.geoDe(v, c), P, S, t); }catch(e){ return esc(CALC.msgConta(c, e)); }
   const lin = (a, b) => '<div style="font-family:ui-monospace,Consolas,monospace;font-size:12.5px;margin:2px 0">' + esc(a) + (b ? '<br>' + esc(b) : '') + '</div>';
   return '<div style="color:var(--ink,inherit)">'
     + '<div>P = ' + esc(fmt(P, 3)) + ' MPa (' + esc(fmt(CALC.deMPa(P, u), 2)) + ' ' + un + ', a operação) · S = ' + esc(fmt(S, 1)) + ' MPa' + (mat && mat.especificacao ? ' (' + esc(mat.especificacao) + ')' : '')
     + (tMin != null ? ' · t = ' + esc(fmt(tMin, 2)) + ' mm (menor leitura)' + (cor ? ' − ' + esc(fmt(cor, 2)) + ' mm (corrosão) = ' + esc(fmt(t, 2)) + ' mm' : '') : ' · sem leitura de espessura') + '</div>'
     + '<div style="margin-top:6px"><b>Espessura mínima</b> <span class="muted">' + esc(m.ref || '') + '</span></div>' + lin(m.fe, m.se)
-    + '<div>e = <b>' + esc(fmt(m.e, 2)) + ' mm</b>' + (cor ? ' + ' + esc(fmt(cor, 2)) + ' mm de corrosão' : '') + '</div>'
+    + '<div>e = <b>' + esc(fmt(m.e, 2)) + ' mm</b> (pela fórmula)</div>'
+    // E103 · issue 426: a requerida é a maior entre a fórmula e 1,5 mm, mais a corrosão (a mesma conta do CALC)
+    + '<div data-requerida="1">Requerida = ' + (m.e < 1.5 ? 'mínimo de 1,5 mm (a fórmula deu menos)' : esc(fmt(m.e, 2)) + ' mm') + (cor ? ' + ' + esc(fmt(cor, 2)) + ' mm de corrosão' : '')
+      + ' = <b>' + esc(fmt(Math.max(m.e, 1.5) + cor, 2)) + ' mm</b></div>'
     + (m.p != null ? '<div style="margin-top:6px"><b>PMTA</b></div>' + lin(m.fp, m.sp)
       + '<div>PMTA = <b>' + esc(fmt(m.p, 3)) + ' MPa = ' + esc(fmt(CALC.deMPa(m.p, u), 2)) + ' ' + un + '</b></div>' : '<div class="muted">Sem a espessura medida, a PMTA não sai.</div>')
     + '</div>';
@@ -5903,8 +5910,8 @@ function libsLaudo(){
     if (!window.pdfMake) await carregarScript('vendor/pdfmake.min.js?v=0.2.20');
     if (!window.pdfMake.vfs || !Object.keys(window.pdfMake.vfs).length) await carregarScript('vendor/vfs_fonts.js?v=0.2.20');
     if (!window.PDFLib) await carregarScript('vendor/pdf-lib.min.js?v=1.17.1');
-    if (!window.LaudoPDF) await carregarScript('laudo-pdf.js?v=S327');
-    if (!window.DocumentosPDF) await carregarScript('documentos-pdf.js?v=D17');   // E35 · issue 30: o Resumo e os nomes dos arquivos
+    if (!window.LaudoPDF) await carregarScript('laudo-pdf.js?v=S336');
+    if (!window.DocumentosPDF) await carregarScript('documentos-pdf.js?v=D18');   // E35 · issue 30: o Resumo e os nomes dos arquivos
     if (!window.AssinaturaPDF) await carregarScript('assinatura-pdf.js?v=S221');
     return true;
   })().catch(e => { LIBS = null; throw e; });
@@ -5983,6 +5990,13 @@ async function carimbarPaginas(out, desde, carimbo){
   });
 }
 const pdfBytes = def => new Promise((ok, falha) => { try{ pdfMake.createPdf(def).getBuffer(b => ok(b)); }catch(e){ falha(e); } });
+/** E103 · S336 · issue 422: o certificado da aferição com a assinatura no centro; se passar de uma página e o item trouxer o `lado()`
+ *  (o desenho em pé), sai de novo com a assinatura ao lado do quadro do resultado (S299). */
+async function pdfCert(dc){
+  const b = await pdfBytes(dc.def);
+  if (!dc.lado || (await PDFLib.PDFDocument.load(b)).getPageCount() <= 1) return b;
+  return await pdfBytes(dc.lado());
+}
 /** O Relatório de Inspeção: o laudo e a ART no fim (E35 · issue 30, DP2). opc vai para o LaudoPDF.montar.
  *  Os certificados de aferição e o Resumo saem em arquivos próprios (gerarDocumentos); os certificados de laboratório
  *  (medidor e padrões) são baixados como vieram, sem carimbo (a lista do item 15 continua citando todos). */
@@ -6028,7 +6042,7 @@ async function gerarDocumentos(d, opc, aviso){
   aviso = aviso || (() => {});
   await libsLaudo();
   const docs = [], fim = async (x, def, carimbar) => {
-    let bytes = await pdfBytes(def);
+    let bytes = def instanceof Uint8Array ? def : await pdfBytes(def);   // E103 · issue 422: o certificado já vem pronto (pdfCert)
     if (carimbar && opc.numero && opc.carimbo){ const doc = await PDFLib.PDFDocument.load(bytes); await carimbarPaginas(doc, 0, opc.carimbo); bytes = await doc.save(); }
     docs.push(Object.assign(x, { bytes, sha: hexDe(await crypto.subtle.digest('SHA-256', bytes)), paginas: (await PDFLib.PDFDocument.load(bytes)).getPageCount() }));
   };
@@ -6047,7 +6061,7 @@ async function gerarDocumentos(d, opc, aviso){
     const dc = lista[k], t = dc.tipo === 'valvula' ? 'cert_valvula' : 'cert_manometro';
     vez[t] = (vez[t] || 0) + 1;
     aviso('certificado ' + (k + 1) + ' de ' + lista.length, 'documentos', (k + 1) / (lista.length + 1));
-    await fim({ tipo:t, ordem:vez[t], total:total[t], numero:dc.codigo, acessorio_id:(comAf[k] || {}).id || null }, dc.def, false);   // S292 · issue 339: sem o carimbo do rodapé (o certificado já traz o desenho no quadro da assinatura)
+    await fim({ tipo:t, ordem:vez[t], total:total[t], numero:dc.codigo, acessorio_id:(comAf[k] || {}).id || null }, await pdfCert(dc), false);   // S292 · issue 339: sem o carimbo do rodapé (o certificado já traz o desenho no quadro da assinatura)
   }
   // E37 · issue 30, Parte 3 (DP10, DP11): o Prontuário (Reconstituído), das seções do próprio laudo-pdf.js (mesmas contas, mesmo mapa, mesmo texto),
   // da mesma fotografia, com o número P e o carimbo no rodapé de cada página. Sai com a caixa marcada (opc.prontuario).
@@ -6358,7 +6372,7 @@ function cartaoCancelados(C){
 }
 // A4/A5: o pacote para o token (Assinador SERPRO, em lote) e a devolução dos assinados
 // E35 · issue 30 (DP4): o pacote leva todos os documentos técnicos (o relatório, o Resumo e os certificados), cada um num PDF
-function libDocs(){ return window.DocumentosPDF ? Promise.resolve(true) : carregarScript('documentos-pdf.js?v=D17').then(() => true, () => false); }
+function libDocs(){ return window.DocumentosPDF ? Promise.resolve(true) : carregarScript('documentos-pdf.js?v=D18').then(() => true, () => false); }
 /** O que falta assinar: os relatórios (tf_laudo_para_assinar) e os outros documentos (tf_insp_docs_para_assinar). insps: só dessas inspeções. */
 async function pacoteParaAssinar(insps){
   // E51 · issue 70: R = os laudos de inspeção reaberta e aprovada de novo, que esperam a revisão (não se assinam)
@@ -6569,7 +6583,7 @@ async function gerarCertificadosAfer(d, opc){
   for (let k = 0; k < lista.length; k++){
     const dc = lista[k], t = dc.tipo === 'valvula' ? 'cert_valvula' : 'cert_manometro';
     vez[t] = (vez[t] || 0) + 1;
-    let bytes = await pdfBytes(dc.def);
+    let bytes = await pdfCert(dc);   // E103 · issue 422
     // S292 · issue 339: o certificado não passa mais pelo carimbarPaginas (o desenho já está no quadro da assinatura)
     out.push({ tipo:t, ordem:vez[t], total:total[t], numero:dc.codigo, acessorio_id:(comAf[k] || {}).id || null, bytes,
       sha: hexDe(await crypto.subtle.digest('SHA-256', bytes)), paginas: (await PDFLib.PDFDocument.load(bytes)).getPageCount() });
