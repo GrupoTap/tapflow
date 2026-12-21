@@ -437,9 +437,13 @@ function documentosAfericao(d, opc) {
   const caixa = (fundo, borda) => ({ hLineWidth: () => 0.8, vLineWidth: () => 0.8, hLineColor: () => borda, vLineColor: () => borda,
     fillColor: () => fundo, paddingLeft: () => 10, paddingRight: () => 10, paddingTop: () => 5, paddingBottom: () => 5 });
   const out = [];
-  (d.acessorios || []).forEach(a => {
+  // S336 · issue 422 (Bruno, 21/12): a assinatura vai no centro, embaixo do quadro do resultado, sempre que o certificado couber em
+  // uma página; com o desenho em pé, o item traz também `lado()` (a assinatura ao lado do quadro, S299): quem gera o PDF conta as
+  // páginas e, passando de uma, usa o `lado()` (gerarPdfCert em doc/index.html). Cada chamada monta o documento de novo (o pdfmake
+  // mexe nos objetos ao montar).
+  const um = (a, aoLado) => {
     const f = a.afericao;
-    if (!f || (f.resultado !== 'aprovado' && f.resultado !== 'reprovado')) return;
+    if (!f || (f.resultado !== 'aprovado' && f.resultado !== 'reprovado')) return null;
     const L = f.leituras || {}, cal = f.calculo || {}, e1 = !!(L.etapa1 && L.etapa1.ok === false);
     const vv = f.tipo === 'valvula', un = String(f.unidade || 'bar').replace('kgf/cm2', 'kgf/cm²'), ok = f.resultado === 'aprovado';
     const pz = f.padrao || {};
@@ -541,18 +545,18 @@ function documentosAfericao(d, opc) {
     // o carimbo do rodapé saiu dos certificados (repetia a assinatura numa caixa branca sobre a faixa azul)
     // S299 · issue 353 (Bruno, 10/12): o desenho com 35 mm de largura (o carimbo em tamanho real); mais baixo que os 70 pt, no fundo,
     // junto da linha; MAIS ALTO (o desenho em pé), a assinatura vai para o lado do quadro do resultado, para caber em uma página (regra 94)
-    const tA = CAR ? tamAssinatura(CAR.imagem, ASS_SEM_LIMITE) : null, alto = !!(tA && tA.height > ALT_ASSIN), LA = alto ? 175 : 260;
+    const tA = CAR ? tamAssinatura(CAR.imagem, ASS_SEM_LIMITE) : null, alto = !!(tA && tA.height > ALT_ASSIN), LA = alto && aoLado ? 175 : 260;
     const assin = (CAR ? [Object.assign({ image: CAR.imagem, alignment: 'center', margin: [0, alto ? 0 : Math.max(0, Math.round((ALT_ASSIN - (tA.height || ALT_ASSIN)) * 10) / 10), 0, 0] }, tA)]
       : [{ canvas: [{ type: 'rect', x: 0, y: 0, w: 1, h: ALT_ASSIN, color: '#FFFFFF' }] }]).concat([
       { canvas: [{ type: 'line', x1: 0, y1: 0, x2: LA, y2: 0, lineWidth: 0.6, lineColor: '#1A2433' }] },
       { text: plh ? plh.nome + (plh.registro ? ' · ' + plh.registro : '') : 'Profissional Legalmente Habilitado', style: 'assin', alignment: 'center' },
       { text: CAR ? CAR.texto : 'Profissional Legalmente Habilitado (PLH)', style: 'nota', alignment: 'center' }]);
-    if (alto) C.push({ margin: [0, 6, 0, 0], unbreakable: true, columnGap: 14, columns: [Object.assign(quadro, { width: '*', margin: [0, 0, 0, 0] }), { width: LA, stack: assin }] });
+    if (alto && aoLado) C.push({ margin: [0, 6, 0, 0], unbreakable: true, columnGap: 14, columns: [Object.assign(quadro, { width: '*', margin: [0, 0, 0, 0] }), { width: LA, stack: assin }] });
     else {
       C.push(quadro);
       C.push({ margin: [0, 10, 0, 0], unbreakable: true, columns: [{ width: '*', text: '' }, { width: LA, stack: assin }, { width: '*', text: '' }] });
     }
-    out.push({ codigo: f.codigo || null, resultado: f.resultado, etapa1: e1, tipo: f.tipo, def: {
+    return { codigo: f.codigo || null, resultado: f.resultado, etapa1: e1, tipo: f.tipo, alto, def: {
       pageSize: 'A4', pageMargins: [45, 34, 45, 62], info: { title: titulo + ' ' + (f.codigo || ''), author: E.nome || '', creator: 'TapDoc' },
       watermark: opc.marca ? { text: opc.marca, color: VERM, opacity: 0.12, bold: true, fontSize: opc.marca.length > 12 ? 38 : 70 } : undefined,
       // a faixa azul no alto, o logo-d'água e o rodapé azul-escuro (sem o carimbo do PLH por cima desde o S292 · issue 339)
@@ -569,8 +573,11 @@ function documentosAfericao(d, opc) {
         th: { fontSize: 8, bold: true, color: '#FFFFFF', alignment: 'center' }, rot: { fontSize: 8.5, color: CZ }, td: { fontSize: 8.5 },
         resultado: { fontSize: 11, bold: true }, assin: { fontSize: 9, bold: true, margin: [0, 3, 0, 0] },
         nota: { fontSize: 7.5, italics: true, color: '#6B7A8F' }, rodape: { fontSize: 7.5, color: '#FFFFFF' },
-        destaque: { fontSize: 10, bold: true, margin: [0, 6, 0, 6] } } } });
-  });
+        destaque: { fontSize: 10, bold: true, margin: [0, 6, 0, 6] } } } };
+  };
+  (d.acessorios || []).forEach(a => { const x = um(a, false); if (!x) return;
+    if (x.alto) x.lado = () => um(a, true).def;
+    out.push(x); });
   return out;
 }
 /** S178 · issue 226: a média do que o manômetro marcou num sentido (carga ou descarga), das leituras guardadas na aferição
@@ -1782,6 +1789,6 @@ function montar(d, opc) {
   };
 }
 
-const LaudoPDF = { textosCaldeira, terceiroValida, recsCaldeira, motivoEtapa1, obsEtapa1, ciclosFeitos, textoUmCiclo, montar, fotosDoLaudo, anexosDoLaudo, documentosAfericao, espessuras, memoria, geoDe, fmt, dimsImg, tamAssinatura, ASS_LARG, ASS_SEM_LIMITE, grade1mais2, indicadoMedio, get logoEmpresa() { return EMP().logo || null; }, get seloEmpresa() { return EMP().selo || null; }, empresa: EMP, cidadeLaudo, prazoReduzido, prazosNorma, prazoRotulo, prazosRedTxt, pressaoAbaixo, tipoRec, semFrase, pressaoVars, dataAfericao, versao: 'R06a-S327-2026-12-20', dadosEscondidos };
+const LaudoPDF = { textosCaldeira, terceiroValida, recsCaldeira, motivoEtapa1, obsEtapa1, ciclosFeitos, textoUmCiclo, montar, fotosDoLaudo, anexosDoLaudo, documentosAfericao, espessuras, memoria, geoDe, fmt, dimsImg, tamAssinatura, ASS_LARG, ASS_SEM_LIMITE, grade1mais2, indicadoMedio, get logoEmpresa() { return EMP().logo || null; }, get seloEmpresa() { return EMP().selo || null; }, empresa: EMP, cidadeLaudo, prazoReduzido, prazosNorma, prazoRotulo, prazosRedTxt, pressaoAbaixo, tipoRec, semFrase, pressaoVars, dataAfericao, versao: 'R06a-S336-2026-12-21', dadosEscondidos };
 if (typeof module !== 'undefined' && module.exports) module.exports = LaudoPDF; else raiz.LaudoPDF = LaudoPDF;
 })(typeof window !== 'undefined' ? window : globalThis);

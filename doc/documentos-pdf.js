@@ -22,7 +22,8 @@
 function EMP() { if (raiz.EmpresaDoc) return raiz.EmpresaDoc; try { if (typeof module !== 'undefined' && module.require) return module.require('./empresa.js'); } catch (e) {} return {}; }
 const MARCA = () => EMP().marca || EMP().nome || '';
 const logoEmp = opc => opc.logoEmpresa || EMP().logo || (raiz.LaudoPDF && raiz.LaudoPDF.logoEmpresa) || null;
-const VERSAO = 'D17-S327-2026-12-20';   // D17 (S327 · issue 276, P4b das caldeiras): o Resumo, o Registro de Segurança (com o operador presente), o fichário e a lombada da caldeira
+const VERSAO = 'D18-S336-2026-12-21';   // D18 (S336 · issue 425): no Registro de Segurança (livro, anotação, aferição, troca e caldeira), o desenho da assinatura eletrônica em cima da linha do PLH, com o "Aprovado eletronicamente…" embaixo; o rodapé só com o nome
+// const VERSAO = 'D17-S327-2026-12-20';   // D17 (S327 · issue 276, P4b das caldeiras): o Resumo, o Registro de Segurança (com o operador presente), o fichário e a lombada da caldeira
 // antes: 'D16-S299-2026-12-10';   // D16 (S299 · issue 353): o desenho da assinatura do PLH com 35 mm de largura nos rodapés (o carimbo em tamanho real); o rodapé cresce com ele
 // const VERSAO = 'D15-S298-2026-12-09';   // D15 (S298 · issue 350): a DATA DO TESTE usa a mesma conta do certificado (realizada_em, senão o término da inspeção)
 // D14 (S297 · issue 344, parte 3): o nome, o contato e o site do rodapé e o autor dos PDFs vêm do empresa.js v2 (emissora), não mais do modelo do laudo
@@ -420,10 +421,7 @@ function registro(d, opc) {
   const art = d.art || {};
   C.push({ text: [{ text: 'ART: ', bold: true }, { text: art.numero || '—' }], style: 'par' });
   // a assinatura à mão na via impressa (o oficial é o PDF assinado com o token)
-  C.push({ stack: [{ text: ' ', margin: [0, 44, 0, 0] },
-    { canvas: [{ type: 'line', x1: 0, y1: 0, x2: 230, y2: 0, lineWidth: 0.6, lineColor: '#1F2A33' }], alignment: 'center' },
-    { text: plh ? plh.nome : 'Profissional Legalmente Habilitado', style: 'assin' }, { text: plh && plh.registro ? plh.registro : '', style: 'assinReg' }],
-    alignment: 'center', margin: [0, 10, 0, 0], unbreakable: true });
+  assinaturaMao(C, plh, CAR);   // D18 · issue 425: com a assinatura eletrônica, o desenho em cima da linha
 
   return moldura(d, opc, C, 'Registro de Segurança ' + (numero || '') + ' · ' + (V.tag || ''), rodTxt, livro, plh, CAR);
 }
@@ -510,11 +508,13 @@ function registroCaldeira(d, opc) {
   par(X.pagina);
   C.push({ text: [{ text: 'ART: ', bold: true }, { text: (d.art || {}).numero || '—' }], style: 'par' });
   // as duas assinaturas à mão na via impressa (13.4.1.8 "b": a do PLH e a do operador presente)
-  const assin = (nomeA, sub) => ({ stack: [{ text: ' ', margin: [0, 44, 0, 0] },
+  // D18 · issue 425: a do PLH com o desenho em cima da linha (assinatura eletrônica); a do operador continua em branco, para a caneta;
+  // as duas linhas na mesma altura (verticalAlignment do pdfmake não alinha colunas: o operador ganha o mesmo espaço do desenho)
+  const tC = CAR ? tamAss(CAR.imagem) : null, altD = tC ? (tC.height || 120) + 6 : 44;
+  const assinOp = { stack: [{ text: ' ', margin: [0, altD, 0, 0] },
     { canvas: [{ type: 'line', x1: 0, y1: 0, x2: 190, y2: 0, lineWidth: 0.6, lineColor: '#1F2A33' }], alignment: 'center' },
-    { text: nomeA, style: 'assin' }, { text: sub || '', style: 'assinReg' }], alignment: 'center' });
-  C.push({ columns: [assin(plh ? plh.nome : 'Profissional Legalmente Habilitado', plh && plh.registro ? plh.registro : ''),
-    assin(vazio(CK.operador) ? 'Operador de caldeira' : String(CK.operador), 'Operador de caldeira')], columnGap: 20, margin: [0, 10, 0, 0], unbreakable: true });
+    { text: vazio(CK.operador) ? 'Operador de caldeira' : String(CK.operador), style: 'assin' }, { text: 'Operador de caldeira', style: 'assinReg' }], alignment: 'center' };
+  C.push({ columns: [{ stack: blocoAssinatura(plh, CAR, 190), alignment: 'center' }, assinOp], columnGap: 20, margin: [0, 10, 0, 0], unbreakable: true });
   return moldura(d, opc, C, 'Registro de Segurança ' + (numero || '') + ' · ' + (V.tag || ''), rodTxt, livro, plh, CAR);
 }
 /** D11: a página do Registro (moldura, rodapé com o logo, a identificação, o carimbo ou o nome do PLH e a folha no livro). */
@@ -523,7 +523,7 @@ function moldura(d, opc, C, titulo, rodTxt, livro, plh, CAR) {
   const logoEmpD = logoEmp(opc);
   const W = 595.28, H = 841.89, B = 42;
   return {
-    pageSize: 'A4', pageMargins: [B + 36, B + 36, B + 36, rodMin(CAR, 122, 80)],   // S299 · issue 353: o rodapé (dentro da moldura) cresce com o desenho
+    pageSize: 'A4', pageMargins: [B + 36, B + 36, B + 36, 122],   // D18 · issue 425: o desenho saiu do rodapé (vai na linha do PLH); o rodapé volta à altura fixa
     info: { title: titulo, author: (EMP().emissora || {}).nome || EMP().nome || '', creator: 'TapFlow · TapDoc', producer: 'TapFlow · TapDoc (pdfmake)', subject: 'NR-13 · Registro de Segurança · ' + (V.tag || '') },
     watermark: opc.marca ? { text: opc.marca, color: '#B42318', opacity: 0.12, bold: true, fontSize: opc.marca.length > 12 ? 38 : 70 } : undefined,
     background: () => ({ canvas: [{ type: 'rect', x: B, y: B, w: W - 2 * B, h: H - 2 * B, lineWidth: 1.1, lineColor: '#1F2A33' }] }),
@@ -533,8 +533,8 @@ function moldura(d, opc, C, titulo, rodTxt, livro, plh, CAR) {
       { columns: [
         logoEmpD ? { image: logoEmpD, width: 78 } : { width: 78, text: MARCA(), bold: true, color: AZUL },
         { text: rodTxt + (livro ? '\nFolha ' + pag : ''), style: 'rod', margin: [8, 4, 0, 0] },
-        CAR ? { width: 150, stack: [Object.assign({ image: CAR.imagem, alignment: 'right' }, tamAss(CAR.imagem)), { text: CAR.texto, style: 'rodCar', alignment: 'right', margin: [0, 2, 0, 0] }] }   // S299 · issue 353
-            : { width: 140, text: plh ? plh.nome + '\n' + (plh.registro || '') : '', style: 'rodCar', alignment: 'right', margin: [0, 4, 0, 0] }] }] }),
+        // D18 · issue 425 (Bruno, 21/12): o desenho da assinatura vai na linha do PLH, no corpo (assinaturaMao); no rodapé, só o nome
+        { width: 140, text: plh ? plh.nome + '\n' + (plh.registro || '') : '', style: 'rodCar', alignment: 'right', margin: [0, 4, 0, 0] }] }] }),
     content: C,
     styles: {
       termo: { fontSize: 13, lineHeight: 1.6, alignment: 'justify' }, tituloReg: { fontSize: 13, bold: true, alignment: 'center' },
@@ -545,12 +545,18 @@ function moldura(d, opc, C, titulo, rodTxt, livro, plh, CAR) {
     defaultStyle: { font: 'Roboto', fontSize: 10.5, color: '#000000' }
   };
 }
-/** D11: a assinatura à mão na via impressa (o oficial é o PDF assinado com o token). */
-function assinaturaMao(C, plh) {
-  C.push({ stack: [{ text: ' ', margin: [0, 44, 0, 0] },
-    { canvas: [{ type: 'line', x1: 0, y1: 0, x2: 230, y2: 0, lineWidth: 0.6, lineColor: '#1F2A33' }], alignment: 'center' },
-    { text: plh ? plh.nome : 'Profissional Legalmente Habilitado', style: 'assin' }, { text: plh && plh.registro ? plh.registro : '', style: 'assinReg' }],
-    alignment: 'center', margin: [0, 10, 0, 0], unbreakable: true });
+/** D11: a assinatura à mão na via impressa (o oficial é o PDF assinado com o token).
+ *  D18 · S336 · issue 425 (Bruno, 21/12): com a assinatura eletrônica (CAR), o desenho vai EM CIMA da linha do PLH, no tamanho real
+ *  (S299), e o "Aprovado eletronicamente…" embaixo do registro; no Registro o rodapé fica só com o nome (moldura). */
+function blocoAssinatura(plh, CAR, larg, nome, sub) {
+  return [CAR ? Object.assign({ image: CAR.imagem, alignment: 'center', margin: [0, 6, 0, 0] }, tamAss(CAR.imagem)) : { text: ' ', margin: [0, 44, 0, 0] },
+    { canvas: [{ type: 'line', x1: 0, y1: 0, x2: larg, y2: 0, lineWidth: 0.6, lineColor: '#1F2A33' }], alignment: 'center' },
+    { text: nome != null ? nome : plh ? plh.nome : 'Profissional Legalmente Habilitado', style: 'assin' },
+    { text: sub != null ? sub : plh && plh.registro ? plh.registro : '', style: 'assinReg' }]
+    .concat(CAR && CAR.texto ? [{ text: CAR.texto, style: 'assinReg', margin: [0, 2, 0, 0] }] : []);
+}
+function assinaturaMao(C, plh, CAR) {
+  C.push({ stack: blocoAssinatura(plh, CAR, 230), alignment: 'center', margin: [0, 10, 0, 0], unbreakable: true });
 }
 const carimboOk = opc => opc.carimbo && /^data:image\/(png|jpe?g);base64,/i.test(opc.carimbo.imagem || '') && opc.carimbo.texto ? opc.carimbo : null;
 const plhTexto = plh => plh ? [plh.nome, plh.registro].filter(x => !vazio(x)).join(' – ') : 'que assina este documento';
@@ -592,7 +598,7 @@ function registroAfericao(d, opc) {
   par(X.pagina);
   const art = d.art || {};
   if (art.numero) C.push({ text: [{ text: 'ART: ', bold: true }, { text: art.numero }], style: 'par' });
-  assinaturaMao(C, plh);
+  assinaturaMao(C, plh, CAR);   // D18 · issue 425
   const rodTxt = [V.tag, V.numero_tap ? 'Nº TAP ' + V.numero_tap : null, 'Registro de Segurança'].filter(Boolean).join(' · ');
   return moldura(d, opc, C, 'Registro de Segurança · aferição · ' + (V.tag || ''), rodTxt, false, plh, CAR);
 }
@@ -628,7 +634,7 @@ function registroTroca(d, opc) {
   par(txt(T.cert_origem === 'fabricante' ? X.cert_fabricante : X.cert_engetap, { numero: T.cert_numero || '—' }));
   par(txt(X.fecho, { plh: plhTexto(plh) }));
   par(X.pagina);
-  assinaturaMao(C, plh);
+  assinaturaMao(C, plh, CAR);   // D18 · issue 425
   const rodTxt = [V.tag, V.numero_tap ? 'Nº TAP ' + V.numero_tap : null, 'Registro de Segurança'].filter(Boolean).join(' · ');
   return moldura(d, opc, C, 'Registro de Segurança · troca de acessório · ' + (V.tag || ''), rodTxt, false, plh, CAR);
 }
