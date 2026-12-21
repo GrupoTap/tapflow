@@ -22,7 +22,8 @@
 function EMP() { if (raiz.EmpresaDoc) return raiz.EmpresaDoc; try { if (typeof module !== 'undefined' && module.require) return module.require('./empresa.js'); } catch (e) {} return {}; }
 const MARCA = () => EMP().marca || EMP().nome || '';
 const logoEmp = opc => opc.logoEmpresa || EMP().logo || (raiz.LaudoPDF && raiz.LaudoPDF.logoEmpresa) || null;
-const VERSAO = 'D16-S299-2026-12-10';   // D16 (S299 · issue 353): o desenho da assinatura do PLH com 35 mm de largura nos rodapés (o carimbo em tamanho real); o rodapé cresce com ele
+const VERSAO = 'D17-S327-2026-12-20';   // D17 (S327 · issue 276, P4b das caldeiras): o Resumo, o Registro de Segurança (com o operador presente), o fichário e a lombada da caldeira
+// antes: 'D16-S299-2026-12-10';   // D16 (S299 · issue 353): o desenho da assinatura do PLH com 35 mm de largura nos rodapés (o carimbo em tamanho real); o rodapé cresce com ele
 // const VERSAO = 'D15-S298-2026-12-09';   // D15 (S298 · issue 350): a DATA DO TESTE usa a mesma conta do certificado (realizada_em, senão o término da inspeção)
 // D14 (S297 · issue 344, parte 3): o nome, o contato e o site do rodapé e o autor dos PDFs vêm do empresa.js v2 (emissora), não mais do modelo do laudo
 // const VERSAO = 'D13-S294-2026-12-07';   // D13 (S294 · VD6): sem o nome e o logo de nenhuma empresa no código (doc/empresa.js)
@@ -100,6 +101,7 @@ const POSICAO = { horizontal: 'Horizontal', vertical: 'Vertical' };
 const RESULTADO = { aprovado: ['Conforme', VERDE], reprovado: ['Não conforme', VERM] };
 const TITULO_AC = { valvula_seguranca: 'DADOS DA VÁLVULA DE SEGURANÇA', valvula_alivio: 'DADOS DA VÁLVULA DE ALÍVIO', manometro: 'DADOS DO MANÔMETRO', manovacuometro: 'DADOS DO MANOVACUÔMETRO' };
 const ehValvula = t => t === 'valvula_seguranca' || t === 'valvula_alivio';
+const TIPO_CALD = { flamotubular: 'Flamotubular', aquatubular: 'Aquatubular', mista: 'Mista' };   // D17 · S327
 
 /** O texto da cidade e do estado ("Divinópolis · Minas Gerais"). */
 function cidadeUf(emp) {
@@ -161,6 +163,22 @@ function resumo(d, opc) {
     if (atual.length) { while (usadas < 3) { atual.push({ text: '' }); usadas++; } linhas.push(atual); }
     C.push({ table: { widths: ['*', '*', '*'], body: linhas }, layout: 'noBorders', margin: [8, 0, 0, 0] });
   };
+  // D17 · S327 · issue 276 (P4b): a caldeira tem as faixas dela (ficha da caldeira, resultado aprovado pelo PLH, um prazo só)
+  const CD = d.caldeira || null, CF = (CD && CD.ficha) || {}, CR = (CD && CD.resultado) || {}, CK = (CD && CD.coleta) || {};
+  if (CD) {
+    const TE = d.teste || {};
+    faixa('DADOS DA CALDEIRA');
+    grade([['TAG', V.tag], ['FABRICANTE', vazio(CF.fabricante) ? (vazio(V.fabricante) ? 'Não identificado' : V.fabricante) : CF.fabricante],
+      ['ANO DE FABRICAÇÃO', CF.ano_fabricacao || V.ano_fabricacao], ['Nº DE SÉRIE', CF.numero_serie || V.numero_serie], ['TIPO', TIPO_CALD[CF.tipo_caldeira] || CF.tipo_caldeira],
+      ['CÓDIGO DE CONSTRUÇÃO', CF.codigo_construcao], ['ÁREA DE TROCA', CF.area_troca_m2 != null ? fmt(CF.area_troca_m2, 0) + ' m²' : null],
+      ['PRODUÇÃO DE VAPOR', CF.producao_vapor_kgh != null ? fmt(CF.producao_vapor_kgh, 0) + ' kg/h' : null], ['COMBUSTÍVEL', CF.combustivel],
+      ['FLUIDO', CF.fluido || 'Vapor'], ['CATEGORIA', CR.categoria], ['LOCAL', V.localizacao]]);
+    faixa('DADOS DA INSPEÇÃO');
+    grade([['NÚMERO TAP', V.numero_tap], ['RELATÓRIO', numero || 'a numerar'], ['DATA DA INSPEÇÃO', dataInsp],
+      ['PRESSÃO DE OPERAÇÃO', barMPa(CF.p_operacao_max_mpa)], ['PMTA', barMPa(CR.pmta_adotada_mpa)], ['TESTE DE PRESSÃO', TE.realizado ? barMPa(TE.pressao_mpa) : null],
+      ['TIPO', tipo || null], ['ART', (d.art || {}).numero, 2],
+      ['PRÓXIMA INSPEÇÃO (EXTERNA E INTERNA)', dataBR(CR.proxima), 3]]);
+  } else {
   faixa('DADOS DO VASO');
   grade([['TAG', V.tag], ['FABRICANTE', vazio(V.fabricante) ? 'Não identificado' : V.fabricante], ['ANO DE FABRICAÇÃO', V.ano_fabricacao],
     ['MODELO', V.modelo], ['Nº DE SÉRIE', V.numero_serie], ['POSIÇÃO', POSICAO[V.posicao] || V.posicao],
@@ -171,6 +189,7 @@ function resumo(d, opc) {
     ['PRESSÃO DE OPERAÇÃO', barMPa(pOper)], ['PMTA', barMPa(pmta)], ['PTH', barMPa(pth)],
     ['TIPO', tipo || null], ['ART', (d.art || {}).numero, 2],
     ['PRÓXIMA INSPEÇÃO EXTERNA', dataBR(R.proxima_externa), 2], ['PRÓXIMA INTERNA', dataBR(R.proxima_interna)]]);
+  }
   // uma faixa por válvula e por manômetro (dois do mesmo tipo: "1", "2")
   const nTipo = {}; acs.forEach(a => { nTipo[a.tipo] = (nTipo[a.tipo] || 0) + 1; });
   const visto = {};
@@ -182,6 +201,16 @@ function resumo(d, opc) {
     const res = f ? RESULTADO[f.resultado] : null;
     const resultado = ['RESULTADO', res ? res[0] : 'Não aferido', 0, res ? { color: res[1], bold: true } : {}];
     const fab = vazio(a.marca) ? 'Não identificado' : a.marca, lacre = (f && f.lacre_colocado) || a.lacre_num;
+    // D17 · S327: a válvula da caldeira calibrada por terceiro ou sem calibração válida (CA-D5): os dados do certificado dela
+    const oc = CD && ehValvula(a.tipo) ? (CK.valvulas || {})[a.id] || {} : {};
+    if (oc.opcao === 'terceiro' || oc.opcao === 'sem') {
+      const ok = oc.opcao === 'terceiro' && raiz.LaudoPDF && raiz.LaudoPDF.terceiroValida ? raiz.LaudoPDF.terceiroValida(oc, CD.data_inspecao, CR.pmta_adotada_mpa) : false;
+      const rot = oc.opcao === 'sem' ? ['Sem calibração válida', VERM] : ok ? ['Calibrada por terceiro, válida', VERDE] : ['Calibrada por terceiro, vencida ou inválida', VERM];
+      grade([['FABRICANTE', fab], ['CONEXÃO', a.conexao], ['PRESSÃO DE ABERTURA', oc.opcao === 'terceiro' ? barMPa(oc.abertura_mpa) : null],
+        ['CALIBRADA POR', oc.opcao === 'terceiro' ? oc.empresa : null], ['CERTIFICADO', oc.opcao === 'terceiro' ? oc.certificado : null],
+        ['VALIDADE', oc.opcao === 'terceiro' ? dataBR(oc.validade) : null], ['LACRE', oc.lacre || a.lacre_num], ['RESULTADO', rot[0], 2, { color: rot[1], bold: true }]]);
+      return;
+    }
     if (ehValvula(a.tipo)) {
       const ab = (L.aberturas || []).filter(x => x != null && x !== '').map(x => emBar(x, un));
       const as = (L.assentamentos || []).filter(x => x != null && x !== '').map(x => emBar(x, un));
@@ -246,7 +275,8 @@ const maiusPal = s => String(s || '').replace(/(^|\s)(\p{L})/gu, (m, a, b) => a 
  *  interno, mesmo com a caixa "exame interno" desmarcada; o externo, como a inspeção marcou. */
 function examesDe(d) {
   const I = (d && d.inspecao) || {}, B = (d && d.boroscopia) || {};
-  const interno = I.exame_interno === true || B.realizada === true, externo = I.exame_externo === true;
+  const K = (d && d.caldeira && d.caldeira.coleta) || {};   // D17 · S327: na caldeira, o exame interno é o da tela "Caldeira" do celular (482)
+  const interno = I.exame_interno === true || B.realizada === true || K.interno === 'feito', externo = I.exame_externo === true || !!(d && d.caldeira);
   return [interno ? 'interna' : null, externo ? 'externa' : null].filter(Boolean);
 }
 /** D10 · issue 227: o hífen e a barra presos à palavra (como no laudo): o justificado não parte "executou-se" em "executou- se". */
@@ -304,6 +334,7 @@ function registro(d, opc) {
   opc = opc || {};
   if (d && d.troca) return registroTroca(d, opc);            // D11 · issue 237 (FE16): a anotação da troca de acessório
   if (d && d.so_afericao) return registroAfericao(d, opc);   // D11 · issue 242 (P6): o vaso só aferido
+  if (d && d.caldeira) return registroCaldeira(d, opc);      // D17 · S327 · issue 276 (P4b): o Registro da caldeira (13.4.1.8)
   const M = (d.modelo && d.modelo.blocos) || {}, X = opc.textos || M.registro;
   if (!X || typeof X !== 'object') return null;
   const livro = opc.variante !== 'anotacao';
@@ -394,6 +425,96 @@ function registro(d, opc) {
     { text: plh ? plh.nome : 'Profissional Legalmente Habilitado', style: 'assin' }, { text: plh && plh.registro ? plh.registro : '', style: 'assinReg' }],
     alignment: 'center', margin: [0, 10, 0, 0], unbreakable: true });
 
+  return moldura(d, opc, C, 'Registro de Segurança ' + (numero || '') + ' · ' + (V.tag || ''), rodTxt, livro, plh, CAR);
+}
+/**
+ * D17 · S327 · issue 276 (P4b): o Registro de Segurança da caldeira (NR-13, item 13.4.1.8). Como o do vaso (DP8, DP9), com os
+ * textos do bloco caldeira.registro (aprovados pelo PLH; opc.textosCaldeira.registro na minuta) e, a mais: o nome do operador de
+ * caldeira presente na inspeção (D4: anotado no celular) com a linha da assinatura dele à mão, ao lado da do PLH (13.4.1.8 "b").
+ * A caracterização técnica sai da ficha da caldeira; a PMTA, a categoria e a próxima inspeção (um prazo só), do resultado aprovado.
+ * Sem os textos, devolve null (o Registro não sai e o banco segura a emissão).
+ */
+function registroCaldeira(d, opc) {
+  const M = (d.modelo && d.modelo.blocos) || {};
+  const X = (opc.textosCaldeira && opc.textosCaldeira.registro) || (M.caldeira && M.caldeira.registro);
+  if (!X || typeof X !== 'object') return null;
+  const livro = opc.variante !== 'anotacao';
+  const emp = d.empresa || {}, V = d.vaso || {}, I = d.inspecao || {}, TE = d.teste || {};
+  const CD = d.caldeira, CF = CD.ficha || {}, CR = CD.resultado || {}, CK = CD.coleta || {};
+  const plh = opc.plh || d.plh || null, CAR = opc.numero ? carimboOk(opc) : null;
+  const numero = opc.numero ? opc.numero + (opc.revisao ? ' Rev. ' + opc.revisao : '') : null;
+  const { cidade, estado } = cidadeUf(emp);
+  const plhTxt = plh ? [plh.nome, plh.registro].filter(x => !vazio(x)).join(' – ') : 'o PLH que emitir o laudo';
+  const rodTxt = [V.tag, V.numero_tap ? 'Nº TAP ' + V.numero_tap : null, 'Registro de Segurança'].filter(Boolean).join(' · ');
+  const C = [];
+  const quebra = () => { if (C.length) C[C.length - 1].pageBreak = 'after'; };
+  const par = (t, extra) => { if (!vazio(t)) C.push(Object.assign({ text: presos(t), style: 'par' }, extra || {})); };
+  const ambos = mpa => mpa == null || !isFinite(Number(mpa)) ? null : barMPa(mpa) + ' (' + fmt(mpa, 2) + ' MPa)';
+  if (livro) {
+    const end = [emp.endereco, emp.numero, emp.complemento, emp.bairro].filter(x => !vazio(x)).join(', ');
+    C.push({ stack: [
+      { text: txt(X.termo, { tag: V.tag || '—', tap: V.numero_tap ? ', Número TAP ' + V.numero_tap : '', empresa: emp.razao_social || emp.nome_fantasia || '—',
+          endereco: end || '—', cidade: cidade || '—', estado: estado || '—', cnpj: emp.cnpj || '—' }), style: 'termo' },
+      { text: [cidade, dataExtenso(opc.emitidoEm || d.emitido_em || I.termino || I.inicio)].filter(Boolean).join(', '), style: 'termo', alignment: 'right', margin: [0, 28, 0, 0] }],
+      margin: [0, 170, 0, 0] });
+    quebra();
+    const linha = (r, v) => ({ text: [{ text: r + ': ', bold: true }, { text: vazio(v) ? '—' : String(v) }], style: 'carac' });
+    const fab = vazio(CF.fabricante) ? (vazio(V.fabricante) ? 'Não identificado' : V.fabricante) : CF.fabricante;
+    C.push({ text: 'Fabricante da Caldeira', style: 'tituloReg', margin: [0, 0, 0, 10] });
+    C.push(linha('Empresa', fab));
+    C.push({ text: 'Caracterização Técnica da Caldeira', style: 'tituloReg', margin: [0, 26, 0, 10] });
+    [['TIPO', TIPO_CALD[CF.tipo_caldeira] || CF.tipo_caldeira], ['Nº DE SÉRIE', CF.numero_serie || V.numero_serie], ['ANO DE FABRICAÇÃO', CF.ano_fabricacao || V.ano_fabricacao],
+      ['CÓDIGO DE CONSTRUÇÃO', CF.codigo_construcao], ['PMTA', ambos(CR.pmta_adotada_mpa)], ['PRESSÃO DE OPERAÇÃO', ambos(CF.p_operacao_max_mpa)],
+      ['MATERIAL DO CASCO', V.material && V.material.especificacao ? V.material.especificacao : null],
+      ['ÁREA DE TROCA', CF.area_troca_m2 != null ? fmt(CF.area_troca_m2, 0) + ' m²' : null], ['PRODUÇÃO DE VAPOR', CF.producao_vapor_kgh != null ? fmt(CF.producao_vapor_kgh, 0) + ' kg/h' : null],
+      ['COMBUSTÍVEL', CF.combustivel], ['FLUIDO', CF.fluido || 'Vapor'], ['CATEGORIA', CR.categoria]].forEach(([r, v]) => C.push(linha(r, v)));
+    quebra();
+  }
+  // a anotação
+  const exames = examesDe(d).join(' e ');
+  const tipoMin = TIPO_INSP[I.tipo] ? TIPO_MIN[I.tipo] : (I.tipo || '');
+  C.push({ text: maiusPal(txt(X.titulo, { tipo: tipoMin, exames })).replace(/\s+/g, ' ').trim(), style: 'tituloReg', margin: [0, 0, 0, 14] });
+  const afs = (d.acessorios || []).filter(a => a.afericao && (a.afericao.resultado === 'aprovado' || a.afericao.resultado === 'reprovado'));
+  const frag = afs.map(a => {
+    const f = a.afericao, val = f.tipo === 'valvula' || ehValvula(a.tipo);
+    let t = txt(val ? X.afer_valvula : X.afer_manometro, { numero: f.codigo || 'a numerar', resultado: f.resultado === 'reprovado' ? (X.afer_nc || '') : '' });
+    if (a.tipo === 'manovacuometro') t = t.replace(/manômetro/g, 'manovacuômetro');
+    if (a.tipo === 'valvula_alivio') t = t.replace(/válvula de segurança/g, 'válvula de alívio');
+    return t;
+  }).filter(x => !vazio(x));
+  par(txt(X.abertura, { data: dataBR(I.termino || I.inicio) || '—', tipo: tipoMin, exames, afericoes: frag.length ? ', com ' + eLista(frag) : '',
+    relatorio: numero || 'a numerar', plh: plhTxt }).replace(/\s+,/g, ','));
+  if (TE.realizado) par(txt(X.teste_feito, { tipo: 'de pressão', pressao: barMPa(TE.pressao_mpa) || '—', resultado: TE.resultado === 'reprovado' ? 'não conforme' : 'conforme' }));
+  else par(txt(X.teste_nao, { motivo: String(TE.motivo_nao || 'motivo não informado').replace(/[.\s]+$/, '').replace(/^./, c => c.toLowerCase()) }));
+  const vis = d.visual || [];
+  const nc = vis.filter(x => x.conforme === false && !/aterramento/i.test(x.item || ''));
+  par(nc.length ? txt(X.nao_conservado, { itens: eLista(nc.map(x => String(x.item || '').toLowerCase())) }) : X.conservado);
+  // o prazo menor que o da NR-13 (o PLH justificou na aprovação)
+  const pz = Number(CR.prazo_meses) || null, pzN = Number((CR.calculo || {}).prazo_meses) || null;
+  if (pz && pzN && pz < pzN) par(txt(X.prazo_reduzido, { prazos: pz + ' meses (exame externo e interno)' }));
+  // a condição operacional (a mesma regra do relatório da caldeira, S325): teste reprovado = não liberado; PMTA abaixo da operação =
+  // o texto do PLH; recomendação além das fixas (C1, C2, C4 a C7) = com recomendações
+  const abaixo = CR.pmta_adotada_mpa != null && CF.p_operacao_max_mpa != null && Number(CR.pmta_adotada_mpa) < Number(CF.p_operacao_max_mpa) - 0.00005;
+  let comRec = (d.recomendacoes || []).length > 0;
+  if (!comRec && raiz.LaudoPDF && raiz.LaudoPDF.recsCaldeira) {
+    try { comRec = raiz.LaudoPDF.recsCaldeira({ rec: {}, coleta: CK, acessorios: d.acessorios || [], data: CD.data_inspecao, pmta: CR.pmta_adotada_mpa, linhas: [], ajustes: I.rec_ajustes || {} })
+      .some(x => x.marcada && x.origem !== 'fixa'); } catch (e) { comRec = true; }
+  }
+  const cond = TE.realizado && TE.resultado === 'reprovado' ? X.condicao_nao_liberado
+    : abaixo ? txt(X.condicao_pressao || X.condicao_nao_liberado, { operacao: barMPa(CF.p_operacao_max_mpa), pmta: barMPa(CR.pmta_adotada_mpa),
+        justificativa: String(CR.justificativa || 'não informada').replace(/[.\s]+$/, '') })
+    : comRec ? X.condicao_recomendacoes : X.condicao_liberado;
+  if (!vazio(cond)) C.push({ text: [{ text: 'Condição operacional: ', bold: true }, { text: cond }], style: 'par' });
+  if (CR.proxima) C.push({ text: [{ text: 'Próxima inspeção: ', bold: true }, { text: txt(X.proximas, { data: dataBR(CR.proxima) }) }], style: 'par' });
+  C.push({ text: [{ text: 'Operador de caldeira presente: ', bold: true }, { text: vazio(CK.operador) ? '—' : String(CK.operador) }], style: 'par' });
+  par(X.pagina);
+  C.push({ text: [{ text: 'ART: ', bold: true }, { text: (d.art || {}).numero || '—' }], style: 'par' });
+  // as duas assinaturas à mão na via impressa (13.4.1.8 "b": a do PLH e a do operador presente)
+  const assin = (nomeA, sub) => ({ stack: [{ text: ' ', margin: [0, 44, 0, 0] },
+    { canvas: [{ type: 'line', x1: 0, y1: 0, x2: 190, y2: 0, lineWidth: 0.6, lineColor: '#1F2A33' }], alignment: 'center' },
+    { text: nomeA, style: 'assin' }, { text: sub || '', style: 'assinReg' }], alignment: 'center' });
+  C.push({ columns: [assin(plh ? plh.nome : 'Profissional Legalmente Habilitado', plh && plh.registro ? plh.registro : ''),
+    assin(vazio(CK.operador) ? 'Operador de caldeira' : String(CK.operador), 'Operador de caldeira')], columnGap: 20, margin: [0, 10, 0, 0], unbreakable: true });
   return moldura(d, opc, C, 'Registro de Segurança ' + (numero || '') + ' · ' + (V.tag || ''), rodTxt, livro, plh, CAR);
 }
 /** D11: a página do Registro (moldura, rodapé com o logo, a identificação, o carimbo ou o nome do PLH e a folha no livro). */
@@ -701,7 +822,7 @@ function fichario(d, opc) {
   const FX = 30 * MM, FD = 13 * MM, FY = 13 * MM, PAD = 26;          // a moldura: 30 mm à esquerda (os furos), 13 mm nos outros lados
   const ML = FX + PAD, MR = FD + PAD, MT = FY + PAD, altura = A4H - 2 * MT;
   const divs = divisorias(d, opc), foto = fotoCapa(d, opc);
-  const funcao = vazio(V.funcao) ? (vazio(V.nome) ? 'Vaso de pressão' : V.nome) : V.funcao;
+  const funcao = vazio(V.funcao) ? (d.caldeira ? 'Caldeira' : vazio(V.nome) ? 'Vaso de pressão' : V.nome) : V.funcao;   // D17 · S327: a caldeira
   const C = [];
   // 1 · a capa (sem os furos: vai na frente do fichário), centrada na folha
   C.push({ margin: [-(ML - MR), 0, 0, 0], stack: [
@@ -745,7 +866,9 @@ const LARGURAS = [40, 60], LOMB_ALT = 265;                            // mm: 40 
 function lombadaDe(d, extra) {
   extra = extra || {};
   const emp = (d && d.empresa) || {}, V = (d && d.vaso) || {}, cams = V.camaras || [];
-  return { tag: V.tag || '', tipo: TIPO_EQUIP[V.nr13_tipo] || TIPO_EQUIP.vaso, fluido: [...new Set(cams.map(k => k.fluido).filter(Boolean))].join(' / ') || V.fluido || null,
+  const CF = (d && d.caldeira && d.caldeira.ficha) || null;   // D17 · S327: a caldeira (a ficha dela; o tipo pela fotografia, mesmo sem o nr13_tipo)
+  return { tag: V.tag || '', tipo: CF ? TIPO_EQUIP.caldeira : TIPO_EQUIP[V.nr13_tipo] || TIPO_EQUIP.vaso,
+    fluido: CF ? CF.fluido || 'Vapor' : [...new Set(cams.map(k => k.fluido).filter(Boolean))].join(' / ') || V.fluido || null,
     local: vazio(V.localizacao) ? null : String(V.localizacao).trim(), link: vazio(extra.link) ? null : String(extra.link).trim(),
     qr: qrDeTexto(extra.qr),   // D10 · issue 215: os módulos lidos da imagem baixada do TapWeb (equipamentos.tapweb_qr)
     foto: fotoCapa(d, extra), logoCliente: ehImg(emp.logo) ? emp.logo : null, largura: LARGURAS.indexOf(Number(extra.largura)) >= 0 ? Number(extra.largura) : 40 };
@@ -754,7 +877,7 @@ function lombadaDe(d, extra) {
 function avisosLombada(x) {
   const a = [];
   if (!x.link && !x.qr) a.push('sem o QR code do TapWeb (a imagem ou o link): sai sem o QR code');
-  if (!x.foto) a.push('sem a foto do vaso');
+  if (!x.foto) a.push(x.tipo === TIPO_EQUIP.caldeira ? 'sem a foto da caldeira' : 'sem a foto do vaso');
   if (!x.logoCliente) a.push('sem a logomarca do cliente');
   return a;
 }

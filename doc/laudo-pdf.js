@@ -744,7 +744,8 @@ function montar(d, opc) {
   const M0 = (d.modelo && d.modelo.blocos) || {};
   // S325 · issue 276 (P4a): a caldeira — os textos do bloco "caldeira" (na minuta, os da proposta s325: opc.textosCaldeira)
   const CD = d.caldeira || null, CDR = CD ? CD.resultado || {} : null, CDF = CD ? CD.ficha || {} : null, CDK = CD ? CD.coleta || {} : null;
-  const M = CD ? textosCaldeira(M0, M0.caldeira || opc.textosCaldeira || {}) : M0, T = M.titulos || {};
+  // S327 · issue 276: na minuta, o bloco com as propostas pendentes (opc.textosCaldeira) vem antes do aprovado; no emitido não há opc.textosCaldeira
+  const M = CD ? textosCaldeira(M0, opc.textosCaldeira || M0.caldeira || {}) : M0, T = M.titulos || {};
   // S166 · issue 30, Parte 3 (DP11): o Prontuário (Reconstituído) sai DESTE gerador (mesmas contas, mesmo mapa, mesmo texto), da mesma
   // fotografia: opc.prontuario = { numero, textos }. Ficam só as seções do sumário de 12 — objetivo, referências, abreviações, empresa,
   // equipamento (vaso e acessórios), espessuras com o mapa, teste hidrostático, espessura mínima, PMTA, categoria, conclusão e anexos —,
@@ -1781,6 +1782,6 @@ function montar(d, opc) {
   };
 }
 
-const LaudoPDF = { textosCaldeira, terceiroValida, recsCaldeira, motivoEtapa1, obsEtapa1, ciclosFeitos, textoUmCiclo, montar, fotosDoLaudo, anexosDoLaudo, documentosAfericao, espessuras, memoria, geoDe, fmt, dimsImg, tamAssinatura, ASS_LARG, ASS_SEM_LIMITE, grade1mais2, indicadoMedio, get logoEmpresa() { return EMP().logo || null; }, get seloEmpresa() { return EMP().selo || null; }, empresa: EMP, cidadeLaudo, prazoReduzido, prazosNorma, prazoRotulo, prazosRedTxt, pressaoAbaixo, tipoRec, semFrase, pressaoVars, dataAfericao, versao: 'R06a-S325-2026-12-20', dadosEscondidos };
+const LaudoPDF = { textosCaldeira, terceiroValida, recsCaldeira, motivoEtapa1, obsEtapa1, ciclosFeitos, textoUmCiclo, montar, fotosDoLaudo, anexosDoLaudo, documentosAfericao, espessuras, memoria, geoDe, fmt, dimsImg, tamAssinatura, ASS_LARG, ASS_SEM_LIMITE, grade1mais2, indicadoMedio, get logoEmpresa() { return EMP().logo || null; }, get seloEmpresa() { return EMP().selo || null; }, empresa: EMP, cidadeLaudo, prazoReduzido, prazosNorma, prazoRotulo, prazosRedTxt, pressaoAbaixo, tipoRec, semFrase, pressaoVars, dataAfericao, versao: 'R06a-S327-2026-12-20', dadosEscondidos };
 if (typeof module !== 'undefined' && module.exports) module.exports = LaudoPDF; else raiz.LaudoPDF = LaudoPDF;
 })(typeof window !== 'undefined' ? window : globalThis);
