@@ -137,6 +137,7 @@ async function ponte(corpo){
   let j = null; try{ j = await r.json(); }catch(e){}
   if (r.status === 404 || (j && j.desligado)){ E.desligado = true; mostrarDesligado(); throw new Error('O portal do cliente ainda não foi ligado ao TapHub.'); }
   if (!r.ok || !j || !j.ok) throw new Error((j && j.erro) || 'O portal deu erro (código ' + r.status + '). Tente de novo.');
+  if (E.desligado){ E.desligado = false; mostrarDesligado(); }   // ligaram o portal com a tela aberta
   return j;
 }
 function mostrarDesligado(){
@@ -168,6 +169,7 @@ function linhaVaso(v, comCaixa){
     + (comCaixa ? '<td data-r="Vencimentos">' + vencTxt(v) + '</td>'
        : '<td data-r="Publicado">' + diaDe(v.publicacao && v.publicacao.em) + (v.publicacao && v.publicacao.por ? '<div class="peq suave">por ' + esc(v.publicacao.por) + '</div>' : '') + '</td>')
     + '<td><span class="selo ' + (nova ? 'amarelo' : s[1]) + '">' + (nova ? 'Versão nova' : s[0]) + '</span>'
+    + (nova && !comCaixa ? '<div class="peq suave">Assinada e ainda não publicada: o cliente ainda vê a anterior.</div>' : '')
     + (v.situacao === 'correcao' ? '<div class="peq suave">Reaberto depois de publicar: o cliente ainda vê a versão anterior.</div>' : '')
     + (v.situacao === 'retirado' && v.publicacao ? '<div class="peq suave">' + esc(v.publicacao.motivo || '') + '</div>' : '')
     + '<div class="res ' + (res ? (res.ok ? 'ok' : 'nao') : '') + '" data-res>' + esc(res ? res.txt : '') + '</div></td>'
@@ -203,7 +205,7 @@ async function telaPublicar(minha){
   for (const emp of [...new Set(vs.filter(v => v.ligado).map(v => v.empresa_id))].slice(0, 4)){
     let a; try{ a = await ponte({ acao:'acessos', empresa:emp }); }catch(e){ if (E.desligado){ $('corpo').querySelectorAll('.grupo').forEach(rotulo); } break; }
     if (minha !== vez) return;
-    E.acessos[emp] = a;
+    E.acessos[emp] = a; $('corpo').querySelectorAll('.grupo').forEach(rotulo);
     $('corpo').querySelectorAll('[data-npes="' + CSS.escape(emp) + '"]').forEach(s => { const cli = s.closest('.grupo').dataset.grupo;
       const n = a.pessoas.filter(p => ['desligada', 'vencida'].indexOf(p.situacao) < 0 && p.unidades.some(u => u.id === cli)).length;
       s.innerHTML = ' · ' + (n ? plural(n, 'pessoa com acesso', 'pessoas com acesso') : 'ninguém com acesso ainda') + ' (<a href="#empresa=' + esc(emp) + '">ver</a>)'; });
@@ -225,7 +227,8 @@ async function publicar(btn, vs, anda){
 }
 async function telaPortal(minha){
   const t = await lerTela(); if (minha !== vez) return;
-  const vs = t.vasos.filter(v => v.publicacao && v.situacao !== 'pronto' || v.situacao === 'publicado'), gs = grupos(vs);
+  // com versão nova assinada (pronto), a anterior segue no ar até publicar: continua aqui, para poder retirar
+  const vs = t.vasos.filter(v => v.publicacao && (v.situacao !== 'pronto' || !v.publicacao.retirado_em)), gs = grupos(vs);
   $('corpo').innerHTML = '<h1>No portal</h1><p class="suave" style="margin:0 0 14px">' + (vs.length ? 'O que o cliente vê hoje. Publicou no cliente errado: "Retirar" e o documento some na hora.' : 'Nada publicado ainda.') + '</p>'
     + gs.map(g => '<div class="grupo"><div class="cab"><div>' + nomeGrupo(g[0]) + '</div><div class="dir">' + (g[0].ligado ? '<a class="btn" style="text-decoration:none" href="#empresa=' + esc(g[0].empresa_id) + '">Acessos</a>'
         + (t.admin ? '<button type="button" class="btn" data-ligar="' + esc(g[0].cliente_id) + '">Mudar os nomes</button>' : '') : '') + '</div></div>'
