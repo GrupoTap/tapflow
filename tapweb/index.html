@@ -9,7 +9,7 @@
 <link rel="manifest" href="../manifest.webmanifest">
 <link rel="apple-touch-icon" href="../field/icons/apple-touch-icon.png">
 <!-- TAPWEB DO ESCRITÓRIO · tapweb/index.html (S342 · issue 437, parte 3; desenho PC4, PC7, PC8 e PC9).
-     Três abas: "Para publicar" (o que está assinado e ainda não foi), "No portal" (o que o cliente já vê; retirar) e
+     Quatro abas (a 4ª, "Documentação", desde o S351: pastas, documentos avulsos, ART e a situação do vaso no portal): "Para publicar" (o que está assinado e ainda não foi), "No portal" (o que o cliente já vê; retirar) e
      "Acessos do cliente" (pessoas, unidades, setores, prazo, link do primeiro acesso, ver como o cliente).
      O que está pronto vem do banco do TapHub (tf_portal_tela). Tudo o que mexe no portal passa pela Edge Function
      "tapweb": o portal tem banco próprio e a chave dele nunca chega aqui. Abre para quem tem o TapDoc.
@@ -77,6 +77,8 @@ input[type=checkbox],input[type=radio]{width:18px;height:18px;accent-color:var(-
 .form fieldset{border:1px solid var(--rule);border-radius:6px;margin:10px 0 0;padding:6px 12px 8px} .form legend{font-weight:600;padding:0 5px}
 .form .setores{margin-left:27px}
 .vazio{padding:26px 16px;text-align:center;color:var(--ink-2)}
+.trilha{display:flex;gap:4px;align-items:center;flex-wrap:wrap;font-weight:600} .pe .dir{margin-left:auto;display:flex;gap:8px;flex-wrap:wrap}
+.lnk{background:none;border:0;padding:0;color:var(--accent-ink);font-weight:inherit;cursor:pointer;text-decoration:underline;text-underline-offset:2px} .lnk.pasta{text-align:left;font-weight:600}
 @media (max-width:760px){
   main{padding:14px 12px 50px} .grupo>.cab .dir{margin-left:0}
   thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
@@ -98,6 +100,7 @@ input[type=checkbox],input[type=radio]{width:18px;height:18px;accent-color:var(-
       <button type="button" role="tab" data-aba="publicar">Para publicar</button>
       <button type="button" role="tab" data-aba="portal">No portal</button>
       <button type="button" role="tab" data-aba="acessos">Acessos do cliente</button>
+      <button type="button" role="tab" data-aba="documentacao">Documentação</button>
     </div>
     <div id="avisoPortal" class="aviso lembra" hidden></div>
     <section id="corpo" aria-live="polite"><p class="suave">Carregando…</p></section>
@@ -105,7 +108,7 @@ input[type=checkbox],input[type=radio]{width:18px;height:18px;accent-color:var(-
 </main>
 <script>
 'use strict';
-const APP_VERSION = 'W2';   // W2 (S345): o portal tem endereço, o link do primeiro acesso sai. W1 (S342, issue 437 parte 3): publicar, retirar, acessos do cliente, link do primeiro acesso e ver como o cliente (banco 221, Edge Function tapweb)
+const APP_VERSION = 'W3';   // W3 (S351, issue 437 parte 4): aba Documentação (pastas, documentos avulsos e ART, situação do vaso no portal; banco do portal 006). W2 (S345): o portal tem endereço, o link do primeiro acesso sai. W1 (S342, issue 437 parte 3): publicar, retirar, acessos do cliente, link do primeiro acesso e ver como o cliente (banco 221, Edge Function tapweb)
 const _CFG = window.TF_CONFIG || {};
 const SUPABASE_URL = _CFG.SUPABASE_URL || '', SUPABASE_ANON_KEY = _CFG.SUPABASE_ANON_KEY || '';
 const DEMO = !SUPABASE_URL || !SUPABASE_ANON_KEY;
@@ -353,18 +356,168 @@ async function verComo(p){
     [{ label:'Fechar', pri:true, onClick:() => Nucleo.janela.fechar() }]);
 }
 
+/* ── Documentação (S351 · parte 4, L3): pastas, documentos avulsos e ART, e a situação dos vasos no portal ── */
+const SIT_VASO = { ativo:['Ativo', 'verde'], desativado:['Desativado', ''], condenado:['Condenado', 'vermelho'], fora_nr13:['Fora da NR-13', ''], nao_inspecionado:['Não inspecionado pela Engetap', 'amarelo'] };
+const PDF_MAX = 10 * 1024 * 1024;
+const D = { empresa:null, unidade:null, pasta:null, dados:null };
+async function telaDocumentacao(minha){
+  const t = await rpc('tf_portal_tela', { p_os:null }); if (minha !== vez) return;
+  E.tela = t;
+  if (!t.empresas.length){ $('corpo').innerHTML = '<h1>Documentação no portal</h1><div class="grupo"><p class="vazio">Nenhum cliente no portal ainda. O administrador põe o cliente na aba "Para publicar".</p></div>'; return; }
+  if (!t.empresas.some(e => e.id === D.empresa)){ D.empresa = t.empresas[0].id; D.unidade = null; D.pasta = null; }
+  $('corpo').innerHTML = '<h1>Documentação no portal</h1><p class="suave" style="margin:0 0 14px">Pastas e documentos que o cliente vê em "Documentação" (manuais, ART, licenças…), e a situação de cada vaso. Só PDF, até 10 MB.</p>'
+    + '<div class="grupo"><div class="cab"><label for="dEmp" class="suave">Empresa</label><select id="dEmp">' + t.empresas.map(e => '<option value="' + esc(e.id) + '"' + (e.id === D.empresa ? ' selected' : '') + '>' + esc(e.nome) + '</option>').join('') + '</select>'
+    + '<label for="dUni" class="suave">Unidade</label><select id="dUni" disabled><option>Carregando…</option></select></div><div id="dCorpo"><p class="vazio">Carregando…</p></div></div><div id="dVasos"></div>';
+  $('dEmp').addEventListener('change', () => { D.empresa = $('dEmp').value; D.unidade = null; D.pasta = null; pintar(); });
+  let r; try{ r = await ponte({ acao:'documentacao', empresa:D.empresa, unidade:D.unidade }); }catch(e){ if (minha === vez) $('dCorpo').innerHTML = '<p class="vazio">' + esc(erroDe(e)) + '</p>'; return; }
+  if (minha !== vez) return;
+  D.unidade = r.unidade; D.dados = r;
+  if (D.pasta && !r.pastas.some(p => p.hub_id === D.pasta)) D.pasta = null;
+  $('dUni').innerHTML = r.unidades.map(u => '<option value="' + esc(u.hub_id) + '"' + (u.hub_id === r.unidade ? ' selected' : '') + '>' + esc(u.nome) + '</option>').join('');
+  $('dUni').disabled = r.unidades.length < 2;
+  $('dUni').addEventListener('change', () => { D.unidade = $('dUni').value; D.pasta = null; pintar(); });
+  desenharPasta(); desenharVasos();
+}
+const pastaDe = id => D.dados.pastas.find(p => p.hub_id === id);
+const vasoDe = id => D.dados.vasos.find(v => v.hub_id === id);
+function caminhoPasta(id){ const c = []; let p = pastaDe(id), n = 0; while (p && n++ < 20){ c.unshift(p); p = pastaDe(p.pai); } return c; }
+const nomeCaminho = id => caminhoPasta(id).map(p => p.nome).join(' › ');
+function desenharPasta(){
+  const r = D.dados, aqui = D.pasta, filhas = r.pastas.filter(p => (p.pai || null) === aqui), docs = r.documentos.filter(d => (d.pasta || null) === aqui && (aqui || !d.vaso) && aqui !== null);
+  const conta = id => r.pastas.filter(p => p.pai === id).length + r.documentos.filter(d => d.pasta === id).length;
+  const trilha = '<nav class="trilha" aria-label="Onde está"><button type="button" class="lnk" data-ir="">Documentação</button>' + caminhoPasta(aqui).map(p => ' › <button type="button" class="lnk" data-ir="' + esc(p.hub_id) + '">' + esc(p.nome) + '</button>').join('') + '</nav>';
+  const b = (k, id, txt) => '<button type="button" class="btn" data-' + k + '="' + esc(id) + '">' + txt + '</button>';
+  const setorTxt = s => s ? esc(s) : '<span class="suave">sem setor</span>';
+  const linhas = filhas.map(p => '<tr><th scope="row"><button type="button" class="lnk pasta" data-ir="' + esc(p.hub_id) + '">📁 ' + esc(p.nome) + '</button><div class="peq suave">' + plural(conta(p.hub_id), 'item', 'itens') + '</div></th><td data-r="Setor">' + setorTxt(p.setor) + '</td><td></td>'
+      + '<td><div class="acoes">' + b('epa', p.hub_id, 'Editar') + b('rpa', p.hub_id, 'Retirar') + '</div></td></tr>')
+    .concat(docs.map(d => linhaDoc(d, b))).join('');
+  $('dCorpo').innerHTML = '<div class="pe">' + trilha + '<div class="dir"><button type="button" class="btn" id="btPasta">+ ' + (aqui ? 'Subpasta' : 'Nova pasta') + '</button><button type="button" class="btn pri" id="btDoc"' + (aqui || r.vasos.length ? '' : ' disabled') + '>+ Documento</button></div></div>'
+    + (linhas ? '<table><thead><tr><th scope="col">Nome</th><th scope="col">Setor ou vaso</th><th scope="col">Data</th><th scope="col">Ação</th></tr></thead><tbody>' + linhas + '</tbody></table>'
+       : '<p class="vazio">' + (aqui ? 'Pasta vazia.' : 'Nenhuma pasta nesta unidade ainda.') + '</p>');
+  const c = $('dCorpo');
+  c.querySelectorAll('[data-ir]').forEach(x => x.addEventListener('click', () => { D.pasta = x.dataset.ir || null; desenharPasta(); }));
+  $('btPasta').addEventListener('click', () => janelaPasta(null));
+  $('btDoc').addEventListener('click', () => janelaDoc(null));
+  ligarDocs(c);
+  c.querySelectorAll('[data-epa]').forEach(x => x.addEventListener('click', () => janelaPasta(pastaDe(x.dataset.epa))));
+  c.querySelectorAll('[data-rpa]').forEach(x => x.addEventListener('click', () => retirarPasta(x, pastaDe(x.dataset.rpa))));
+}
+function linhaDoc(d, b){
+  const v = d.vaso && vasoDe(d.vaso);
+  return '<tr><th scope="row">' + esc(d.titulo) + '<div class="peq suave">' + (d.tipo === 'art' ? 'ART' : 'Documento') + (d.numero ? ' · ' + esc(d.numero) : '') + '</div></th>'
+    + '<td data-r="Vaso">' + (v ? esc(v.tag) : '<span class="suave">—</span>') + '</td><td data-r="Data">' + dataBR(d.data_documento) + '</td>'
+    + '<td><div class="acoes">' + b('edo', d.hub_id, 'Editar') + b('rdo', d.hub_id, 'Retirar') + '</div></td></tr>';
+}
+function ligarDocs(c){
+  const de = id => D.dados.documentos.find(d => d.hub_id === id);
+  c.querySelectorAll('[data-edo]').forEach(x => x.addEventListener('click', () => janelaDoc(de(x.dataset.edo))));
+  c.querySelectorAll('[data-rdo]').forEach(x => x.addEventListener('click', () => retirarDoc(x, de(x.dataset.rdo))));
+}
+function desenharVasos(){
+  const r = D.dados, b = (k, id, txt) => '<button type="button" class="btn" data-' + k + '="' + esc(id) + '">' + txt + '</button>';
+  const soVaso = r.documentos.filter(d => !d.pasta);
+  $('dVasos').innerHTML = '<div class="grupo"><div class="cab"><h2>Vasos no portal</h2><span class="peq suave">Desativado, condenado e fora da NR-13 saem das contas do painel do cliente e aparecem em "Situações especiais".</span></div>'
+    + (!r.vasos.length ? '<p class="vazio">Nenhum vaso desta unidade foi publicado ainda.</p>'
+      : '<table><thead><tr><th scope="col">Vaso</th><th scope="col">Situação</th><th scope="col">Aviso</th><th scope="col">Documentos do vaso</th><th scope="col">Ação</th></tr></thead><tbody>'
+        + r.vasos.map(v => { const s = SIT_VASO[v.situacao] || [v.situacao, ''], n = r.documentos.filter(d => d.vaso === v.hub_id).length;
+          return '<tr data-vaso="' + esc(v.hub_id) + '"><th scope="row">' + esc(v.tag) + '<div class="peq suave">' + esc([v.nome, v.setor || 'sem setor'].filter(Boolean).join(' · ')) + '</div></th>'
+            + '<td><span class="selo ' + s[1] + '">' + s[0] + '</span>' + (v.situacao === 'desativado' && v.desativado_em ? '<div class="peq suave">desde ' + dataBR(v.desativado_em) + '</div>' : '')
+            + (v.pendencia_nr13 ? '<div><span class="selo amarelo">Pendências NR-13</span></div>' : '') + '</td>'
+            + '<td data-r="Aviso">' + plural(v.dias_aviso, 'dia antes', 'dias antes') + '</td><td data-r="Documentos do vaso">' + (n ? plural(n, 'documento', 'documentos') : '<span class="suave">—</span>') + '</td>'
+            + '<td><div class="acoes">' + b('sit', v.hub_id, 'Situação') + '</div></td></tr>'; }).join('') + '</tbody></table>')
+    + '</div>' + (soVaso.length ? '<div class="grupo"><div class="cab"><h2>Documentos só no vaso</h2><span class="peq suave">O cliente vê na pasta "Equipamentos", no vaso.</span></div><table><thead><tr><th scope="col">Nome</th><th scope="col">Vaso</th><th scope="col">Data</th><th scope="col">Ação</th></tr></thead><tbody>'
+      + soVaso.map(d => linhaDoc(d, b)).join('') + '</tbody></table></div>' : '');
+  $('dVasos').querySelectorAll('[data-sit]').forEach(x => x.addEventListener('click', () => janelaSituacao(vasoDe(x.dataset.sit))));
+  ligarDocs($('dVasos'));
+}
+const opcoesSetor = atual => '<option value="">Sem setor (só quem vê todos os setores)</option>' + D.dados.setores.map(s => '<option' + (s === atual ? ' selected' : '') + '>' + esc(s) + '</option>').join('');
+function janelaPasta(p){
+  const pai = p ? p.pai : D.pasta;
+  Nucleo.janela.abrir(p ? 'Editar a pasta' : (pai ? 'Nova subpasta em ' + pastaDe(pai).nome : 'Nova pasta'), '<div class="form"><label class="c" for="paNome">Nome</label><input type="text" id="paNome" maxlength="120" value="' + esc(p ? p.nome : '') + '">'
+    + '<label class="c" for="paSetor">Setor (quem vê)</label><select id="paSetor">' + opcoesSetor(p ? p.setor : (pai && pastaDe(pai).setor) || '') + '</select>'
+    + '<p class="peq suave">Subpasta só aparece para quem também vê a pasta de cima.</p></div>',
+    [{ label:'Cancelar', onClick:() => Nucleo.janela.fechar() }, { label:'Salvar', pri:true, onClick: async () => {
+      const dados = { hub_id:p ? p.hub_id : null, nome:$('paNome').value.trim(), setor:$('paSetor').value || null, pai };
+      if (!dados.nome){ Nucleo.janela.erro('Dê um nome à pasta.'); return; }
+      try{ await ponte({ acao:'pasta', empresa:D.empresa, unidade:D.unidade, dados }); }catch(e){ Nucleo.janela.erro(erroDe(e)); return; }
+      Nucleo.janela.fechar(); toast(p ? 'Pasta salva.' : 'Pasta criada. O cliente já a vê.', 'ok'); await pintar();
+    } }]);
+}
+function lerPdf(arq){
+  return new Promise((ok, nao) => { const f = new FileReader(); f.onload = () => ok(String(f.result).split(',')[1] || ''); f.onerror = () => nao(new Error('Não consegui ler o arquivo.')); f.readAsDataURL(arq); });
+}
+function janelaDoc(d){
+  const r = D.dados, pasta = d ? d.pasta : D.pasta, hoje = new Date().toLocaleDateString('sv-SE', { timeZone:'America/Sao_Paulo' });
+  const pastas = r.pastas.map(p => [p.hub_id, nomeCaminho(p.hub_id)]).sort((a, b) => a[1].localeCompare(b[1], 'pt-BR'));
+  Nucleo.janela.abrir(d ? 'Editar ' + d.titulo : 'Novo documento', '<div class="form">'
+    + '<label class="c" for="doArq">' + (d ? 'Trocar o PDF (vazio = fica o mesmo)' : 'Arquivo PDF (até 10 MB)') + '</label><input type="file" id="doArq" accept="application/pdf,.pdf">'
+    + '<label class="c" for="doTit">Título (é o que o cliente lê)</label><input type="text" id="doTit" maxlength="200" value="' + esc(d ? d.titulo : '') + '">'
+    + '<label class="c" for="doTipo">Tipo</label><select id="doTipo"><option value="avulso">Documento</option><option value="art"' + (d && d.tipo === 'art' ? ' selected' : '') + '>ART</option></select>'
+    + '<label class="c" for="doNum">Número (opcional)</label><input type="text" id="doNum" maxlength="60" value="' + esc(d && d.numero || '') + '">'
+    + '<label class="c" for="doData">Data do documento</label><input type="date" id="doData" value="' + esc(d ? d.data_documento : hoje) + '">'
+    + '<label class="c" for="doPasta">Pasta</label><select id="doPasta"><option value="">Nenhuma (só no vaso)</option>' + pastas.map(p => '<option value="' + esc(p[0]) + '"' + (p[0] === pasta ? ' selected' : '') + '>' + esc(p[1]) + '</option>').join('') + '</select>'
+    + '<label class="c" for="doVaso">Vaso (opcional)</label><select id="doVaso"><option value="">Nenhum</option>' + r.vasos.map(v => '<option value="' + esc(v.hub_id) + '"' + (d && d.vaso === v.hub_id ? ' selected' : '') + '>' + esc(v.tag + (v.nome ? ' · ' + v.nome : '')) + '</option>').join('') + '</select>'
+    + '<p class="peq suave">Na pasta e no vaso ao mesmo tempo: o cliente só vê se puder ver os dois.</p></div>',
+    [{ label:'Cancelar', onClick:() => Nucleo.janela.fechar() }, { label:d ? 'Salvar' : 'Pôr no portal', pri:true, onClick: async () => {
+      const arq = $('doArq').files[0], dados = { hub_id:d ? d.hub_id : null, titulo:$('doTit').value.trim(), tipo:$('doTipo').value, numero:$('doNum').value.trim() || null,
+        data_documento:$('doData').value, pasta:$('doPasta').value || null, vaso:$('doVaso').value || null };
+      const falta = !d && !arq ? 'Escolha o PDF.' : arq && arq.size > PDF_MAX ? 'O PDF passa de 10 MB. Diminua o arquivo e tente de novo.'
+        : arq && !/\.pdf$/i.test(arq.name) && arq.type !== 'application/pdf' ? 'O arquivo não é um PDF.' : !dados.titulo ? 'Dê um título ao documento.'
+        : !dados.data_documento ? 'Preencha a data do documento.' : !dados.pasta && !dados.vaso ? 'Escolha a pasta ou o vaso do documento.' : '';
+      if (falta){ Nucleo.janela.erro(falta); return; }
+      try{ await ponte({ acao:'avulso', empresa:D.empresa, unidade:D.unidade, dados, pdf: arq ? await lerPdf(arq) : null }); }catch(e){ Nucleo.janela.erro(erroDe(e)); return; }
+      Nucleo.janela.fechar(); toast(d ? 'Documento salvo.' : 'Documento no portal. O cliente já o vê.', 'ok'); await pintar();
+    } }]);
+}
+function janelaSituacao(v){
+  Nucleo.janela.abrir('Situação de ' + v.tag, '<div class="form"><label class="c" for="siSit">Situação</label><select id="siSit">'
+    + Object.keys(SIT_VASO).map(k => '<option value="' + k + '"' + (k === v.situacao ? ' selected' : '') + '>' + SIT_VASO[k][0] + '</option>').join('') + '</select>'
+    + '<div id="siDes"' + (v.situacao === 'desativado' ? '' : ' hidden') + '><label class="c" for="siData">Desativado em</label><input type="date" id="siData" value="' + esc(v.desativado_em || '') + '"></div>'
+    + '<label class="op"><input type="checkbox" id="siPend"' + (v.pendencia_nr13 ? ' checked' : '') + '>Tem pendências da NR-13</label>'
+    + '<label class="c" for="siDias">Avisar quantos dias antes do vencimento ("À vencer")</label><input type="text" inputmode="numeric" id="siDias" maxlength="3" value="' + esc(v.dias_aviso) + '">'
+    + '<p class="peq suave">Muda só no portal, na hora. Publicar o vaso de novo não desfaz.</p></div>',
+    [{ label:'Cancelar', onClick:() => Nucleo.janela.fechar() }, { label:'Salvar', pri:true, onClick: async () => {
+      const dias = Number($('siDias').value), dados = { situacao:$('siSit').value, desativado_em:$('siData').value || null, pendencia_nr13:$('siPend').checked, dias_aviso:dias };
+      if (!/^\d{1,3}$/.test($('siDias').value.trim()) || dias > 365){ Nucleo.janela.erro('A antecedência do aviso vai de 0 a 365 dias.'); return; }
+      try{ await ponte({ acao:'situacao', empresa:D.empresa, unidade:D.unidade, vaso:v.hub_id, dados }); }catch(e){ Nucleo.janela.erro(erroDe(e)); return; }
+      Nucleo.janela.fechar(); toast('Situação de ' + v.tag + ' salva.', 'ok'); await pintar();
+    } }]);
+  $('siSit').addEventListener('change', () => { $('siDes').hidden = $('siSit').value !== 'desativado'; });
+}
+async function retirarPasta(btn, p){
+  const n = D.dados.pastas.filter(x => caminhoPasta(x.hub_id).some(y => y.hub_id === p.hub_id)).map(x => x.hub_id), docs = D.dados.documentos.filter(d => n.includes(d.pasta)).length;
+  const r = await Nucleo.janela.confirmar('Retirar a pasta ' + p.nome + '?', '<p>A pasta' + (n.length > 1 ? ', as ' + plural(n.length - 1, 'subpasta', 'subpastas') : '') + (docs ? ' e ' + plural(docs, 'documento', 'documentos') : '') + ' somem para o cliente na hora.</p>'
+    + '<div class="form"><label class="c" for="motPa">Motivo (fica no histórico)</label><input type="text" id="motPa" maxlength="300"></div>', 'Retirar do portal', true, { campo:'motPa', obrigatorio:'Escreva o motivo.', minimo:5 });
+  if (!r) return;
+  await _semDuploEnvio_(btn, async () => {
+    try{ await ponte({ acao:'pasta_retirar', empresa:D.empresa, unidade:D.unidade, pasta:p.hub_id, motivo:r.texto }); if (D.pasta && n.includes(D.pasta)) D.pasta = p.pai || null; toast('Pasta retirada do portal.', 'ok'); }
+    catch(e){ toast('Não retirou: ' + erroDe(e), 'err'); }
+    await pintar();
+  });
+}
+async function retirarDoc(btn, d){
+  const r = await Nucleo.janela.confirmar('Retirar ' + d.titulo + '?', '<p>O documento some para o cliente na hora.</p>'
+    + '<div class="form"><label class="c" for="motDo">Motivo (fica no histórico)</label><input type="text" id="motDo" maxlength="300"></div>', 'Retirar do portal', true, { campo:'motDo', obrigatorio:'Escreva o motivo.', minimo:5 });
+  if (!r) return;
+  await _semDuploEnvio_(btn, async () => {
+    try{ await ponte({ acao:'avulso_retirar', empresa:D.empresa, unidade:D.unidade, documento:d.hub_id, motivo:r.texto }); toast('Documento retirado do portal.', 'ok'); }
+    catch(e){ toast('Não retirou: ' + erroDe(e), 'err'); }
+    await pintar();
+  });
+}
+
 /* ── caminho e início ────────────────────────────────────────────────────── */
 async function pintar(){
   const minha = ++vez;
   document.querySelectorAll('.abas button').forEach(b => b.setAttribute('aria-selected', String(b.dataset.aba === E.aba)));
   mostrarDesligado();
-  try{ await { publicar:telaPublicar, portal:telaPortal, acessos:telaAcessos }[E.aba](minha); }
+  try{ await { publicar:telaPublicar, portal:telaPortal, acessos:telaAcessos, documentacao:telaDocumentacao }[E.aba](minha); }
   catch(e){ if (minha === vez) $('corpo').innerHTML = '<div class="aviso erro">' + esc(erroDe(e)) + ' <button type="button" class="btn" id="btDeNovo">Tentar de novo</button></div>', $('btDeNovo').addEventListener('click', pintar); }
 }
 function lerEndereco(){
   const h = new URLSearchParams(location.hash.slice(1)), id = k => /^[0-9a-f-]{36}$/i.test(h.get(k) || '') ? h.get(k) : null;
   E.os = id('os'); if (id('empresa')){ E.empresa = id('empresa'); E.aba = 'acessos'; }
-  else E.aba = ['portal', 'acessos'].indexOf(h.get('aba')) >= 0 ? h.get('aba') : 'publicar';
+  else E.aba = ['portal', 'acessos', 'documentacao'].indexOf(h.get('aba')) >= 0 ? h.get('aba') : 'publicar';
 }
 document.querySelectorAll('.abas button').forEach(b => b.addEventListener('click', () => {
   const novo = b.dataset.aba === 'publicar' ? '' : 'aba=' + b.dataset.aba;
