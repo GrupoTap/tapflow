@@ -11,6 +11,7 @@
  * A conta da espessura mínima e da PMTA é a do motor (motor-calculo-nr13.js);
  * aqui ela só é ESCRITA com os números (a memória de cálculo do laudo).
  *
+ * S343b · S342 · issue 437, parte 3 (22/12/2026): o quadro do QR "Conferir este laudo" (opc.conferir) depois da assinatura do PLH.
  * S193 · S297 · issue 344, parte 3 (07/12/2026): o nome, o contato e o site do rodapé (o "emissora") vêm do empresa.js v2,
  *   não mais do modelo do laudo (doc_modelos.blocos.empresa_emissora); o PDF é o mesmo.
  * S192 · S294 · VD6 (07/12/2026): sem o nome, o logo e o selo de nenhuma empresa no código: vêm de doc/empresa.js (EmpresaDoc),
@@ -1674,18 +1675,13 @@ function montar(d, opc) {
 
   // ── 14 · responsáveis ───────────────────────────────────────────────────
   sec(nS('14'), T.responsaveis || 'RESPONSÁVEIS PELA INSPEÇÃO');
-  par(M.responsaveis_intro);
-  // S144 · item 71: "Nome completo — Função" (a função do cadastro da pessoa) e o registro de quem tem; sem o setor do sistema
-  const FUNC_PAPEL = { inspetor: 'Inspetor', auxiliar: 'Auxiliar de Inspeção', plh: 'Profissional Legalmente Habilitado' };
+  // S343 · issue 439 (Bruno, 22/12): só o PLH sai no laudo; os nomes da equipe e a confirmação de cada um ficam no sistema (tela do vaso), e a
+  // frase de abertura perde o "com a participação dos técnicos relacionados" (o texto do modelo não muda no banco)
+  par(String(M.responsaveis_intro || '').replace(/,?\s*com a participação dos técnicos relacionados(\s*\(NR-13[^)]*\))?/i, ''));
   const eqPlh = (d.equipe || []).find(q => q.papel === 'plh') || null;
   const plh = opc.plh || d.plh || (eqPlh ? { nome: eqPlh.nome, registro: eqPlh.registro } : null);
-  const mesmo = (a, b) => String(a || '').trim().toLowerCase() === String(b || '').trim().toLowerCase();
-  const reg = x => vazio(x) ? '' : String(x);
-  tabela(['Nome', 'Função', 'Registro'], [[{ text: plh ? plh.nome : 'O PLH que emitir o laudo', style: 'thl' }, 'Profissional Legalmente Habilitado (responsável técnico)', reg(plh && plh.registro)]]
-    .concat((d.equipe || []).filter(q => !(plh && mesmo(q.nome, plh.nome))).map(q => [
-      // S145 · A8: quem confirmou a participação com a digital no celular
-      { stack: [{ text: q.nome, style: 'thl' }].concat(q.confirmado_em ? [{ text: 'Confirmado eletronicamente em ' + dataBR(q.confirmado_em), style: 'nota' }] : []) },
-      q.funcao || FUNC_PAPEL[q.papel] || 'Equipe de inspeção', reg(q.registro)])), ['*', 190, 110]);
+  tabela(['Nome', 'Função', 'Registro'], [[{ text: plh ? plh.nome : 'O PLH que emitir o laudo', style: 'thl' }, 'Profissional Legalmente Habilitado (responsável técnico)',
+    vazio(plh && plh.registro) ? '' : String(plh.registro)]], ['*', 190, 110]);
   par(M.responsaveis_assinatura, { italics: true, color: CLARO });
   // S145 · A2: o desenho da assinatura do PLH com o texto da aprovação (o laudo vale pela assinatura com o certificado)
   if (CAR) C.push({ unbreakable: true, margin: [0, 4, 0, 8], stack: [
@@ -1801,6 +1797,6 @@ function montar(d, opc) {
   };
 }
 
-const LaudoPDF = { textosCaldeira, terceiroValida, recsCaldeira, motivoEtapa1, obsEtapa1, ciclosFeitos, textoUmCiclo, montar, fotosDoLaudo, anexosDoLaudo, documentosAfericao, espessuras, memoria, geoDe, fmt, dimsImg, tamAssinatura, ASS_LARG, ASS_SEM_LIMITE, grade1mais2, indicadoMedio, get logoEmpresa() { return EMP().logo || null; }, get seloEmpresa() { return EMP().selo || null; }, empresa: EMP, cidadeLaudo, prazoReduzido, prazosNorma, prazoRotulo, prazosRedTxt, pressaoAbaixo, tipoRec, semFrase, pressaoVars, dataAfericao, versao: 'R06a-S336-2026-12-21', dadosEscondidos };
+const LaudoPDF = { textosCaldeira, terceiroValida, recsCaldeira, motivoEtapa1, obsEtapa1, ciclosFeitos, textoUmCiclo, montar, fotosDoLaudo, anexosDoLaudo, documentosAfericao, espessuras, memoria, geoDe, fmt, dimsImg, tamAssinatura, ASS_LARG, ASS_SEM_LIMITE, grade1mais2, indicadoMedio, get logoEmpresa() { return EMP().logo || null; }, get seloEmpresa() { return EMP().selo || null; }, empresa: EMP, cidadeLaudo, prazoReduzido, prazosNorma, prazoRotulo, prazosRedTxt, pressaoAbaixo, tipoRec, semFrase, pressaoVars, dataAfericao, versao: 'R06a-S343-2026-12-21', dadosEscondidos };
 if (typeof module !== 'undefined' && module.exports) module.exports = LaudoPDF; else raiz.LaudoPDF = LaudoPDF;
 })(typeof window !== 'undefined' ? window : globalThis);
