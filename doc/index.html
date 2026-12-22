@@ -281,7 +281,7 @@ table.afLeit input{width:72px} table.afLeit td,table.afLeit th{padding:3px 6px;t
 
 <script>
 'use strict';
-const VERSAO = 'TapDoc E110';   // S346 · issues 443 e 445: os PDFs para assinar num .zip só, com a pasta da OS dentro; o PDF em tela cheia abre em 100%; "Comparar com a PMTA" na revisão da aferição (banco 494) e as explicações em "Divergências graves"
+const VERSAO = 'TapDoc E110';   // S346 · issues 443, 445 e 447 (o prazo digitado na revisão não se perde nem fica sem gravar calado): os PDFs para assinar num .zip só, com a pasta da OS dentro; o PDF em tela cheia abre em 100%; "Comparar com a PMTA" na revisão da aferição (banco 494) e as explicações em "Divergências graves"
 // VERSAO = 'TapDoc E109';   // S345 · issue 437: o QR "Conferir laudo" só no relatório de cliente que está no portal (banco 222). E108: S342 · issue 437, parte 3: o cartão "Prontos para o portal do cliente" nos Laudos (banco 221; a tela é o tapweb/) e o QR "Conferir laudo" no relatório (só com o endereço do portal em empresa.js)
 // VERSAO = 'TapDoc E107';   // S343 · issue 439: o relatório não traz mais os nomes da equipe (só o PLH); quem participou e quem confirmou ficam no cartão "Equipe que participou" da tela do vaso
 // VERSAO = 'TapDoc E106';   // S339 · issue 428: a ART da OS entra já assinada pelo PLH, uma vez por OS (banco 492): conferida ao anexar, "sem assinatura" avisa e aceita, "Conferir a assinatura" na ART antiga; a linha da ART em "Documentos deste vaso" diz se está assinada
@@ -3911,7 +3911,7 @@ async function telaRevisao(id, manter){
   const antAgora = REV && REV.id === id ? REV : ant;   // o que foi digitado enquanto a leitura vinha também fica
   REV = { id, R, P, v, prev, volume:antAgora ? antAgora.volume : null, pmta:{}, abertos:(antAgora && antAgora.abertos) || {},   // E33 · issue 13: o quadro aberto à mão continua aberto ao gravar
     fechados:(antAgora && antAgora.fechados) || {}, espAbertos:(antAgora && antAgora.espAbertos) || {}, fotoVista:antAgora ? antAgora.fotoVista : null,   // E53 · issues 218, 219 e 220
-    datas:(antAgora && antAgora.datas) || null, pext:(antAgora && antAgora.pext) || {}, justOp:(antAgora && antAgora.justOp) || {} };
+    datas:(antAgora && antAgora.datas) || null, przTxt:(antAgora && antAgora.przTxt) || null, pext:(antAgora && antAgora.pext) || {}, justOp:(antAgora && antAgora.justOp) || {} };
   if (antAgora && antAgora.volumeTxt != null) REV.volumeTxt = antAgora.volumeTxt;
   REV.afs = afs; REV.M = M;
   REV_TEXTOS = TX; REV_PRONTOS = TX.prontos || null;
@@ -4656,6 +4656,15 @@ function revPrazoHtml(prev, pode){
   let h = revCard('prazo') + revCab('prazo', 'Prazo das próximas inspeções')
     + '<p class="muted" style="margin:4px 0 8px">' + (prz ? 'Pela NR-13 (Tabela 2, categoria ' + esc(prev.vaso.categoria) + '): externo ' + prz.externo + ' ano(s), interno ' + (prz.interno == null ? 'a critério do PLH' : prz.interno + ' anos') + '. ' : '')
     + 'Pode ser menor, nunca maior. Quem reduziu fica só no controle interno; o laudo diz os prazos e o motivo.</p>';
+  // E110 · S346 · issue 447: o prazo que vale agora, em destaque (em branco vale o da norma; o digitado só vale depois de gravar)
+  if (prz){
+    const vExt = PR && PR.externo != null && PR.externo < prz.externo ? PR.externo : prz.externo;
+    const vInt = PR && PR.interno != null && prz.interno != null && PR.interno < prz.interno ? PR.interno : prz.interno;
+    const red = vExt !== prz.externo || vInt !== prz.interno;
+    h += '<p class="alerta ok" id="przVale" style="margin:0 0 8px"><b>Vale agora: externo ' + vExt + ' ano(s), interno ' + (vInt == null ? 'a critério do PLH' : vInt + ' ano(s)') + '</b> ('
+      + (red ? 'reduzido e gravado' : 'o da norma') + ').' + (pode ? ' Com os campos abaixo em branco, vale o da norma; o que for digitado só vale depois de "Gravar o prazo reduzido".' : '') + '</p>';
+  }
+  const TX = REV.przTxt;   // E110 · issue 447: o que foi digitado e ainda não foi gravado continua no campo quando a tela se refaz
   if (PR) h += '<p class="alerta" style="margin:0 0 8px"><b>Reduzido ' + (PR.origem === 'campo' ? 'em campo' : 'na revisão') + (PR.por ? ' por ' + esc(PR.por) : '') + (PR.em ? ' (' + quandoBR(PR.em) + ')' : '') + ':</b> '
     + [PR.externo != null ? 'externo ' + PR.externo + ' ano(s)' : null, PR.interno != null ? 'interno ' + PR.interno + ' ano(s)' : null].filter(Boolean).join(', ') + '. Motivo: ' + esc(PR.just || '') + '</p>';
   // S173 · issue 57: a redução que não é menor que a da norma (ou sem a categoria para conferir) em vermelho; a aprovação a ignora
@@ -4668,19 +4677,20 @@ function revPrazoHtml(prev, pode){
     + 'nenhum prazo em anos cabe nela. Na aprovação, o PLH põe a <b>data</b> da próxima inspeção interna antes do fim da vida remanescente (as datas do PLH, com o motivo), '
     + 'e avalia a PMTA e as recomendações (reparo ou substituição).</p>';
   if (sug != null) h += '<p class="alerta falta" style="margin:0 0 8px">Sugestão: a vida remanescente do ' + esc(menor.nome) + ' (' + esc(menor.vidaTxt) + ') é menor que o prazo da norma. Avalie reduzir o prazo do exame interno para ' + sug + ' ano(s).</p>';
-  if (pode) h += '<div class="g3"><label class="f">Externo (anos)<input class="t" id="przExt" inputmode="numeric" value="' + esc(PR && PR.externo != null ? PR.externo : '') + '" placeholder="' + (prz ? 'norma: ' + prz.externo : '') + '"></label>'
-    + '<label class="f">Interno (anos)<input class="t" id="przInt" inputmode="numeric" value="' + esc(PR && PR.interno != null ? PR.interno : (sug != null && !PR ? sug : '')) + '" placeholder="' + (prz && prz.interno != null ? 'norma: ' + prz.interno : '') + '"></label>'
-    + '</div>' + przJustHtml(PR)   // E34 · issue 21: a justificativa numa lista (A1, A2, B, Outros)
+  if (pode) h += '<div class="g3"><label class="f">Externo (anos)<input class="t" id="przExt" inputmode="numeric" value="' + esc(TX ? TX.ext : PR && PR.externo != null ? PR.externo : '') + '" placeholder="' + (prz ? 'norma: ' + prz.externo : '') + '"></label>'
+    + '<label class="f">Interno (anos)<input class="t" id="przInt" inputmode="numeric" value="' + esc(TX ? TX.int : PR && PR.interno != null ? PR.interno : (sug != null && !PR ? sug : '')) + '" placeholder="' + (prz && prz.interno != null ? 'norma: ' + prz.interno : '') + '"></label>'
+    + '</div>' + przJustHtml(PR, TX)   // E34 · issue 21: a justificativa numa lista (A1, A2, B, Outros)
     + '<div class="linha"><button class="btn mini" id="przGravar">Gravar o prazo reduzido</button>' + (PR ? '<button class="btn mini" id="przTirar">Voltar ao prazo da norma</button>' : '') + '</div>';
   return h + '</div>';
 }
 // ── E34 · S163 · issue 21: a justificativa do prazo menor numa lista (os textos do modelo, aprovados pelo PLH) ──
 const przJ = () => (REV_TEXTOS && REV_TEXTOS.rec && REV_TEXTOS.rec.prazo_just) || null;
-function przJustHtml(PR){
+function przJustHtml(PR, TX){
   const J = przJ(), pp = PR ? RecsNR13.partes(PR.caso) : null;
-  const marc = k => !!(pp && pp.indexOf(k) >= 0);
+  const marc = k => TX ? TX.marcas.indexOf(k) >= 0 : !!(pp && pp.indexOf(k) >= 0);
   // o motivo antigo (texto livre, lista antiga ou o P1) vira "Outros"
-  const oOn = !!PR && (pp ? marc('O') : !!PR.just), oTx = PR ? (pp ? (marc('O') ? PR.just || '' : '') : PR.just || '') : '';
+  let oOn = !!PR && (pp ? marc('O') : !!PR.just), oTx = PR ? (pp ? (marc('O') ? PR.just || '' : '') : PR.just || '') : '';
+  if (TX){ oOn = marc('O'); oTx = TX.outros; }   // E110 · issue 447: o digitado e não gravado
   const chk = (k, rot, on) => '<div class="chk"><input type="checkbox" id="przJ_' + k + '" data-przj="' + k + '"' + (on ? ' checked' : '') + '><label for="przJ_' + k + '">' + esc(rot) + '</label></div>';
   return '<div id="przJ" style="margin-top:6px"><b>Justificativa</b> <span class="muted">(marque uma ou mais)</span>'
     + (J ? ['A1', 'A2', 'B'].filter(k => J[k]).map(k => chk(k, k + ' · ' + J[k].rotulo, marc(k))).join('') : '<p class="muted" style="margin:2px 0">A lista (A1 compressor de pistão, A2 atmosfera agressiva, B sem código de construção) espera o PLH aprovar os textos na aba "Textos do laudo". Até lá, escreva em "Outros".</p>')
@@ -4693,6 +4703,25 @@ function przJustLer(){
   const J = przJ(), marcas = ['A1', 'A2', 'B', 'O'].filter(k => $('przJ_' + k) && $('przJ_' + k).checked), outros = (($('przOutro') || {}).value || '').trim();
   return { J, marcas, outros, caso:J ? RecsNR13.casoDe(marcas) : null,
            just:marcas.indexOf('O') >= 0 || !J ? outros : RecsNR13.prazoResumo(marcas, outros, J) };
+}
+// E110 · S346 · issue 447: o prazo (ou a justificativa) digitado e não gravado. Só conta o que a pessoa mexeu (REV.przTxt), não a sugestão
+// da vida remanescente; devolve null quando o que está na tela é igual ao gravado
+function przNaoGravado(){
+  const X = REV && REV.przTxt; if (!X || !REV.R || REV.cald) return null;
+  const PR = REV.R.inspecao.prazo_red, s = v => v == null ? '' : String(v).trim();
+  const pp = PR ? (RecsNR13.partes(PR.caso) || (PR.just ? ['O'] : [])) : [];
+  const mesmo = s(X.ext) === s(PR && PR.externo) && s(X.int) === s(PR && PR.interno)
+    && X.marcas.slice().sort().join() === pp.slice().sort().join() && (X.marcas.indexOf('O') < 0 || s(X.outros) === s(PR && PR.just));
+  return mesmo ? null : 'O prazo ou a justificativa digitados em "Prazo das próximas inspeções" não foram gravados. Clique em "Gravar o prazo reduzido" ou apague o que digitou (em branco vale o da norma).';
+}
+async function przConferirAntes(T){
+  const msg = przNaoGravado(); if (!msg) return true;
+  const cx = T.querySelector('[data-cf="prazo"]');
+  if (await N.janela.confirmar('Prazo sem gravar', '<p>' + esc(msg) + '</p><p>Seguir assim descarta o que foi digitado e fica valendo o prazo de "Vale agora".</p>', 'Seguir sem gravar')){
+    const PR = REV.R.inspecao.prazo_red, e = $('przExt'), i = $('przInt');   // o campo volta ao gravado (o digitado foi descartado)
+    if (e) e.value = PR && PR.externo != null ? PR.externo : ''; if (i) i.value = PR && PR.interno != null ? PR.interno : '';
+    REV.przTxt = null; return true; }
+  REV.abertos.prazo = true; marcarProblema(cx, msg); return false;
 }
 // ── S144 · item 77: os anexos do laudo, com a miniatura de cada página ──
 // ════════════════════════════════════════════════════════════════════════════
@@ -5325,6 +5354,7 @@ function ligarRevisao(){
     T.addEventListener('change', async ev => {
       const c = ev.target.closest && ev.target.closest('input[data-ok]'); if (!c || !REV || !rota().rev) return;
       const k = c.dataset.ok, RR = REV.R;
+      if (k === 'prazo' && c.checked && !await przConferirAntes(T)){ c.checked = false; return; }   // E110 · issue 447
       try{ await rpc('tf_insp_revisao_ok', { p_id:REV.id, p_item:k, p_ok:c.checked }); const e = RR.inspecao.etapa; RR.oks = RR.oks || {}; RR.oks[e] = (RR.oks[e] || []).filter(x => x !== k).concat(c.checked ? [k] : []);
         // marcou, o quadro se fecha (só o título com o "conferido"); desmarcou, fica aberto
         const cd = c.closest('[data-cf]'); if (cd){ cd.classList.toggle('fechado', c.checked); cd.classList.remove('problema'); REV.abertos[k] = !c.checked; REV.fechados[k] = false; } }
@@ -5654,16 +5684,20 @@ function ligarRevisao(){
   T.querySelectorAll('[data-przj]').forEach(c => c.addEventListener('change', () => {
     const J = przJ();
     if (c.dataset.przj === 'B' && c.checked && J && J.B){   // o 13.5.1.6.1: 1 ano (externo) e 3 anos (interno), editáveis
-      const e = $('przExt'), i = $('przInt');
-      if (e && (!e.value || Number(e.value) > J.B.externo)) e.value = J.B.externo;
-      if (i && (!i.value || Number(i.value) > J.B.interno)) i.value = J.B.interno;
+      // E110 · issue 447: só preenche o que fica MENOR que a norma (no vaso sem código a norma já pode dar 1 e 3: aí não é redução)
+      const e = $('przExt'), i = $('przInt'), pz = REV.prev.vaso && !REV.prev.vaso.erro ? REV.prev.vaso.prazos : null;
+      if (e && (!e.value || Number(e.value) > J.B.externo) && pz && J.B.externo < pz.externo) e.value = J.B.externo;
+      if (i && (!i.value || Number(i.value) > J.B.interno) && pz && pz.interno != null && J.B.interno < pz.interno) i.value = J.B.interno;
     }
-    przVer();
+    przVer(); przGuardar();
   }));
-  const po = $('przOutro'); if (po) po.addEventListener('input', przVer);
+  // E110 · issue 447: o digitado fica em REV (a tela se refaz ao gravar outra parte) até gravar ou voltar à norma
+  function przGuardar(){ if (!$('przExt')) return; const x = przJustLer(); REV.przTxt = { ext:$('przExt').value, int:$('przInt').value, marcas:x.marcas, outros:(($('przOutro') || {}).value || '') }; }
+  ['przExt', 'przInt'].forEach(k => { const el = $(k); if (el) el.addEventListener('input', przGuardar); });
+  const po = $('przOutro'); if (po) po.addEventListener('input', () => { przVer(); przGuardar(); });
   przVer();
   const prz = (ext, int, just, caso) => rpc('tf_insp_prazo_reduzir', { p_id:id, p_dados:{ externo:ext, interno:int, justificativa:just, caso:caso || null } })
-    .then(r => { U.toast(r && r.mudou ? 'Prazo gravado.' : 'Nada mudou.', 'ok'); REV.datas = null; recarregar(); }, erro);
+    .then(r => { U.toast(r && r.mudou ? 'Prazo gravado.' : 'Nada mudou.', 'ok'); REV.datas = null; REV.przTxt = null; recarregar(); }, erro);
   const bpg = $('przGravar'); if (bpg) bpg.addEventListener('click', () => U.semDuploEnvio(bpg, async () => {
     const n = id => { const x = ($(id).value || '').trim(); if (!x) return null; const y = Number(x); if (!Number.isInteger(y) || y < 1) throw new Error('Prazo em anos inteiros (1 ou mais).'); return y; };
     let ext, int; try{ ext = n('przExt'); int = n('przInt'); }catch(e){ erro(e); return; }
@@ -5729,6 +5763,7 @@ function ligarRevisao(){
     // E33 · issue 15: antes de pedir ao banco, leva até a conferência que falta (com o nome da tela)
     // E53 · issue 218: todo quadro que aparece precisa do "conferido" (o banco confere as 4 de sempre)
     const QUATRO = ['dados','recomendacoes','pmta','espessuras'], aqui = [...new Set(Array.from(T.querySelectorAll('[data-cf]')).map(x => x.dataset.cf))];
+    if (!await przConferirAntes(T)) return;   // E110 · issue 447: o prazo digitado e não gravado avisa antes
     const f4 = QUATRO.filter(k => !revOk(k)), fN = aqui.filter(k => QUATRO.indexOf(k) < 0 && !revOk(k)), falt = f4.concat(fN);
     if (falt.length){ marcarProblema(falt.map(k => T.querySelector('[data-cf="' + k + '"]')).filter(Boolean),
       (f4.length ? 'Falta conferir: ' + f4.map(k => CONF_ROT[k]).join(', ') + '.' : '') + (fN.length ? (f4.length ? ' Falta também o "conferido" de: ' : 'Falta conferir: ') + fN.map(k => CONF_ROT[k] || k).join(', ') + '.' : '')); return; }
@@ -5740,6 +5775,7 @@ function ligarRevisao(){
         .then(() => { N.janela.fechar(); U.toast('Voltou para a etapa anterior.', 'ok'); location.hash = 'aba=rev'; return false; }, e => { erro(e); return false; }); } }]);
   });
   const ba = $('revAprovar'); if (ba) ba.addEventListener('click', () => U.semDuploEnvio(ba, async () => {
+    if (!await przConferirAntes(T)) return;   // E110 · issue 447
     revAtualizarPend();   // E45: as pendências da PMTA com o que está digitado agora
     const verm = Array.from(T.querySelectorAll('table.conf tr.n-vermelho'));   // E33 · issue 15: a pendência em vermelho, marcada
     if (verm.length){
