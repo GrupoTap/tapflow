@@ -281,7 +281,8 @@ table.afLeit input{width:72px} table.afLeit td,table.afLeit th{padding:3px 6px;t
 
 <script>
 'use strict';
-const VERSAO = 'TapDoc E105';   // S338 · issues 430 e 434: a aba "Assinar e entregar" com um cartão por OS ("Gerar todos os documentos da OS" e "Devolver os assinados da OS"); o "ver a conta" com os dados num quadro, a fórmula em fração e o resultado em destaque
+const VERSAO = 'TapDoc E106';   // S339 · issue 428: a ART da OS entra já assinada pelo PLH, uma vez por OS (banco 492): conferida ao anexar, "sem assinatura" avisa e aceita, "Conferir a assinatura" na ART antiga; a linha da ART em "Documentos deste vaso" diz se está assinada
+// VERSAO = 'TapDoc E105';   // S338 · issues 430 e 434: a aba "Assinar e entregar" com um cartão por OS ("Gerar todos os documentos da OS" e "Devolver os assinados da OS"); o "ver a conta" com os dados num quadro, a fórmula em fração e o resultado em destaque
 // VERSAO = 'TapDoc E104';   // S337 · issues 423, 427, 429 e 431: em "Documentos deste vaso", minuta baixada ou não (quem e quando) e o resultado da devolução na linha; a tela cheia do PDF com a lista dos documentos; gerar os certificados já baixa todos; o rascunho aparece sozinho ao abrir a aferição
 // VERSAO = 'TapDoc E103';   // S336 · issues 422, 425 e 426: a assinatura no centro do certificado quando cabe em 1 página; o desenho na linha do PLH no Registro; o "ver a conta" com vácuo, espessura esgotada e o mínimo de 1,5 mm
 // VERSAO = 'TapDoc E102';   // E102 (S335 · issues 420 e 421): "ver a conta" da PMTA em cada componente de "E e geometria" e a linha "Governa a PMTA"; o botão "Gerar os certificados para assinar"; E101 E101 (S334 · issue 418): vaso sem placa com o motivo não pede a foto da plaqueta na revisão (banco 490); "Que," vale como "Que…"; E100 (S333 · issue 416): na etapa 4, "falta preparar" passa a "falta gerar" ("N a gerar · M a assinar"); E99 (S332 · issue 414): o "Corrigir" do tampo na revisão troca também o tipo do tampo (banco 489)
@@ -1751,7 +1752,7 @@ async function telaOS(os){
   const artNaoPrecisa = marc.length > 0 && marc.every(v => soAfer(v.inspecao.id));
   const artDoCtr = !!(CTR && CTR.art_do_contrato);
   h += '<div class="card" id="cxArt"><div class="linha" style="justify-content:space-between"><div><b>ART da OS</b>'
-    + (art ? ' nº <b>' + esc(art.numero) + '</b>' + (art.arquivo_path ? ' · <a href="#" id="artVer">ver o PDF</a>' : artNaoPrecisa ? '' : ' · <span style="color:var(--crit)">falta o PDF</span>')
+    + (art ? ' nº <b>' + esc(art.numero) + '</b>' + (art.arquivo_path ? ' · <a href="#" id="artVer">ver o PDF</a> <span id="artAss" class="muted"></span>' : artNaoPrecisa ? '' : ' · <span style="color:var(--crit)">falta o PDF</span>')
         + '<div class="muted" id="artDe">' + (artDoCtr ? 'A ART do contrato ' + esc(CTR.contrato.numero || '') + ' (veio sozinha; pode trocar)' : esc(art.por || '')) + (art.gravado_em ? ' · ' + quandoBR(art.gravado_em) : '')
         + (artNaoPrecisa && !artDoCtr ? '<br><span id="artSoAfer">OS só de aferição: não precisa de ART. Se ela foi gravada por engano, apague (senão o número sai no registro de aferição).</span>' : '') + '</div>'
       : artNaoPrecisa ? ' <span id="artNaoPrecisa" style="color:var(--ok)">não precisa</span><div class="muted" id="artDe">OS só de aferição (todos os vasos com "Só aferição"): sem inspeção do vaso, sem ART. Os certificados saem sem ART.</div>'
@@ -1881,6 +1882,22 @@ function pdfProtegido(b){
   const n = b.length, fim = pedaco(Math.max(0, n - 65536), n), ini = pedaco(0, Math.min(n, 65536));   // o trailer fica no fim (ou no começo, no PDF "linearizado")
   return /\/Encrypt\s*\d+\s+\d+\s+R|\/Encrypt\s*<</.test(fim + ' ' + ini);
 }
+// E106 · S339 · issue 428 (desenho "Assinar e entregar por OS", A6–A9, aprovado pelo Bruno em 21/12): a ART entra já assinada pelo PLH, uma vez
+// por OS, e vale para todos os vasos; não vai ao pacote "Para assinar". A marca (492) é do PDF conferido: trocar o PDF pede conferir de novo.
+const ART_ASS = {};
+async function lerArtAss(osIds){ osIds = (osIds || []).filter(Boolean); if (!osIds.length) return ART_ASS;
+  try{ const r = await rpc('tf_insp_art_assinatura_ver', { p_os: osIds }) || {}; osIds.forEach(o => { delete ART_ASS[o]; }); Object.assign(ART_ASS, r); }catch(e){} return ART_ASS; }
+/** Confere a assinatura do PDF da ART (a mesma conferência da devolução: a última assinatura cobre o arquivo) e grava a marca. */
+async function conferirArt(os, path, bytes){
+  await libsLaudo();
+  const b = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+  let c; try{ const ps = await AssinaturaPDF.prefixos(b); c = await AssinaturaPDF.conferir(b, ps.map(x => x.sha)); }catch(e){ c = { erro: e.message || String(e), assinaturas: 0 }; }
+  const assinada = !c.erro, resumo = assinada ? AssinaturaPDF.resumo(c) : null;
+  const conf = assinada ? { resumo, tipo: c.tipo || AssinaturaPDF.tipo(c), certificado: c.certificado || null, assinado_em: c.assinado_em || null } : { erro: c.erro, assinaturas: c.assinaturas || 0 };
+  await rpc('tf_insp_art_assinatura_gravar', { p_os: os, p_path: path, p_assinada: assinada, p_conf: conf });
+  ART_ASS[os] = { assinada, resumo, tipo: conf.tipo || null };
+  return { assinada, resumo, assinaturas: c.assinaturas || 0 };
+}
 // E9 (R06a): gravar a ART da OS (número e PDF, pasta art/<OS>/)
 /** E68 · issue 245 (P5): as identificações (placa do veículo ou TAG) dos equipamentos de desenquadramento, para copiar na ART do CREA. */
 const identDesenq = v => { const x = DESENQ.get(v.inspecao.id) || {}; return ((x.dados || {}).identificacao || v.tag || '').trim(); };
@@ -1912,7 +1929,12 @@ function ligarArt(os, P){
         + '<p>O melhor: baixar de novo no site do CREA a versão sem proteção, ou abrir o PDF e "Imprimir › Salvar como PDF", e anexar esse arquivo.</p>', 'Anexar assim mesmo')) return;
     const caminho = 'art/' + os + '/' + uid() + '.pdf';
     try{ U.toast('Enviando…'); await enviarArq(caminho, new Blob([f], { type:'application/pdf' }), 'A ART');
-      await rpc('tf_insp_art_gravar', { p_os: os, p_numero: $('artNum').value, p_path: caminho }); U.toast('ART anexada.', 'ok'); pintar(); }
+      await rpc('tf_insp_art_gravar', { p_os: os, p_numero: $('artNum').value, p_path: caminho });
+      // E106 · S339 · issue 428 (A6/A7): a ART entra já assinada pelo PLH; a mesma conferência da devolução; sem assinatura avisa, mas aceita
+      const ca = await conferirArt(os, caminho, new Uint8Array(await f.arrayBuffer())).catch(() => null);
+      if (ca && ca.assinada) U.toast('ART anexada e assinada: ' + ca.resumo + '. Vale para todos os vasos da OS.', 'ok');
+      else U.toast('ART anexada, mas ' + (ca && ca.assinaturas ? 'a assinatura não conferiu' : 'sem assinatura') + '. Assine no gov.br ou no token e troque o PDF (a ART não vai ao pacote "Para assinar").', 'err');
+      pintar(); }
     catch(e){ erro(e); }
   });
   // E93 · issue 390 (480): apagar a ART gravada por engano (a do contrato se troca no contrato)
@@ -1922,6 +1944,15 @@ function ligarArt(os, P){
         + '<p>' + (marc.length && !artNaoPrecisa ? 'Esta OS tem vaso com inspeção: a preparação volta a pedir a ART.' : 'Na OS só de aferição a ART não é pedida.') + '</p>', 'Apagar a ART', true)) return;
     try{ await rpc('tf_insp_art_apagar', { p_os: os }); U.toast('ART apagada.', 'ok'); pintar(); }catch(e){ erro(e); }
   }));
+  { // E106 · S339 · issue 428: a marca da ART (assinada / sem assinatura); a ART sem marca (antiga ou do contrato) tem o "Conferir a assinatura" (A9: nada automático)
+    const sp = $('artAss');
+    if (sp && art && art.arquivo_path) lerArtAss([os]).then(() => { if (!document.body.contains(sp)) return; const a = ART_ASS[os];
+      if (a){ sp.innerHTML = a.assinada ? '<span class="chip s-pronto" data-artass="1">✓ assinada</span> ' + esc(a.resumo || '') : '<span class="chip s-precisa_laudo" data-artass="0">sem assinatura</span> assine no gov.br ou no token e troque o PDF'; return; }
+      sp.innerHTML = '<button class="btn mini sec" id="artConf">Conferir a assinatura</button>';
+      $('artConf').addEventListener('click', () => U.semDuploEnvio($('artConf'), async () => {
+        try{ const r = await conferirArt(os, art.arquivo_path, await baixar(art.arquivo_path)); U.toast(r.assinada ? 'ART assinada: ' + r.resumo : 'A ART está sem assinatura (ou ela não conferiu).', r.assinada ? 'ok' : 'err'); pintar(); }catch(e){ erro(e); }
+      })); });
+  }
   const v = $('artVer'); if (v) v.addEventListener('click', ev => { ev.preventDefault(); $('artVisor').className = 'visorrev'; mostrarArquivoEm($('artVisor'), { storage_path: art.arquivo_path, nome:'ART.pdf' }); });
 }
 // ── E59 · issue 242 (454): o vaso "só aferição" (válvula e manômetro, sem inspeção do vaso; desenho processos/afericao-avulsa-desenho.md) ──
@@ -2601,6 +2632,9 @@ function situacaoDocHtml(x, quemTxt){
   if (x.sit === 'gerar') return '<span class="chip s-em_conferencia">falta gerar · PLH</span>';
   return '<span class="chip">falta a conferência do escritório</span>';
 }
+/** E106 · issue 428: a situação da ART na linha de "Documentos deste vaso" (a marca da OS; sem marca, "arquivo do CREA" como antes). */
+function artSitHtml(d){ const a = d && d.os && d.os.id ? ART_ASS[d.os.id] : null;
+  return !a ? '<span class="muted">arquivo do CREA</span>' : a.assinada ? '<span class="chip s-pronto" data-artass="1">✓ assinada pelo PLH</span>' : '<span class="chip s-precisa_laudo" data-artass="0">sem assinatura</span>'; }
 function cartaoDocsVaso(D, d, prep){
   const v = D && (D.vasos || [])[0]; if (!v) return '';
   d = d || (LD && LD.d) || null;
@@ -2619,7 +2653,7 @@ function cartaoDocsVaso(D, d, prep){
         + 'Cada documento num arquivo; o oficial é o assinado com o token.') + '</span>'
     + (temAssinado ? '<button class="btn pri" data-zipv="' + esc(v.inspecao_id) + '">Baixar tudo do vaso (.zip)</button>' : '') + '</div>'
     + '<table class="cartoes"><tr><th>Documento</th><th>Número</th><th>Nome do arquivo</th><th>Situação</th><th></th></tr>' + linhas.map(x => '<tr data-doc="' + esc(x.tipo) + '"' + (x.pdf ? ' data-pdf="' + esc(x.pdf) + '"' : '') + '><td>' + esc(x.rot) + '</td><td data-r="Número">' + esc(x.numero || '—')
-      + '</td><td data-r="Arquivo" class="muted">' + (x.sit && x.sit !== 'assinado' ? '—' : esc(x.nome)) + '</td><td data-r="Situação">' + (x.tipo === 'art' ? '<span class="muted">arquivo do CREA</span>' : x.tipo === 'instrumento' ? '<span class="muted">do laboratório</span>' : situacaoDocHtml(x, S.quemTxt))
+      + '</td><td data-r="Arquivo" class="muted">' + (x.sit && x.sit !== 'assinado' ? '—' : esc(x.nome)) + '</td><td data-r="Situação">' + (x.tipo === 'art' ? artSitHtml(d) : x.tipo === 'instrumento' ? '<span class="muted">do laboratório</span>' : situacaoDocHtml(x, S.quemTxt))
       + '</td><td>' + acao(x) + '</td></tr>').join('') + (temAssinado ? linhasFichario(D, v) : '') + '</table>' + trocasDocsHtml(D, [v])
     + '<div id="ldRes"></div></div>';   // E104 · issue 423 (Bruno, 21/12: "ficaram muito soltas"): o resultado da devolução dentro do cartão
 }
@@ -6736,8 +6770,9 @@ async function telaLaudo(id){
   const pDocs = (async () => { try{ await libDocs(); return await rpc('tf_insp_documentos', { p_os: null, p_insp: id }); }catch(e){ return null; } })();   // E35 · issue 30: os documentos deste vaso (DP14 b)
   const pPac = pd.then(d => (d && (d.eu || {}).plh) ? pacoteParaAssinar([id]).catch(() => []) : [], () => []);   // o que falta assinar dele (DP4)
   const pPrep = rpc('tf_insp_afericao_preparou', { p_ids:[id] }).then(r => (r || {})[id] || null, () => null);   // E89 · issue 346: quem preparou os certificados
-  const pBaixas = rpc('tf_insp_minuta_baixas', { p_ids:[id] }).catch(() => ({}));   // E104 · issue 423: quem baixou cada minuta e quando
-  const [d, docs, pac, pasta, pront, , prep, baixas] = await Promise.all([pd, pDocs, pPac, pastaVer(id), prontVer(id), lerSoAfericao([id]), pPrep, pBaixas]);   // E36 (DP8) · E37 (DP10) · E59 (o vaso só de aferição)
+  const pBaixas = rpc('tf_insp_minuta_baixas', { p_ids:[id] }).catch(() => ({}));
+  const pArt = pd.then(d => d && d.os && d.os.id ? lerArtAss([d.os.id]) : null, () => null);   // E106 · issue 428: a ART assinada da OS   // E104 · issue 423: quem baixou cada minuta e quando
+  const [d, docs, pac, pasta, pront, , prep, baixas] = await Promise.all([pd, pDocs, pPac, pastaVer(id), prontVer(id), lerSoAfericao([id]), pPrep, pBaixas, pArt]);   // E36 (DP8) · E37 (DP10) · E59 (o vaso só de aferição)
   if (!vigente(vez) || meu !== VEZ_TELA_LD) return;   // outra tela (ou outra leitura deste laudo) chegou depois
   if (desenqDe(id)){ LD = { id, d, docs, pac: pac || [], pasta, pront, prep, baixas: baixas || {} }; return pintarLaudoDesenq(); }   // E68 · issue 245 (P3, P4)
   if (soAfer(id)){ LD = { id, d, docs, pac: pac || [], pasta, pront, prep, baixas: baixas || {} }; return pintarLaudoAfericao(); }   // E59 · issue 242 (AF2, P3)
