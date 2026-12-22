@@ -2,7 +2,7 @@
  * TAPHUB — SERVICE WORKER DO INÍCIO E DOS MÓDULOS DO ESCRITÓRIO
  * ----------------------------------------------------------------------------
  * Mora na RAIZ (/tapflow/sw.js) e cuida do início e das páginas dos módulos
- * (manager/, fin/, doc/, rh/, seg/, crm/, gestao/, cadastros/, acessos/).
+ * (manager/, fin/, doc/, rh/, seg/, crm/, gestao/, cadastros/, acessos/, tapweb/).
  * O TapField NÃO é dele: o TapField tem o próprio service worker (field/sw.js),
  * de escopo mais longo, e o navegador entrega cada página ao escopo mais longo
  * que a cobre. Por garantia, este aqui nem olha para /field/.
@@ -51,13 +51,13 @@ const FIXOS = [
   './nucleo/nucleo.js?v=N18',
   './nucleo/nucleo.css?v=N18',
   './nucleo/config.js?v=N18',
-  './nucleo/modulos.js?v=M5'
+  './nucleo/modulos.js?v=M6'
 ];
 // As páginas dos módulos: só as que o aparelho já abriu são conferidas a cada versão nova.
-const PAGINAS = ['./manager/', './fin/', './doc/', './acessos/', './seg/', './rh/', './crm/', './gestao/', './cadastros/'];
+const PAGINAS = ['./manager/', './fin/', './doc/', './acessos/', './seg/', './rh/', './crm/', './gestao/', './cadastros/', './tapweb/'];
 // Arquivos que a página carrega depois de abrir (não estão no <script>/<link> dela) e que precisam funcionar sem sinal.
 const JUNTO = {
-  './doc/': ['./doc/documentos-pdf.js?v=D18', './doc/laudo-pdf.js?v=S336']   // a revisão do TapDoc sem sinal: o Resumo, o Registro e os nomes dos arquivos; E104 · S337: e o laudo-pdf.js (certificados, "ver a conta")
+  './doc/': ['./doc/documentos-pdf.js?v=D18', './doc/laudo-pdf.js?v=S342']   // a revisão do TapDoc sem sinal: o Resumo, o Registro e os nomes dos arquivos; E104 · S337: e o laudo-pdf.js (certificados, "ver a conta")
 };
 
 const abs = u => new URL(u, self.location).href;

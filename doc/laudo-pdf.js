@@ -746,6 +746,16 @@ function dadosEscondidos(x) {
     && pos(a.pressao_ajuste_mpa) != null).map(a => ({ tag: a.tag || null, ajuste_mpa: pos(a.pressao_ajuste_mpa) }));
   return 'TAPDOC-LAUDO:' + JSON.stringify(o);
 }
+/** S342 · issue 437 (PC11): o quadro do QR; c: { link, qrcode: a biblioteca vendor/qrcode.js }. Um desenho só, nítido em qualquer impressora. */
+function blocoConferir(c) {
+  const q = c.qrcode(0, 'M'); q.addData(c.link); q.make();
+  const M = 4, n = q.getModuleCount(), T = n + 2 * M; let p = '';   // 4 módulos de margem branca, o mínimo da norma do QR code
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (q.isDark(y, x)) p += 'M' + (x + M) + ' ' + (y + M) + 'h1v1h-1z';
+  return { unbreakable: true, margin: [0, 2, 0, 10], columnGap: 10, columns: [
+    { width: 78, svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + T + ' ' + T + '"><rect width="' + T + '" height="' + T + '" fill="#FFFFFF"/><path d="' + p + '" fill="#000000"/></svg>', fit: [78, 78] },
+    { width: '*', margin: [0, 12, 0, 0], stack: [{ text: 'Conferir este laudo', bold: true, link: c.link },
+      { text: 'Aponte a câmera do celular para o código: abre o relatório assinado que está valendo, sem precisar de senha. Se este relatório tiver sido corrigido ou cancelado, a página avisa.', style: 'nota' }] }] };
+}
 function montar(d, opc) {
   opc = opc || {};
   const M0 = (d.modelo && d.modelo.blocos) || {};
@@ -1682,6 +1692,8 @@ function montar(d, opc) {
     Object.assign({ image: CAR.imagem }, tamAssinatura(CAR.imagem, ASS_SEM_LIMITE)),   // S299 · issue 353: 35 mm de largura
     { canvas: [{ type: 'line', x1: 0, y1: 0, x2: 220, y2: 0, lineWidth: 0.5, lineColor: CINZA }] },
     { text: CAR.texto, style: 'nota', margin: [0, 2, 0, 0] }] });
+  // S342 · issue 437 (PC11): o QR "Conferir laudo", que abre no portal o PDF assinado que vale; só no laudo com número e com o portal no ar
+  if (opc.conferir && !PRT) C.push(blocoConferir(opc.conferir));
   if (opc.numero) par('Relatório nº ' + numero + ', emitido em ' + dataBR(opc.emitidoEm) + (opc.revisao ? '. Revisão ' + opc.revisao + (opc.motivoRev ? ': ' + opc.motivoRev : '') : '') + '.', { color: CLARO });
 
   // ── S166 · o Prontuário: 11 · conclusão e 12 · anexos (os textos só dele, blocos.prontuario) ──

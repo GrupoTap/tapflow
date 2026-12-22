@@ -9,8 +9,8 @@
 <link rel="stylesheet" href="../nucleo/nucleo.css?v=N18">
 <script src="../nucleo/config.js?v=N18"></script>
 <script src="../nucleo/nucleo.js?v=N18"></script>
-<script src="../nucleo/modulos.js?v=M5"></script>
-<script src="empresa.js?v=2"></script>
+<script src="../nucleo/modulos.js?v=M6"></script>
+<script src="empresa.js?v=3"></script>
 <script src="motor-calculo-nr13.js?v=R00.9"></script>
 <script src="recomendacoes.js?v=RC1"></script>
 <!--
@@ -281,7 +281,8 @@ table.afLeit input{width:72px} table.afLeit td,table.afLeit th{padding:3px 6px;t
 
 <script>
 'use strict';
-const VERSAO = 'TapDoc E106';   // S339 · issue 428: a ART da OS entra já assinada pelo PLH, uma vez por OS (banco 492): conferida ao anexar, "sem assinatura" avisa e aceita, "Conferir a assinatura" na ART antiga; a linha da ART em "Documentos deste vaso" diz se está assinada
+const VERSAO = 'TapDoc E108';   // S342 · issue 437, parte 3: o cartão "Prontos para o portal do cliente" nos Laudos (banco 221; a tela é o tapweb/) e o QR "Conferir laudo" no relatório (só com o endereço do portal em empresa.js)
+// VERSAO = 'TapDoc E106';   // S339 · issue 428: a ART da OS entra já assinada pelo PLH, uma vez por OS (banco 492): conferida ao anexar, "sem assinatura" avisa e aceita, "Conferir a assinatura" na ART antiga; a linha da ART em "Documentos deste vaso" diz se está assinada
 // VERSAO = 'TapDoc E105';   // S338 · issues 430 e 434: a aba "Assinar e entregar" com um cartão por OS ("Gerar todos os documentos da OS" e "Devolver os assinados da OS"); o "ver a conta" com os dados num quadro, a fórmula em fração e o resultado em destaque
 // VERSAO = 'TapDoc E104';   // S337 · issues 423, 427, 429 e 431: em "Documentos deste vaso", minuta baixada ou não (quem e quando) e o resultado da devolução na linha; a tela cheia do PDF com a lista dos documentos; gerar os certificados já baixa todos; o rascunho aparece sozinho ao abrir a aferição
 // VERSAO = 'TapDoc E103';   // S336 · issues 422, 425 e 426: a assinatura no centro do certificado quando cabe em 1 página; o desenho na linha do PLH no Registro; o "ver a conta" com vácuo, espessura esgotada e o mínimo de 1,5 mm
@@ -4170,7 +4171,7 @@ function revGovernaHtml(v){
 /** E102 · issue 420: a conta de um componente, com as letras e com os números — a mesma memória de cálculo do laudo (laudo-pdf.js, memoria). */
 async function revContaHtml(v, cid){
   const c = (v.componentes || []).find(x => x.id === cid); if (!c) return 'Componente não encontrado.';
-  if (!window.LaudoPDF) await carregarScript('laudo-pdf.js?v=S336');
+  if (!window.LaudoPDF) await carregarScript('laudo-pdf.js?v=S342');
   const k = CALC.ativas(v).find(x => x.id === c.camara_id) || CALC.ativas(v)[0] || {};
   const u = CALC.unidadeDe(v), un = CALC.UNID_ROT[u], P = k.p_operacao_max_mpa != null ? Math.abs(Number(k.p_operacao_max_mpa)) : null;
   const mat = CALC.materialDe(v, c), S = mat ? Number(mat.s_mpa) : null, cor = Number(v.corrosao_mm) || 0;
@@ -5984,7 +5985,7 @@ function libsLaudo(){
     if (!window.pdfMake) await carregarScript('vendor/pdfmake.min.js?v=0.2.20');
     if (!window.pdfMake.vfs || !Object.keys(window.pdfMake.vfs).length) await carregarScript('vendor/vfs_fonts.js?v=0.2.20');
     if (!window.PDFLib) await carregarScript('vendor/pdf-lib.min.js?v=1.17.1');
-    if (!window.LaudoPDF) await carregarScript('laudo-pdf.js?v=S336');
+    if (!window.LaudoPDF) await carregarScript('laudo-pdf.js?v=S342');
     if (!window.DocumentosPDF) await carregarScript('documentos-pdf.js?v=D18');   // E35 · issue 30: o Resumo e os nomes dos arquivos
     if (!window.AssinaturaPDF) await carregarScript('assinatura-pdf.js?v=S221');
     return true;
@@ -6071,6 +6072,14 @@ async function pdfCert(dc){
   if (!dc.lado || (await PDFLib.PDFDocument.load(b)).getPageCount() <= 1) return b;
   return await pdfBytes(dc.lado());
 }
+/** S342 · issue 437 (PC11): o QR "Conferir laudo". O código é sorteado pelo banco na emissão (221) e vem na fotografia; laudo antigo não
+ *  tem, e sem o endereço do portal (EmpresaDoc.portal.url) o relatório sai como antes, sem um QR que não abre. */
+async function qrConferir(d){
+  const url = String(((window.EmpresaDoc || {}).portal || {}).url || '').replace(/\/+$/, '');
+  if (!url || !d.conferir_codigo) return null;
+  if (!window.qrcode) await carregarScript('vendor/qrcode.js?v=2.0.4');
+  return { link: url + '/#/conferir/' + d.conferir_codigo, qrcode: window.qrcode };
+}
 /** O Relatório de Inspeção: o laudo e a ART no fim (E35 · issue 30, DP2). opc vai para o LaudoPDF.montar.
  *  Os certificados de aferição e o Resumo saem em arquivos próprios (gerarDocumentos); os certificados de laboratório
  *  (medidor e padrões) são baixados como vieram, sem carimbo (a lista do item 15 continua citando todos). */
@@ -6082,7 +6091,8 @@ async function gerarLaudo(d, opc, aviso){
   for (let i = 0; i < FT.length; i++){ const p = FT[i]; aviso('foto ' + (i + 1) + ' de ' + FT.length, 'fotos', i / FT.length); try{ imagens[p] = await fotoDataURL(p); }catch(e){ semFoto.push(p); } }   // E49 · issue 71: tenta de novo
   if (opc.exigirAnexos) pararSemFoto(d, semFoto);   // E49 · issue 71: o oficial não sai sem a foto (o rascunho avisa e sai)
   aviso('', 'montar', 0);
-  const def = LaudoPDF.montar(d, Object.assign({ imagens }, opc, { prontuario: null }));   // E40 · issue 68: o relatório nunca recebe o pedido do Prontuário (só o gerarDocumentos o monta)
+  const conferir = opc.numero ? await qrConferir(d) : null;   // S342 · issue 437 (PC11): só no laudo com número
+  const def = LaudoPDF.montar(d, Object.assign({ imagens, conferir }, opc, { prontuario: null }));   // E40 · issue 68: o relatório nunca recebe o pedido do Prontuário (só o gerarDocumentos o monta)
   const base = await pdfBytes(def);
   aviso('juntando os anexos', 'anexos', 0);
   const out = await PDFLib.PDFDocument.load(base), nBase = out.getPageCount(), semAnexo = [];
@@ -6313,6 +6323,16 @@ function cartoesPorOs(L, PAC){
           + '<span class="muted" data-osaviso="' + esc(os) + '"></span></div>' : '')
         + '<div data-osres="' + esc(os) + '">' + (OS_RES[os] || '') + '</div></div>'; }).join('') + '</div>';
 }
+/** E108 · S342 · issue 437 (PC4): o que está todo assinado e o cliente ainda não vê, por OS; o clique é na tela do TapWeb (tapweb/).
+ *  Só os clientes que o administrador já pôs no portal; sem nenhum, o cartão não aparece. */
+function cartaoPortal(P){
+  const por = new Map();
+  ((P && P.vasos) || []).filter(v => v.ligado && v.situacao === 'pronto').forEach(v => { if (!por.has(v.os_id)) por.set(v.os_id, []); por.get(v.os_id).push(v); });
+  if (!por.size) return '';
+  return '<div class="card" id="cxPortal"><h3>Prontos para o portal do cliente</h3><p class="muted">Assinados e ainda não publicados: o cliente só vê depois do clique em "Publicar".</p>'
+    + [...por.values()].map(vs => '<div class="linha" style="justify-content:space-between;margin-top:6px"><div><b>' + esc(vs[0].os_numero) + '</b> <span class="muted">' + esc(vs[0].cliente) + ' · ' + vs.length + (vs.length > 1 ? ' vasos' : ' vaso')
+      + '</span></div><a class="btn" href="../tapweb/#os=' + esc(vs[0].os_id) + '">Publicar no portal</a></div>').join('') + '</div>';
+}
 /** Gera os documentos de um vaso (o mesmo de cada tela) e devolve os arquivos para baixar: [{ nome, bytes, path }]. Pendência: lança o motivo. */
 async function gerarVasoOs(id, oficial, aviso){
   const d = await rpc('tf_laudo_dados', { p_id: id });
@@ -6392,10 +6412,12 @@ function ligarPorOs(L, PAC, cfg){
 }
 async function abaLaudos(h){
   const vez = TELA_VEZ;   // E48 · issue 65, item 11
-  const [L, cfg, DES, PAC, NP, CAN] = await Promise.all([rpc('tf_laudo_lista').then(async L => { await lerSoAfericao((L || []).map(x => x.id)); return L; }), rpc('tf_laudo_config_ver'),   // E59 · issue 242
+  const [L, cfg, DES, PAC, NP, CAN, POR] = await Promise.all([rpc('tf_laudo_lista').then(async L => { await lerSoAfericao((L || []).map(x => x.id)); return L; }), rpc('tf_laudo_config_ver'),   // E59 · issue 242
     rpc('tf_laudo_desenho_situacao').catch(() => null), PLH ? pacoteParaAssinar() : Promise.resolve([]),
     rpc('tf_laudo_prontuario_numeracao', { p_proximo: null }).catch(() => null),
-    rpc('tf_laudo_numeros_cancelados').catch(() => [])]);   // E57 · LF-N3   // E37: o próximo P do mês   // E35 · issue 30: com os documentos
+    rpc('tf_laudo_numeros_cancelados').catch(() => []),
+    rpc('tf_portal_tela', { p_os: null }).catch(() => null)]);   // E108 · issue 437: o que está assinado e ainda não foi para o portal do cliente
+  // E57 · LF-N3   // E37: o próximo P do mês   // E35 · issue 30: com os documentos
   if (!vigente(vez)) return;   // E48 · issue 65, item 11
   SIT_ASS = await lerSituacaoAssinar(L, PLH ? PAC : null);   // E92 · issue 385
   if (!vigente(vez)) return;
@@ -6405,7 +6427,7 @@ async function abaLaudos(h){
     + ' Numeração automática de ' + String(cfg.mes).padStart(2, '0') + '/' + cfg.ano + ' (recomeça do 001 todo mês): próximo <b>' + esc(cfg.proximo_codigo || '') + '</b>'
     + (NP ? ' · prontuários: próximo <b>' + esc(NP.proximo_codigo) + '</b>' : '') + '.</div></div>'
     + (cfg.admin ? '<button class="btn" id="ldCfg">Configurar</button>' : '') + '</div></div>';
-  h += cartaoDesenho(DES) + cartoesPorOs(L, PAC) + cartaoPacote(PAC) + cartaoCancelados(CAN);   // E105 · issue 430: o cartão por OS em cima
+  h += cartaoDesenho(DES) + cartoesPorOs(L, PAC) + cartaoPortal(POR) + cartaoPacote(PAC) + cartaoCancelados(CAN);   // E105 · issue 430: o cartão por OS em cima
   h += '<div class="card"><h3>Inspeções liberadas e laudos</h3>'
     + (resAss ? '<p class="muted" id="ldResumo"><b>' + esc(resAss) + '.</b> "Falta gerar": abra o vaso e gere os documentos; depois eles vão para "Para assinar com o token". "Falta assinar": já estão no pacote do token.</p>' : '')
     + (L.length ? '<input class="t" id="ldBusca" type="search" autocomplete="off" name="ldbusca_nofill" data-lpignore="true" data-1p-ignore readonly onfocus="this.removeAttribute(\'readonly\')"'

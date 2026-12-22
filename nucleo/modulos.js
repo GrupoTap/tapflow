@@ -10,7 +10,7 @@
  * módulo" abre o menu de UMA coluna com os módulos que a pessoa pode abrir.
  *
  * Como usar numa página (depois do nucleo.js):
- *   <script src="../nucleo/modulos.js?v=M5"></script>
+ *   <script src="../nucleo/modulos.js?v=M6"></script>
  *   TapModulos.aplicar('tapfin');               // a moldura (variáveis CSS)
  *   TapModulos.trocador(botao, 'tapfin');       // o botão abre o menu
  *   (no Manager, que tem várias áreas: trocador(botao, () => chaveDaAreaAtual))
@@ -27,7 +27,8 @@
  * ========================================================================== */
 (function () {
   'use strict';
-  var VERSAO = 'M5';   // M5 (S298 · issue 349): o card "Campo" virou "Visitas e OS" (só o trabalho: field/#trabalho) e a "Minha área" abre o pessoal (field/#minha)
+  var VERSAO = 'M6';   // M6 (S342 · issue 437): o card TapWeb saiu do "em breve": abre a tela do escritório que publica no portal do cliente (tapweb/)
+  // var VERSAO = 'M5';   // M5 (S298 · issue 349): o card "Campo" virou "Visitas e OS" (só o trabalho: field/#trabalho) e a "Minha área" abre o pessoal (field/#minha)
   // var VERSAO = 'M4';   // M4 (S136): no celular da empresa (210) o menu não mostra a "Minha área" (EPI, ponto e diárias)
   // var VERSAO = 'M3';   // M3 (S134): o card Cadastros abre o TapHub Cadastros (cadastros/), não mais o Manager (K1)
   // M2 (S132): "Relatar problema ou sugerir" no menu (item #1 da lista)
@@ -65,6 +66,7 @@
     { chave: 'taprh',     titulo: 'TapRH',      texto: 'Pessoal, diárias e ponto',      cor: '#6D28D9', href: 'rh/' },   // S118 · TapRH 1 em pasta própria
     { chave: 'tapseg',    titulo: 'TapSeg',     texto: 'EPI, ASO e treinamentos',       cor: '#BE123C', href: 'seg/' },   // S116 · TapSeg 1 em pasta própria
     { chave: 'tapdoc',    titulo: 'TapDoc',     texto: 'Preparar a inspeção NR-13',     cor: '#A16207', href: 'doc/' },
+    { chave: 'tapweb',    titulo: 'TapWeb',     texto: 'Publicar no portal do cliente', cor: '#1B6FA9', href: 'tapweb/' },   // S342 · issue 437, parte 3: de quem tem o TapDoc (221)
     { chave: 'cadastros', titulo: 'Cadastros',  texto: 'Clientes e catálogo',           cor: '#334155', href: 'cadastros/' },   // S134 · TapHub Cadastros 1 (K1)
     { chave: 'gestao',    titulo: 'Gestão',     texto: 'Relatórios',                    cor: '#A21CAF', href: 'manager/?ir=rel' },   // S87: os quadros passaram ao TapFlow
     { chave: 'tapgestao', titulo: 'TapGestão',  texto: 'Indicadores, metas e o mês',    cor: '#4338CA', href: 'gestao/' },   // GE1 · TapGestão 1 (03/11/2026)
@@ -73,7 +75,7 @@
     { chave: 'campo',     titulo: 'Visitas e OS', texto: 'Visitas, levantamentos e inspeções do dia', cor: '#0E7490', href: 'field/#trabalho' },
     { chave: 'seg',       titulo: 'Minha área', texto: 'Ponto, documentos, EPI, diárias e férias', cor: '#5B7189', href: 'field/#minha' }
   ];
-  var EM_BREVE = [{ chave: 'tapweb', titulo: 'TapWeb', texto: 'Portal do cliente' }];
+  var EM_BREVE = [];   // só vitrine para o admin; o TapWeb saiu daqui no S342
 
   function porChave(k) { for (var i = 0; i < LISTA.length; i++) if (LISTA[i].chave === k) return LISTA[i]; return null; }
   function icone(k, cls, cor) {

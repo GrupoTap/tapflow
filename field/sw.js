@@ -45,7 +45,7 @@ const FIXOS = [
   '../nucleo/nucleo.js?v=N18',
   '../nucleo/nucleo.css?v=N18',
   '../nucleo/config.js?v=N18',
-  '../nucleo/modulos.js?v=M5',
+  '../nucleo/modulos.js?v=M6',
   './doc/motor-calculo-nr13.js?v=R00.9',   // a prévia do cálculo sem sinal
   './doc/recomendacoes.js?v=RC1',
   // a medição gera o PDF no campo, sem sinal: o pdfmake do TapDoc (mesmo endereço do <script> que a tela carrega)
