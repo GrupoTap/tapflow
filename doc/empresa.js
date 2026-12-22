@@ -1,4 +1,5 @@
-/* empresa.js · v2 (S297 · issue 344, parte 3, 07/12/2026; v1 no S294 · VD6) — os dados da EMPRESA QUE EMITE os documentos do TapDoc.
+/* empresa.js · v3 (S342 · issue 437: portal.url, o endereço do site do portal do cliente; vazio = o relatório sai sem o QR
+   "Conferir laudo" e o TapWeb do escritório não cria link de convite) · v2 (S297 · issue 344, parte 3, 07/12/2026; v1 no S294 · VD6) — os dados da EMPRESA QUE EMITE os documentos do TapDoc.
    O código dos geradores (laudo-pdf.js, documentos-pdf.js, placa-pdf.js) e as telas do TapDoc não têm o nome,
    o logo nem o selo de nenhuma empresa: tudo vem daqui. Para outra empresa, troca-se só este arquivo
    (desenho tapdoc-multiempresa, VD6). Desde a v2 o nome, o contato e o site do rodapé do relatório, do prontuário e
@@ -13,7 +14,8 @@
 (function (raiz) {
 'use strict';
 const EmpresaDoc = {
-  versao: 2,
+  versao: 3,
+  portal: { url: '' },   // o endereço completo (https://…, sem a barra no fim), quando o portal tiver hospedagem
   nome: 'Engetap',
   marca: 'ENGETAP®',
   rodape: 'Engetap – Engenharia com Tecnologia Aplicada – Inspeções de Vasos de Pressão · www.engetap.com.br',
