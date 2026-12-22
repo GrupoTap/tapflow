@@ -1664,18 +1664,13 @@ function montar(d, opc) {
 
   // ── 14 · responsáveis ───────────────────────────────────────────────────
   sec(nS('14'), T.responsaveis || 'RESPONSÁVEIS PELA INSPEÇÃO');
-  par(M.responsaveis_intro);
-  // S144 · item 71: "Nome completo — Função" (a função do cadastro da pessoa) e o registro de quem tem; sem o setor do sistema
-  const FUNC_PAPEL = { inspetor: 'Inspetor', auxiliar: 'Auxiliar de Inspeção', plh: 'Profissional Legalmente Habilitado' };
+  // S343 · issue 439 (Bruno, 22/12): só o PLH sai no laudo; os nomes da equipe e a confirmação de cada um ficam no sistema (tela do vaso), e a
+  // frase de abertura perde o "com a participação dos técnicos relacionados" (o texto do modelo não muda no banco)
+  par(String(M.responsaveis_intro || '').replace(/,?\s*com a participação dos técnicos relacionados(\s*\(NR-13[^)]*\))?/i, ''));
   const eqPlh = (d.equipe || []).find(q => q.papel === 'plh') || null;
   const plh = opc.plh || d.plh || (eqPlh ? { nome: eqPlh.nome, registro: eqPlh.registro } : null);
-  const mesmo = (a, b) => String(a || '').trim().toLowerCase() === String(b || '').trim().toLowerCase();
-  const reg = x => vazio(x) ? '' : String(x);
-  tabela(['Nome', 'Função', 'Registro'], [[{ text: plh ? plh.nome : 'O PLH que emitir o laudo', style: 'thl' }, 'Profissional Legalmente Habilitado (responsável técnico)', reg(plh && plh.registro)]]
-    .concat((d.equipe || []).filter(q => !(plh && mesmo(q.nome, plh.nome))).map(q => [
-      // S145 · A8: quem confirmou a participação com a digital no celular
-      { stack: [{ text: q.nome, style: 'thl' }].concat(q.confirmado_em ? [{ text: 'Confirmado eletronicamente em ' + dataBR(q.confirmado_em), style: 'nota' }] : []) },
-      q.funcao || FUNC_PAPEL[q.papel] || 'Equipe de inspeção', reg(q.registro)])), ['*', 190, 110]);
+  tabela(['Nome', 'Função', 'Registro'], [[{ text: plh ? plh.nome : 'O PLH que emitir o laudo', style: 'thl' }, 'Profissional Legalmente Habilitado (responsável técnico)',
+    vazio(plh && plh.registro) ? '' : String(plh.registro)]], ['*', 190, 110]);
   par(M.responsaveis_assinatura, { italics: true, color: CLARO });
   // S145 · A2: o desenho da assinatura do PLH com o texto da aprovação (o laudo vale pela assinatura com o certificado)
   if (CAR) C.push({ unbreakable: true, margin: [0, 4, 0, 8], stack: [
@@ -1789,6 +1784,6 @@ function montar(d, opc) {
   };
 }
 
-const LaudoPDF = { textosCaldeira, terceiroValida, recsCaldeira, motivoEtapa1, obsEtapa1, ciclosFeitos, textoUmCiclo, montar, fotosDoLaudo, anexosDoLaudo, documentosAfericao, espessuras, memoria, geoDe, fmt, dimsImg, tamAssinatura, ASS_LARG, ASS_SEM_LIMITE, grade1mais2, indicadoMedio, get logoEmpresa() { return EMP().logo || null; }, get seloEmpresa() { return EMP().selo || null; }, empresa: EMP, cidadeLaudo, prazoReduzido, prazosNorma, prazoRotulo, prazosRedTxt, pressaoAbaixo, tipoRec, semFrase, pressaoVars, dataAfericao, versao: 'R06a-S336-2026-12-21', dadosEscondidos };
+const LaudoPDF = { textosCaldeira, terceiroValida, recsCaldeira, motivoEtapa1, obsEtapa1, ciclosFeitos, textoUmCiclo, montar, fotosDoLaudo, anexosDoLaudo, documentosAfericao, espessuras, memoria, geoDe, fmt, dimsImg, tamAssinatura, ASS_LARG, ASS_SEM_LIMITE, grade1mais2, indicadoMedio, get logoEmpresa() { return EMP().logo || null; }, get seloEmpresa() { return EMP().selo || null; }, empresa: EMP, cidadeLaudo, prazoReduzido, prazosNorma, prazoRotulo, prazosRedTxt, pressaoAbaixo, tipoRec, semFrase, pressaoVars, dataAfericao, versao: 'R06a-S343-2026-12-21', dadosEscondidos };
 if (typeof module !== 'undefined' && module.exports) module.exports = LaudoPDF; else raiz.LaudoPDF = LaudoPDF;
 })(typeof window !== 'undefined' ? window : globalThis);
