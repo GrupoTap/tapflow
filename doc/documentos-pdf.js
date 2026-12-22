@@ -22,7 +22,8 @@
 function EMP() { if (raiz.EmpresaDoc) return raiz.EmpresaDoc; try { if (typeof module !== 'undefined' && module.require) return module.require('./empresa.js'); } catch (e) {} return {}; }
 const MARCA = () => EMP().marca || EMP().nome || '';
 const logoEmp = opc => opc.logoEmpresa || EMP().logo || (raiz.LaudoPDF && raiz.LaudoPDF.logoEmpresa) || null;
-const VERSAO = 'D18-S336-2026-12-21';   // D18 (S336 · issue 425): no Registro de Segurança (livro, anotação, aferição, troca e caldeira), o desenho da assinatura eletrônica em cima da linha do PLH, com o "Aprovado eletronicamente…" embaixo; o rodapé só com o nome
+const VERSAO = 'D19-S349-2026-12-22';   // D19 (S349 · issues 449, 450, 452, 453 e 454): o Registro da calibração com os traços preenchidos (Para o TapWeb e Para imprimir) e as anotações avulsas do Registro (teste hidrostático, dispensa da inspeção inicial, desativação, mudança de empresa)
+// const VERSAO = 'D18-S336-2026-12-21';   // D18 (S336 · issue 425): no Registro de Segurança (livro, anotação, aferição, troca e caldeira), o desenho da assinatura eletrônica em cima da linha do PLH, com o "Aprovado eletronicamente…" embaixo; o rodapé só com o nome
 // const VERSAO = 'D17-S327-2026-12-20';   // D17 (S327 · issue 276, P4b das caldeiras): o Resumo, o Registro de Segurança (com o operador presente), o fichário e a lombada da caldeira
 // antes: 'D16-S299-2026-12-10';   // D16 (S299 · issue 353): o desenho da assinatura do PLH com 35 mm de largura nos rodapés (o carimbo em tamanho real); o rodapé cresce com ele
 // const VERSAO = 'D15-S298-2026-12-09';   // D15 (S298 · issue 350): a DATA DO TESTE usa a mesma conta do certificado (realizada_em, senão o término da inspeção)
@@ -41,6 +42,9 @@ const AZUL = '#1B6FA9', CINZA = '#515252', FAIXA = '#5B6770', VERDE = '#1E6B3A',
 // ── o nome dos arquivos (DP5) ────────────────────────────────────────────────
 const ROTULO = { relatorio: 'Relatório de Inspeção', resumo: 'Resumo', registro: 'Registro de Segurança', cert_manometro: 'Certificado de Manômetro',
   cert_valvula: 'Certificado de Válvula', prontuario: 'Prontuário (Reconstituído)', fichario: 'Fichário', nota_tecnica: 'Nota Técnica' };
+// D19 · S349 · issue 449: as duas versões do Registro da calibração (mudam só na frase de onde está o certificado)
+const VARIANTE_ROT = { tapweb: 'TapWeb', imprimir: 'Imprimir' };
+const ANOT_ROT = { hidrostatico: 'Teste hidrostático', dispensa_inicial: 'Dispensa da inspeção inicial', desativacao: 'Desativação', mudanca_empresa: 'Mudança de empresa' };
 const INSTRUMENTO = { medidor_espessura: 'Certificado do Medidor de Espessura', manometro_padrao: 'Certificado do Manômetro Padrão', bancada: 'Certificado da Bancada', outro: 'Certificado do Instrumento' };
 /** As letras que o Windows não aceita viram "-"; sem espaço duplo nem ponto no fim. */
 /** S299 · issue 353: o desenho da assinatura no tamanho real do carimbo, 35 mm de largura (LaudoPDF.tamAssinatura), e a altura
@@ -70,6 +74,8 @@ function nome(tipo, ctx) {
   const fim = (ctx.revisao ? ' (Rev ' + ctx.revisao + ')' : '') + (ctx.paraAssinar ? ' (para assinar)' : '') + '.pdf';
   if (tipo === 'art') return 'ART - ' + cli + ' - ' + osRot(ctx.os) + '.pdf';
   if (tipo === 'lombadas') return 'Lombadas - ' + cli + ' - ' + osRot(ctx.os) + '.pdf';
+  if (tipo === 'anotacao') return 'Registro de Segurança - ' + limpo(ANOT_ROT[ctx.anotacao] || 'Anotação') + (ctx.variante ? ' - ' + VARIANTE_ROT[ctx.variante] : '') + ' - ' + tagNome(ctx.tag, ctx.tap, ctx.duplicada) + ' - ' + cli + fim;
+  if (tipo === 'registro' && VARIANTE_ROT[ctx.variante]) return ROTULO.registro + ' - ' + VARIANTE_ROT[ctx.variante] + ' - ' + tagNome(ctx.tag, ctx.tap, ctx.duplicada) + ' - ' + cli + fim;   // D19 · issue 449
   if (tipo === 'instrumento') { const z = ctx.instrumento || {};
     return (INSTRUMENTO[z.tipo] || INSTRUMENTO.outro) + ' - ' + limpo(z.descricao || z.numero_serie || z.certificado_num || 'sem identificação') + '.pdf'; }
   const rot = ROTULO[tipo] || limpo(tipo);
@@ -334,7 +340,7 @@ function fatosRegistro(d) {
 function registro(d, opc) {
   opc = opc || {};
   if (d && d.troca) return registroTroca(d, opc);            // D11 · issue 237 (FE16): a anotação da troca de acessório
-  if (d && d.so_afericao) return registroAfericao(d, opc);   // D11 · issue 242 (P6): o vaso só aferido
+  if (d && d.so_afericao) return VARIANTE_ROT[opc.variante] ? registroCalibracao(d, opc) : registroAfericao(d, opc);   // D11 · issue 242 (P6): o vaso só aferido; D19 · issue 449: as duas versões
   if (d && d.caldeira) return registroCaldeira(d, opc);      // D17 · S327 · issue 276 (P4b): o Registro da caldeira (13.4.1.8)
   const M = (d.modelo && d.modelo.blocos) || {}, X = opc.textos || M.registro;
   if (!X || typeof X !== 'object') return null;
@@ -601,6 +607,84 @@ function registroAfericao(d, opc) {
   assinaturaMao(C, plh, CAR);   // D18 · issue 425
   const rodTxt = [V.tag, V.numero_tap ? 'Nº TAP ' + V.numero_tap : null, 'Registro de Segurança'].filter(Boolean).join(' · ');
   return moldura(d, opc, C, 'Registro de Segurança · aferição · ' + (V.tag || ''), rodTxt, false, plh, CAR);
+}
+// ── D19 · S349 · issue 449: o Registro de Segurança da calibração com os traços preenchidos ─────────────────────────────
+// Um parágrafo por dispositivo (o texto do adesivo da equipe) e a "Data:" do certificado; sem a próxima aferição, sem a linha
+// da ART, sem o traço para assinar à mão em cada linha (a assinatura do PLH fica no fim). Os traços: [1] o serviço (marcado na
+// Revisão 1, afericoes.registro.servico; sem marcar, "calibração"), [2] o dispositivo (pelo tipo; DCBI só marcando), [3] o nº do
+// certificado (não conforme), o do lacre e o do relatório (com recomendação), [4] o item da NR-13 e [5] a alínea do 13.5.1.2.
+// Os textos: blocos.registro_calibracao (proposta s349a, aprovada pelo PLH); opc.textos troca o bloco (a minuta).
+const REG_SERVICO = { calibracao: 'calibração', afericao: 'aferição', instalacao: 'instalação', substituicao: 'substituição' };
+// NR-13 (Portaria MTP 1.846/2022): 13.3.6 os instrumentos calibrados, 13.3.5 a inibição dos dispositivos; 13.5.1.2 "a" válvula, "c" DCBI, "d" manômetro
+const REG_DISP = { manometro: { nome: 'manômetro', art: 'do', lac: 'lacrado', item: '13.3.6', alinea: 'd' },
+  valvula: { nome: 'válvula de segurança', art: 'da', lac: 'lacrada', item: '13.3.6', alinea: 'a' },
+  dcbi: { nome: 'dispositivo contra bloqueio inadvertido (DCBI)', art: 'do', lac: 'lacrado', item: '13.3.5', alinea: 'c' } };
+/** O que cada traço leva, para um acessório aferido (a = o acessório com .afericao). Devolve os valores e de onde vieram. */
+function tracosCalibracao(a) {
+  const f = (a && a.afericao) || {}, R = (f.registro && typeof f.registro === 'object') ? f.registro : {};
+  const natural = f.tipo === 'valvula' ? 'valvula' : 'manometro';
+  const dk = REG_DISP[R.dispositivo] ? R.dispositivo : natural, D = REG_DISP[dk];
+  let nome = D.nome, art = D.art, lac = D.lac;
+  if (dk === natural) {   // o nome do próprio acessório (manovacuômetro, válvula de alívio, quebra-vácuo)
+    if (a.tipo === 'manovacuometro') nome = 'manovacuômetro';
+    if (a.tipo === 'valvula_alivio') nome = 'válvula de alívio';
+    if (a.tipo === 'quebra_vacuo') nome = 'válvula quebra-vácuo';
+  }
+  const sv = REG_SERVICO[R.servico] ? R.servico : 'calibracao';
+  const lim = x => vazio(x) ? null : String(x).trim();
+  const alinea = String(lim(R.alinea) || D.alinea).replace(/["“”]/g, '');
+  return { servico: REG_SERVICO[sv], servico_chave: sv, servico_marcado: !!REG_SERVICO[R.servico], dispositivo: dk, nome,
+    do_dispositivo: art + ' ' + nome, lacrado: lac, certificado: lim(R.numero) || f.codigo || 'a numerar', lacre: lim(R.lacre) || lim(f.lacre_colocado) || '—',
+    relatorio: lim(R.relatorio) || '—', recomendacao: !!R.recomendacao && f.resultado !== 'reprovado', item: lim(R.item) || D.item, alinea: '"' + alinea + '"',
+    data: dataBR(f.realizada_em) || '—', reprovado: f.resultado === 'reprovado' };
+}
+/** A frase de um dispositivo na versão (tapweb | imprimir), com os textos X (blocos.registro_calibracao). */
+function fraseCalibracao(a, X, variante) {
+  const T = tracosCalibracao(a), modelo = T.reprovado ? X.nao_conforme : T.recomendacao ? X.conforme_recomendacao : X.conforme;
+  const onde = variante === 'tapweb' ? X.onde_tapweb : X.onde_imprimir;
+  const t = [txt(modelo, T), onde].filter(x => !vazio(x)).join(' ').replace(/\s{2,}/g, ' ').trim();
+  return { texto: t.charAt(0).toUpperCase() + t.slice(1), data: txt(X.data || 'Data: {{data}}', T), tracos: T };
+}
+function registroCalibracao(d, opc) {
+  const M = (d.modelo && d.modelo.blocos) || {}, X = opc.textos || M.registro_calibracao;
+  if (!X || typeof X !== 'object') return null;
+  const V = d.vaso || {}, plh = opc.plh || d.plh || null, CAR = carimboOk(opc), variante = opc.variante === 'tapweb' ? 'tapweb' : 'imprimir';
+  const afs = (d.acessorios || []).filter(a => a.afericao && (a.afericao.resultado === 'aprovado' || a.afericao.resultado === 'reprovado'));
+  const C = [];
+  C.push({ text: maiusPal(String(X.titulo || '')).replace(/\s+/g, ' ').trim(), style: 'tituloReg', margin: [0, 0, 0, 14] });
+  afs.forEach(a => { const F = fraseCalibracao(a, X, variante);
+    C.push({ stack: [{ text: presos(F.texto), style: 'par', margin: [0, 0, 0, 3] }, { text: F.data, style: 'par', margin: [0, 0, 0, 12] }], unbreakable: true }); });
+  assinaturaMao(C, plh, CAR);
+  const rodTxt = [V.tag, V.numero_tap ? 'Nº TAP ' + V.numero_tap : null, 'Registro de Segurança', variante === 'tapweb' ? 'Para o TapWeb' : 'Para imprimir'].filter(Boolean).join(' · ');
+  return moldura(d, opc, C, 'Registro de Segurança · calibração · ' + (V.tag || '') + ' · ' + VARIANTE_ROT[variante], rodTxt, false, plh, CAR);
+}
+
+// ── D19 · S349 · issues 450, 452, 453 e 454: as anotações avulsas no Registro de Segurança (sem inspeção) ──────────────
+// d = { vaso: { tag, numero_tap, cliente, ano_fabricacao }, anotacao: { tipo, data, dados: { alinea, origem, destino } }, plh }.
+// Os textos: blocos.anotacoes_registro (proposta s349b, aprovada pelo PLH); opc.textos troca o bloco (a minuta). O teste
+// hidrostático tem as duas versões (opc.variante tapweb | imprimir); as outras três são iguais para imprimir e para o TapWeb.
+/** A alínea do 13.5.4.3.1 pelo ano de fabricação (a mesma conta do laudo, laudo-pdf.js: antes de 2014 "b", de 2014 em diante "a"). */
+const alineaHidro = ano => { const n = Number(ano) || null; return !n ? null : n < 2014 ? 'b' : 'a'; };
+function anotacaoRegistro(d, opc) {
+  opc = opc || {};
+  const M = (d.modelo && d.modelo.blocos) || {}, X = opc.textos || M.anotacoes_registro;
+  if (!X || typeof X !== 'object') return null;
+  const V = d.vaso || {}, A = d.anotacao || {}, K = A.dados || {}, plh = opc.plh || d.plh || null, CAR = carimboOk(opc);
+  const tipo = A.tipo, vars = { tag: V.tag || '—', data: dataBR(A.data) || '—', origem: K.origem || V.cliente || '—', destino: K.destino || '—',
+    alinea: '"' + String(K.alinea || alineaHidro(V.ano_fabricacao) || '—').replace(/["“”]/g, '') + '"' };
+  let corpo;
+  if (tipo === 'hidrostatico') corpo = [X.hidrostatico, opc.variante === 'tapweb' ? X.hidrostatico_tapweb : X.hidrostatico_imprimir];
+  else if (tipo === 'dispensa_inicial') corpo = [X.dispensa_inicial];
+  else if (tipo === 'desativacao') corpo = [X.desativacao];
+  else if (tipo === 'mudanca_empresa') corpo = [X.mudanca_empresa];
+  else return null;
+  const C = [];
+  C.push({ text: maiusPal(String(X['titulo_' + tipo] || '')).replace(/\s+/g, ' ').trim(), style: 'tituloReg', margin: [0, 0, 0, 14] });
+  C.push({ text: presos(corpo.filter(x => !vazio(x)).map(x => txt(x, vars)).join(' ').replace(/\s{2,}/g, ' ').trim()), style: 'par' });
+  if (tipo === 'hidrostatico') C.push({ text: txt(X.data || 'Data: {{data}}', vars), style: 'par' });
+  assinaturaMao(C, plh, CAR);
+  const rodTxt = [V.tag, V.numero_tap ? 'Nº TAP ' + V.numero_tap : null, 'Registro de Segurança', tipo === 'hidrostatico' ? (opc.variante === 'tapweb' ? 'Para o TapWeb' : 'Para imprimir') : null].filter(Boolean).join(' · ');
+  return moldura(d, opc, C, 'Registro de Segurança · ' + (ANOT_ROT[tipo] || '') + ' · ' + (V.tag || ''), rodTxt, false, plh, CAR);
 }
 const TIPO_AC = { valvula_seguranca: 'válvula de segurança', valvula_alivio: 'válvula de alívio', quebra_vacuo: 'válvula quebra-vácuo',
   manometro: 'manômetro', manovacuometro: 'manovacuômetro' };
@@ -962,7 +1046,8 @@ function lombadas(itens, opc) {
     content: C, defaultStyle: { font: 'Roboto', fontSize: 10, color: '#1F2A33' } };
 }
 
-const DocumentosPDF = { resumo, registro, registroAfericao, registroTroca, proximaAfericao, fatosRegistro, textosDaProposta, dataExtenso, nome, limpo, tagNome, osRot, ROTULO,
+const DocumentosPDF = { resumo, registro, registroAfericao, registroTroca, registroCalibracao, tracosCalibracao, fraseCalibracao, anotacaoRegistro, alineaHidro,
+  REG_SERVICO, REG_DISP, VARIANTE_ROT, ANOT_ROT, proximaAfericao, fatosRegistro, textosDaProposta, dataExtenso, nome, limpo, tagNome, osRot, ROTULO,
   notaTecnica, desenqMotivoTexto, desenqVars, ALINEAS_1322, TIPO_EQ,
   kit, divisorias, fichario, lombadaDe, lombadas, avisosLombada, logoSvg, DIVISORIAS, LARGURAS, examesDe, qrDeTexto, versao: VERSAO };
 if (typeof module !== 'undefined' && module.exports) module.exports = DocumentosPDF; else raiz.DocumentosPDF = DocumentosPDF;
