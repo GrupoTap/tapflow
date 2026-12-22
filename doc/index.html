@@ -281,7 +281,8 @@ table.afLeit input{width:72px} table.afLeit td,table.afLeit th{padding:3px 6px;t
 
 <script>
 'use strict';
-const VERSAO = 'TapDoc E109';   // S345 · issue 437: o QR "Conferir laudo" só no relatório de cliente que está no portal (banco 222). E108: S342 · issue 437, parte 3: o cartão "Prontos para o portal do cliente" nos Laudos (banco 221; a tela é o tapweb/) e o QR "Conferir laudo" no relatório (só com o endereço do portal em empresa.js)
+const VERSAO = 'TapDoc E110';   // S346 · issues 443 e 445: os PDFs para assinar num .zip só, com a pasta da OS dentro; o PDF em tela cheia abre em 100%; "Comparar com a PMTA" na revisão da aferição (banco 494) e as explicações em "Divergências graves"
+// VERSAO = 'TapDoc E109';   // S345 · issue 437: o QR "Conferir laudo" só no relatório de cliente que está no portal (banco 222). E108: S342 · issue 437, parte 3: o cartão "Prontos para o portal do cliente" nos Laudos (banco 221; a tela é o tapweb/) e o QR "Conferir laudo" no relatório (só com o endereço do portal em empresa.js)
 // VERSAO = 'TapDoc E107';   // S343 · issue 439: o relatório não traz mais os nomes da equipe (só o PLH); quem participou e quem confirmou ficam no cartão "Equipe que participou" da tela do vaso
 // VERSAO = 'TapDoc E106';   // S339 · issue 428: a ART da OS entra já assinada pelo PLH, uma vez por OS (banco 492): conferida ao anexar, "sem assinatura" avisa e aceita, "Conferir a assinatura" na ART antiga; a linha da ART em "Documentos deste vaso" diz se está assinada
 // VERSAO = 'TapDoc E105';   // S338 · issues 430 e 434: a aba "Assinar e entregar" com um cartão por OS ("Gerar todos os documentos da OS" e "Devolver os assinados da OS"); o "ver a conta" com os dados num quadro, a fórmula em fração e o resultado em destaque
@@ -576,11 +577,14 @@ async function telaListas(aba){
         : '<p class="vazio">Nenhum laudo esperando.</p>') + '</div>';
   } else if (aba === 'plh'){
     const admin = PLH;   // E7: a decisão é do PLH
-    h += '<div class="card"><h3>Divergências graves</h3><p class="muted">PMTA recalculada mais de 5% abaixo da atribuída, ou válvula ajustada acima da PMTA. '
-      + 'Não trava a visita; trava a liberação do laudo. Só o PLH é avisado.</p>'
+    h += '<div class="card"><h3>Divergências graves</h3><p class="muted">O que não bateu na conferência do laudo anterior e pede a decisão do PLH. Só o PLH é avisado.</p>'
+      + '<details id="plhExplica" style="margin:0 0 10px"><summary>O que cada motivo quer dizer, o que a decisão faz e o que fica travado</summary>'
+      + '<p><b>Os motivos</b></p><ul>' + Object.keys(PLH_MOTIVOS).map(k => '<li><b>' + PLH_MOTIVOS[k].nome + ':</b> ' + PLH_MOTIVOS[k].txt + '</li>').join('') + '</ul>'
+      + '<p><b>As decisões</b> só ficam registradas, com a orientação escrita: o sistema não avisa o cliente e não muda a PMTA.</p><ul>' + Object.keys(PLH_DECISOES).map(k => '<li><b>' + PLH_DECISOES[k].nome + ':</b> ' + PLH_DECISOES[k].txt + '</li>').join('') + '</ul>'
+      + '<p><b>O que fica travado:</b> sem a decisão, o laudo de inspeção do vaso não é liberado. A visita e as revisões da aferição avulsa seguem normalmente.</p></details>'
       + ((L.plh || []).length ? '<table><tr><th>Vaso</th><th>Cliente</th><th>O que divergiu</th><th>Decisão do PLH</th></tr>'
-        + L.plh.map(x => '<tr><td><b>' + esc(x.tag) + '</b></td><td>' + esc(x.cliente || '') + '</td><td>' + esc(x.resumo || '') + '</td><td>'
-          + (x.decisao ? '<b>' + esc({ ciente:'Ciente', comunicar_cliente:'Comunicar o cliente', reduzir_pressao:'Reduzir a pressão' }[x.decisao]) + '</b>'
+        + L.plh.map(x => '<tr><td><b>' + esc(x.tag) + '</b></td><td>' + esc(x.cliente || '') + '</td><td>' + esc(x.resumo || '') + plhMotivoHtml(x.resumo) + '</td><td>'
+          + (x.decisao ? '<b>' + esc((PLH_DECISOES[x.decisao] || {}).nome || x.decisao) + '</b>'
              + (x.obs ? '<div class="muted">' + esc(x.obs) + '</div>' : '') : '<span class="muted">pendente</span>')
           + (admin ? ' <button class="btn mini" data-plh="' + esc(x.laudo_id) + '">' + (x.decisao ? 'Mudar' : 'Decidir') + '</button>' : '') + '</td></tr>').join('') + '</table>'
         : '<p class="vazio">Nenhuma divergência grave.</p>') + '</div>';
@@ -1397,10 +1401,21 @@ function afVerPdf(url, nome, tit){
 }
 // E81 · issue 328, parte 3 (Bruno, 04/12): o PDF abre já na largura do quadro (o leitor do Chrome e do Edge: view=FitH; o do Firefox: zoom=page-width)
 const PDF_LARGURA = '#zoom=page-width&view=FitH';
+// E110 · S346 · issue 443 (Bruno, 22/12: "ta abrindo zoom de 148%. Tem como abrir em 100%"): em tela cheia o PDF abre em 100%; ao sair, volta à largura do quadro
+const PDF_CEM = '#zoom=100';
+const pdfAjuste = () => (document.fullscreenElement || document.webkitFullscreenElement) ? PDF_CEM : PDF_LARGURA;
+/** Reabre o quadro com o ajuste da hora. Mudar só o "#…" não refaz o zoom no leitor do navegador: passa pelo about:blank. */
+function pdfReajustar(ifr){
+  const base = String(ifr.src || '').split('#')[0], novo = base + pdfAjuste();
+  if (!/^blob:/.test(base) || ifr.src === novo) return;
+  ifr.addEventListener('load', () => { ifr.src = base + pdfAjuste(); }, { once:true });
+  ifr.src = 'about:blank';
+}
+['fullscreenchange', 'webkitfullscreenchange'].forEach(ev => document.addEventListener(ev, () => ['#ldVisor iframe', '#afPdfIfr'].forEach(q => { const x = document.querySelector(q); if (x) pdfReajustar(x); })));
 function pdfTelaCheia(ifr, url){
   try{ const f = ifr && (ifr.requestFullscreen || ifr.webkitRequestFullscreen);
-    if (f){ const p = f.call(ifr); if (p && p.catch) p.catch(() => window.open(url + PDF_LARGURA, '_blank', 'noopener')); return; } }catch(e){}
-  window.open(url + PDF_LARGURA, '_blank', 'noopener');
+    if (f){ const p = f.call(ifr); if (p && p.catch) p.catch(() => window.open(url + PDF_CEM, '_blank', 'noopener')); return; } }catch(e){}
+  window.open(url + PDF_CEM, '_blank', 'noopener');
 }
 // E72 · issues 288 e 290 (Bruno, 01/12): na revisão, quem está na etapa da vez corrige o padrão (só outro válido na data), a marca,
 // a escala, a resolução, o lacre e o lembrete da aferição (tf_insp_revisao_afericao_corrigir: o antes, o depois, quem e quando;
@@ -1572,7 +1587,9 @@ async function cartaoAfericoes(ins){
       + ((x.avisos || []).length ? '<div class="muted" style="color:#B42318">' + x.avisos.map(esc).join('<br>') + '</div>' : '')
       + (x.cancelada_motivo ? '<div class="muted">' + esc(x.cancelada_motivo) + '</div>' : '')
       + '<div class="afAcoes">' + (x.leituras && !x.cancelada_em ? '<button class="btn mini" data-afmed="' + esc(x.id) + '">Ver medidas</button>' : '')
-      + (afNumPode(x) ? '<span><button class="btn mini" data-afrasc="' + esc(x.id) + '">Ver rascunho</button></span>' : '') + '</div>'
+      + (afNumPode(x) ? '<span><button class="btn mini" data-afrasc="' + esc(x.id) + '">Ver rascunho</button></span>' : '')
+      // E110 · S346: a válvula aferida sem a PMTA do vaso (ou com a PMTA corrigida depois) se compara aqui, sem reabrir para o campo (494)
+      + (vv && afCorPode(ins, x) ? '<button class="btn mini' + (semPmtaAf([x]) ? ' pri' : '') + '" data-afpmta="' + esc(x.id) + '">Comparar ' + (semPmtaAf([x]) ? '' : 'de novo ') + 'com a PMTA</button>' : '') + '</div>'
       + (x.leituras && !x.cancelada_em ? '<div id="afmed-' + esc(x.id) + '" hidden>' + afMedidasHtml(x) + '</div>' : '')
       + afCorrecoesHtml(x)
       + (afCorPode(ins, x) ? '<div id="afcor-' + esc(x.id) + '"' + (AF_COR_ABERTO[x.id] ? '' : ' hidden') + ' style="margin-top:8px">' + afCorForm(x) + '</div>' : '')
@@ -1592,6 +1609,12 @@ async function cartaoAfericoes(ins){
   cx.querySelectorAll('input[data-afnum]').forEach(inp => afNumLigar(inp, L.find(y => y.id === inp.dataset.afnum)));
   // E71 · issue 294: o rascunho do certificado desta aferição, na hora, com a marca "RASCUNHO" (não grava nada)
   cx.querySelectorAll('[data-afrasc]').forEach(b => b.addEventListener('click', () => U.semDuploEnvio(b, () => afRascunho(ins, L.find(y => y.id === b.dataset.afrasc), b))));
+  cx.querySelectorAll('[data-afpmta]').forEach(b => b.addEventListener('click', () => U.semDuploEnvio(b, async () => {
+    try{ const o = await rpc('tf_insp_revisao_afericao_pmta', { p_af: b.dataset.afpmta }), falta = (o.faltas || []).join(' ');
+      U.toast((o.mudou ? 'Comparada com a ' : 'Já estava comparada com a ') + o.pmta + ': ' + (o.resultado === 'aprovado' ? 'aprovada.' : o.resultado === 'reprovado' ? 'reprovada.' : 'incompleta. ' + falta), o.resultado === 'aprovado' ? 'ok' : 'err');
+      if (o.mudou) await manterLugar(() => telaRevisao(ins.id, true)); }
+    catch(e){ erro(e); }
+  })));
   // E64 · issue 270: "Ver medidas" abre e fecha a tabela do que foi medido em campo (a mesma do certificado), antes de liberar
   cx.querySelectorAll('[data-afmed]').forEach(b => b.addEventListener('click', () => {
     const tr = $('afmed-' + b.dataset.afmed); if (!tr) return;
@@ -1704,13 +1727,26 @@ function editarMaterial(x){
       try{ await rpc('tf_insp_material_gravar', { p_dados:d }); U.toast('Gravado.', 'ok'); pintar(); }catch(e){ erro(e); return false; }
     } }]));
 }
+// E110 · S346 · os motivos da divergência grave (401 e 405) e o que cada decisão faz (tf_insp_plh_decidir só registra)
+const PLH_MOTIVOS = {
+  pmta: { re:/PMTA recalculada/, nome:'PMTA recalculada abaixo', txt:'a conta do sistema deu uma PMTA mais de 5% menor que a do laudo anterior. O vaso pode estar com um limite alto demais.' },
+  valvula: { re:/válvula ajustada/, nome:'Válvula acima da PMTA', txt:'a válvula está ajustada para abrir acima da PMTA do vaso, e ele pode passar do limite antes de ela abrir. Confira primeiro no PDF se os números e a unidade foram digitados certos.' },
+  material: { re:/S do laudo/, nome:'Tensão do material (S) acima da tabela', txt:'o laudo anterior usou uma tensão admissível maior que a da tabela ASME para o material. A PMTA dele pode estar alta demais.' }
+};
+const PLH_DECISOES = {
+  ciente: { nome:'Ciente', op:'Ciente: segue normal', txt:'o PLH viu e segue normal. A orientação é opcional.' },
+  comunicar_cliente: { nome:'Comunicar o cliente', op:'Comunicar o cliente', txt:'registra que o cliente deve ser avisado. O aviso é feito por vocês, fora do sistema. A orientação é obrigatória.' },
+  reduzir_pressao: { nome:'Reduzir a pressão', op:'Recomendar reduzir a pressão até a inspeção', txt:'registra a recomendação de operar com menos pressão até a inspeção. A PMTA do cadastro não muda e o aviso ao cliente é feito por vocês. A orientação é obrigatória.' }
+};
+const plhMotivoHtml = resumo => Object.keys(PLH_MOTIVOS).filter(k => PLH_MOTIVOS[k].re.test(resumo || '')).map(k => '<div class="muted" data-plhmot="' + k + '" style="font-size:12px;margin-top:3px">' + esc(PLH_MOTIVOS[k].nome + ': ' + PLH_MOTIVOS[k].txt) + '</div>').join('');
 function decidirPLH(laudo){
-  janela('Decisão do PLH', '<label class="f">Decisão<select class="t" id="pDec"><option value="ciente">Ciente: segue normal</option>'
-    + '<option value="comunicar_cliente">Comunicar o cliente</option><option value="reduzir_pressao">Recomendar reduzir a pressão até a inspeção</option></select></label>'
+  janela('Decisão do PLH', '<label class="f">Decisão<select class="t" id="pDec">' + Object.keys(PLH_DECISOES).map(k => '<option value="' + k + '">' + PLH_DECISOES[k].op + '</option>').join('') + '</select></label><p class="muted" id="pDecTxt"></p>'
     + '<label class="f">Orientação <small>(obrigatória fora do "ciente")</small><textarea class="t" id="pObs"></textarea></label>',
     [{ rotulo:'Cancelar' }, { rotulo:'Gravar', classe:'pri', acao:async () => {
       try{ await rpc('tf_insp_plh_decidir', { p_laudo:laudo, p_decisao:$('pDec').value, p_obs:$('pObs').value || null }); U.toast('Decisão gravada.', 'ok'); pintar(); }
       catch(e){ erro(e); return false; } } }]);
+  const mostra = () => { $('pDecTxt').textContent = 'O que faz: ' + PLH_DECISOES[$('pDec').value].txt; };
+  $('pDec').addEventListener('change', mostra); mostra();
 }
 
 // ── 2 · a OS ───────────────────────────────────────────────────────────────
@@ -2584,7 +2620,7 @@ async function quadroDocumentos(os){
     + '<span class="muted" id="docsAviso"></span>' + trocasDocsHtml(D, D.vasos || []) + cartaoPacote(P);
   cx.innerHTML = h;
   ligarDownloads(cx, D, t => { const a = $('docsAviso'); if (a) a.textContent = t || ''; });
-  ligarPacote(P);
+  ligarPacote(P, () => (D.os || {}).numero);
 }
 // E52 · issue 75, item 7: o relatório assinado (a inspeção "assinada") com o Resumo, o Registro, os certificados ou o Prontuário
 // ainda por assinar: nada avisava, e o "Baixar tudo" levava esses com "(para assinar)".
@@ -3918,8 +3954,10 @@ function pintarAfericaoConf(){
     + '<div class="muted">Só aferição de válvula e manômetro, sem inspeção do vaso e sem laudo. Revisão 1 (quem esteve em campo) e Revisão 2 (outra pessoa, menos quem fez a 1): confira as leituras, o padrão, o lacre e as fotos; depois da Revisão 2, o PLH prepara os certificados (aba "Assinar e entregar") e assina com o token ou o gov.br.</div>'
     + '<div id="afcEscopo" style="margin-top:4px"><b>Escopo desta visita:</b> ' + esc(aferEscTexto(id)) + '.</div></div>'
     + '<span class="chip ' + (conf ? 's-em_conferencia' : 's-pronto') + '" id="afcSit">' + esc(conf ? 'Revisão ' + etapaAf : (({ liberada:'revisada e liberada', assinada:'certificados assinados', em_campo:'em campo' })[sit] || sit)) + '</span></div></div>';
-  if (semPmtaAf(REV.afs)) h += '<div class="alerta falta" id="afcSemPmta"><b>' + SEM_PMTA_AF + '.</b> O vaso não tem PMTA cadastrada: a abertura da válvula não foi comparada com ela. '
-    + 'O certificado sai com essa frase em destaque. Se a PMTA existir, cadastre no vaso e peça à equipe para gravar a aferição de novo (reabrindo para o campo).</div>';
+  if (semPmtaAf(REV.afs)) h += '<div class="alerta falta" id="afcSemPmta"><b>' + SEM_PMTA_AF + '.</b> Quando a válvula foi aferida, o vaso não tinha PMTA: a abertura não foi comparada com ela, e o certificado sai com essa frase em destaque. '
+    // E110 · S346: não precisa reabrir para o campo — confere o laudo anterior e refaz a comparação aqui
+    + (conf ? '<div style="margin-top:4px">Se existe laudo anterior, <b>não precisa reabrir para o campo</b>: 1) abra o <a href="#os=' + esc(I.os_id) + '&v=' + esc(v.id) + '" id="afcLaudoAnt">laudo anterior do vaso</a>, confira a PMTA e toque em "Concluir a conferência"; '
+      + '2) volte aqui e toque em <b>"Comparar com a PMTA"</b> na válvula, antes de concluir a revisão. Sem laudo anterior, siga assim mesmo.</div>' : '') + '</div>';
   h += '<div class="card"><h3 style="margin-top:0">Acessórios</h3>' + (acs.length ? '<table><tr><th>Acessório</th><th>Situação</th><th>Aferição</th></tr>' + acs.map(a => '<tr><td>' + esc(NOMES[a.tipo] || a.tipo)
       + (a.tag || a.marca ? '<div class="muted">' + esc([a.tag, a.marca].filter(Boolean).join(' · ')) + '</div>' : '') + '</td><td>' + esc(SITS[a.situacao] || a.situacao || '—') + '</td><td>'
       + ((a.afericao_motivo || '').trim() ? '<span class="muted">não aferido: ' + esc(a.afericao_motivo) + '</span>'
@@ -6189,7 +6227,7 @@ function mostrarPdf(bytes, nome){
   }
   // E81 · issue 328, parte 3: o PDF já na largura do quadro, mais alto, e o botão "Abrir em tela cheia"
   cx.innerHTML = '<div class="linha" style="margin-bottom:6px"><button class="btn sec" type="button" id="ldCheia">Abrir em tela cheia</button><a class="btn sec" id="ldBaixar">Baixar ' + esc(nome) + '</a></div><iframe title="Laudo" style="width:100%;height:88vh;border:1px solid var(--rule);border-radius:6px;background:#fff"></iframe>';
-  $('ldBaixar').href = url; $('ldBaixar').download = nome; const ifr = cx.querySelector('iframe'); ifr.src = url + PDF_LARGURA;
+  $('ldBaixar').href = url; $('ldBaixar').download = nome; const ifr = cx.querySelector('iframe'); ifr.src = url + pdfAjuste();
   // E104 · S337 · issue 427 (Bruno, 21/12): com mais de um documento, a tela cheia leva o quadro inteiro (a lista "Ver no quadro" em cima),
   // para trocar de documento sem sair dela; com um só, como antes (só o PDF)
   $('ldCheia').addEventListener('click', () => pdfTelaCheia(cx.querySelector('#ldVisorDocs') ? cx : ifr, url));
@@ -6378,7 +6416,7 @@ function ligarPorOs(L, PAC, cfg){
     const os = b.dataset.osger, g = G.find(y => y.os === os); if (!g) return;
     const alvo = g.xs.filter(x => SIT_ASS.prep.has(x.id)), aviso = avisoDe(os);
     if (!await N.janela.confirmar('Gerar todos os documentos da OS ' + os, '<p>Gera os documentos de <b>' + alvo.length + ' vaso(s)</b>, um de cada vez: os certificados da aferição, a Nota Técnica do desenquadramento e o laudo com os documentos dele. '
-        + 'Cada página sai com o desenho da sua assinatura e "Aprovado eletronicamente por …". No fim, baixa todos os PDFs, cada um no seu arquivo.</p>'
+        + 'Cada página sai com o desenho da sua assinatura e "Aprovado eletronicamente por …". No fim, baixa um .zip só, com a pasta <b>' + esc(pastaOs(os)) + '</b> dentro e todos os PDFs nela, cada um no seu arquivo.</p>'
         + '<p class="muted">O vaso com pendência (sem aferição terminada, com algo em "Antes de emitir", motivo do desenquadramento a confirmar) fica de fora; no fim aparece qual e por quê. O laudo leva mais tempo por causa das fotos.</p>', 'Gerar todos')) return;
     const arqs = [], fora = [];
     for (let k = 0; k < alvo.length; k++){
@@ -6388,14 +6426,11 @@ function ligarPorOs(L, PAC, cfg){
       catch(e){ fora.push({ x, txt: (e && e.message) || String(e) }); }
     }
     aviso('');
-    for (let k = 0; k < arqs.length; k++){ baixarBytes(arqs[k].nome, new Blob([arqs[k].bytes], { type:'application/pdf' })); await new Promise(ok => setTimeout(ok, 400)); }
-    OS_RES[os] = '<div style="margin-top:6px" data-osfim="1"><b>' + (alvo.length - fora.length) + ' de ' + alvo.length + ' vaso(s) gerado(s)</b> · ' + arqs.length + ' PDF(s) baixado(s) para assinar.'
+    const baixado = baixarParaAssinar(os, arqs);
+    OS_RES[os] = '<div style="margin-top:6px" data-osfim="1"><b>' + (alvo.length - fora.length) + ' de ' + alvo.length + ' vaso(s) gerado(s)</b> · ' + arqs.length + ' PDF(s) baixado(s) para assinar' + (baixado ? ' ' + esc(baixado) : '') + '.'
       + (fora.length ? '<ul style="margin:4px 0 0;color:var(--crit)">' + fora.map(f => '<li data-osfora="' + esc(f.x.id) + '">' + esc(f.x.tag) + ' ficou de fora: ' + esc(f.txt) + '</li>').join('') + '</ul>' : '') + '</div>';
-    // o navegador pode bloquear downloads seguidos: só marca "minuta baixada" depois que quem gerou confirma que chegaram todos (o mesmo do vaso)
-    if (arqs.length && await N.janela.confirmar('Os PDFs chegaram?', '<p>Foram baixados ' + arqs.length + ' PDF(s) para assinar. Confira na pasta Downloads se chegaram todos.</p>'
-        + '<p class="muted">Se o navegador perguntou, permita baixar vários arquivos. Faltou algum: baixe pelo "Baixar o pacote (.zip)" de "Para assinar com o token".</p>', 'Chegaram todos'))
-      await marcarBaixadas(arqs.map(a => a.path));
-    if (arqs.length) U.toast((alvo.length - fora.length) + ' vaso(s) da OS ' + os + ' gerado(s). Assine todos com o token ou o gov.br e devolva em "Devolver os assinados da OS".', 'ok');
+    if (arqs.length) await marcarBaixadas(arqs.map(a => a.path));
+    if (arqs.length) U.toast((alvo.length - fora.length) + ' vaso(s) da OS ' + os + ' gerado(s). ' + (arqs.length > 1 ? 'Extraia o .zip, assine' : 'Assine') + ' todos com o token ou o gov.br e devolva em "Devolver os assinados da OS".', 'ok');
     pintar();
   })));
   cx.querySelectorAll('[data-osdev]').forEach(b => b.addEventListener('click', () => { const ar = cx.querySelector('[data-osarq="' + CSS.escape(b.dataset.osdev) + '"]'); ar.value = ''; ar.click(); }));
@@ -6439,7 +6474,7 @@ async function abaLaudos(h){
   $('tela').innerHTML = h;
   ligarAbas();
   ligarLaudosLista(L);
-  ligarDesenho(); ligarPacote(PAC); ligarPorOs(L, PAC, cfg);
+  ligarDesenho(); ligarPacote(PAC, x => (L.find(y => y.id === x.inspecao_id) || {}).os); ligarPorOs(L, PAC, cfg);
   const bc = $('ldCfg'); if (bc) bc.addEventListener('click', () => {
     janela('Emissão do laudo', '<label class="okrev"><input type="checkbox" id="cfgOf"' + (cfg.oficial ? ' checked' : '') + '> o TapHub emite os laudos oficiais (fim do piloto)</label>'
       + '<p class="muted">A numeração é automática: o R e o P recomeçam do 001 a cada mês (ex.: R1126-001; o prontuário reconstituído usa P, com contador próprio). Não precisa informar nada.</p>'
@@ -6618,7 +6653,7 @@ function cartaoPacote(P){
   const grupos = []; const por = {};
   P.forEach(x => { const k = x.inspecao_id + '|' + x.laudo_numero + '|' + x.revisao; if (!por[k]){ por[k] = { x, itens:[] }; grupos.push(por[k]); } por[k].itens.push(x); });
   return '<div class="card"><h3>Para assinar com o token (' + P.length + ')</h3>'
-    + '<p class="muted">1) Baixe o pacote; 2) assine todos de uma vez no Assinador SERPRO, com o token (PAdES), sem abrir nem salvar os PDFs em outro programa; '
+    + '<p class="muted">1) Baixe o pacote e extraia o .zip (uma pasta por OS); 2) assine os PDFs de cada pasta de uma vez no Assinador SERPRO, com o token (PAdES), sem abrir nem salvar os PDFs em outro programa; '
     + '3) devolva os assinados aqui (pode escolher vários). O TapDoc confere cada um: tem de ser o PDF aprovado, assinado com o seu certificado. '
     + 'Cada documento (relatório, resumo, registro, certificados e prontuário) é um PDF e vai assinado.</p>'
     + '<table class="cartoes"><tr><th>Laudo</th><th>Vaso</th><th>Cliente</th><th>Documentos</th><th>Aprovado</th></tr>' + grupos.map(g => '<tr><td><b>' + esc(g.x.laudo_numero) + (g.x.revisao ? ' Rev. ' + g.x.revisao : '') + '</b></td><td data-r="Vaso">'
@@ -6634,6 +6669,16 @@ function semRepetir(arqs){
   const vistos = {};
   arqs.forEach(a => { const k = a.nome.toLowerCase(); if (vistos[k]){ vistos[k]++; a.nome = a.nome.replace(/(\.\w+)$/, ' (' + vistos[k] + ')$1'); } else vistos[k] = 1; });
   return arqs;
+}
+/** E110 · S346 · issue 443 (Bruno, 22/12): os PDFs para assinar soltos em Downloads atrapalhavam quem assina: saem num .zip só, com a
+ *  pasta da OS dentro (um site não cria pasta em Downloads). Um PDF só baixa direto. Devolve onde ficou, para o aviso. */
+const pastaOs = os => String(os || '').replace(/[\\/:*?"<>|]+/g, '-').trim() || 'OS';
+function baixarParaAssinar(os, arqs, tag){   // tag = só um vaso: vai no nome do .zip, para não repetir o da OS
+  if (!arqs.length) return '';
+  if (arqs.length === 1){ baixarBytes(arqs[0].nome, new Blob([arqs[0].bytes], { type:'application/pdf' })); return 'na pasta Downloads'; }
+  const p = pastaOs(os), z = p + (tag ? ' - ' + pastaOs(tag) : '') + '.zip';
+  baixarBytes(z, zipar(semRepetir(arqs.map(a => ({ nome: p + '/' + a.nome, bytes: a.bytes })))));
+  return 'em ' + z + ' (extraia: a pasta ' + p + ' está dentro)';
 }
 /** E35 · issue 30 (DP4): o documento devolvido assinado (as mesmas conferências do relatório). */
 async function devolverDoc(x, b, aviso){
@@ -6690,13 +6735,13 @@ function mostrarDevolucao(r){
     div.className = y.ok ? 'muted' : ''; div.textContent = (y.ok ? '✅ conferido agora · ' : '✗ recusado: ') + y.txt; td.appendChild(div); });
   const x = $('ldRes'); if (x) x.innerHTML = '<div class="muted" style="margin-top:8px"><b>Resultado da devolução</b></div>' + r.linhas;
 }
-function ligarPacote(P){
+function ligarPacote(P, osDe){
   const bb = $('pacBaixar'); if (!bb) return;
   const aviso = t => { $('pacAviso').textContent = t || ''; };
   bb.addEventListener('click', () => U.semDuploEnvio(bb, async () => {
     try{
       const arqs = [];
-      for (const x of P){ aviso('Baixando ' + (arqs.length + 1) + ' de ' + P.length + '…'); arqs.push({ nome: nomePacote(x), bytes: await baixar(x.pdf_path) }); }
+      for (const x of P){ aviso('Baixando ' + (arqs.length + 1) + ' de ' + P.length + '…'); const os = osDe(x); arqs.push({ nome: (os ? pastaOs(os) + '/' : '') + nomePacote(x), bytes: await baixar(x.pdf_path) }); }
       const a = document.createElement('a'); a.href = URL.createObjectURL(zipar(semRepetir(arqs))); a.download = 'Para assinar ' + new Date().toLocaleDateString('pt-BR').replace(/\//g, '-') + '.zip';
       document.body.appendChild(a); a.click(); a.remove(); aviso('');
       await marcarBaixadas(P.map(x => x.pdf_path));   // E104 · issue 423: o pacote .zip conta como minuta baixada
@@ -6917,12 +6962,9 @@ function ligarLaudoAfericao(){
       await recarregar();
       const fila = docs.map(x => ({ bytes: x.bytes, nome: nomeArq(x.tipo, { tag:d.vaso.tag, tap:d.vaso.numero_tap, cliente:clienteCurto(d), ordem:x.ordem, total:x.total, paraAssinar:true }) }));
       if (docs.length) await trocaVisor(fila, 0);   // E92 · issue 387
-      // E104 · S337 · issue 429 (Bruno, 21/12): ao gerar, já baixa todos, cada um no seu PDF (o gov.br assina um por vez), e marca "minuta baixada"
-      for (let k = 0; k < fila.length; k++){ baixarBytes(fila[k].nome, new Blob([fila[k].bytes], { type:'application/pdf' })); await new Promise(ok => setTimeout(ok, 400)); }
-      // Codex no #195: o navegador pode bloquear downloads seguidos; só marca "minuta baixada" depois que quem gerou confirma que chegaram todos
-      if (fila.length && await N.janela.confirmar('Os PDFs chegaram?', '<p>Foram baixados ' + fila.length + ' PDF(s) para assinar. Confira na pasta Downloads se chegaram todos.</p>'
-          + '<p class="muted">Se o navegador perguntou, permita baixar vários arquivos. Faltou algum: baixe pelo "baixar a minuta" da linha dele (marca sozinho).</p>', 'Chegaram todos')){
-        await marcarBaixadas(lista.map(x => x.path)); U.toast('Marcado: minuta baixada.', 'ok'); }
+      // E104 · issue 429: ao gerar, já baixa todos e marca "minuta baixada"; E110 · issue 443: num .zip só, com a pasta da OS
+      if (fila.length){ const onde = baixarParaAssinar((d.os || {}).numero, fila, d.vaso.tag);
+        await marcarBaixadas(lista.map(x => x.path)); U.toast(fila.length + ' PDF(s) baixado(s) ' + onde + '.', 'ok'); }
     }catch(e){ aviso(''); erro(e); recarregar(); }
   }));
   const bs = $('ldAssinado'); if (bs) bs.addEventListener('click', () => { $('ldArqAss').value = ''; $('ldArqAss').click(); });
