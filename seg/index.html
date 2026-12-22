@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>TapSeg 15 · Segurança do Trabalho</title>
+<title>TapSeg 16 · Segurança do Trabalho</title>
 <meta name="theme-color" content="#1B6FA9">
 <!-- o ícone da aba: o "E" da Engetap dentro do arquivo (SVG), aparece em qualquer pasta; o app instalado usa os PNG de field/icons/ -->
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 512 512%22%3E%3Crect width=%22512%22 height=%22512%22 rx=%22104%22 fill=%22%231B6FA9%22/%3E%3Cg transform=%22translate(0,512) scale(1,-1) translate(256,256.5) scale(1.3) translate(-256,-256.5)%22 fill=%22%23fff%22 stroke=%22%23fff%22 stroke-width=%2222%22 stroke-linejoin=%22round%22 stroke-linecap=%22round%22%3E%3Cpath d=%22M117 414 l-1 0 0 -121 0 -120 19 0 19 0 0 -37 0 -38 121 0 121 0 -45 45 -44 45 -69 0 -69 0 0 12 0 11 90 0 89 0 0 1 0 1 -44 44 -45 44 -45 0 -45 0 0 12 0 11 99 0 99 0 0 1 0 0 -45 45 -44 45 -81 0 -80 0 0 -1z m184 -44 l30 -29 0 -1 0 -1 -88 0 -89 0 0 -75 0 -76 -11 0 -12 0 0 105 0 106 1 0 0 1 70 0 69 0 30 -30z m-19 -113 l30 -29 0 -1 0 -1 -67 0 -67 0 0 30 0 30 1 0 0 1 37 0 36 0 30 -30z m47 -114 l30 -29 0 -1 0 0 -95 0 -95 0 0 30 0 30 65 0 66 0 29 -30z%22/%3E%3C/g%3E%3C/svg%3E">
@@ -1033,7 +1033,8 @@ const _CFG = window.TF_CONFIG || {};
 const SUPABASE_URL      = _CFG.SUPABASE_URL || '';
 const SUPABASE_ANON_KEY = _CFG.SUPABASE_ANON_KEY || '';
 const DEMO = !SUPABASE_URL || !SUPABASE_ANON_KEY;
-const APP_VERSION = 'G15';   // G15 (S330): issue 410 (consulta automática do CA na base do governo: o Catálogo preenche fabricante e validade ao digitar o CA; CA suspenso, cancelado ou fora da base aparece no Catálogo e no Painel)
+const APP_VERSION = 'G16';   // G16 (S344): issue 409 (a vistoria semestral de EPI pelo funcionário no celular: bloco no Painel com pendentes, ausentes e o que trocar; as vistorias na aba EPIs da ficha, com as fotos e Anular; o quadro "Vistorias de EPI" na Ficha de EPI; o pedido "Reprovado na vistoria")
+// const APP_VERSION = 'G15';   // G15 (S330): issue 410 (consulta automática do CA na base do governo: o Catálogo preenche fabricante e validade ao digitar o CA; CA suspenso, cancelado ou fora da base aparece no Catálogo e no Painel)
 // const APP_VERSION = 'G14';   // G14 (S308): issue 367 (os avisos de WhatsApp e as notas falam da "Minha área" (S298), da digital ou PIN e do "não recebi este"; o link abre field/#minha)
 // const APP_VERSION = 'G13';   // G13 (S219): Rodada R22 — issue 209 (a rubrica colada no servidor pela carimbar, só com a confirmação de cada pessoa; quem entrega confirma o lote; o instrutor confirma a sessão; o desenho não volta à tela e pode ser apagado)
 // const APP_VERSION = 'G12';   // G12 (S215): Rodada R24 — issue 232 (saiu o estilo sem uso; o estilo comum vem do nucleo/telas.css T1; nada muda na tela) e 231 (o Painel pede o tf_rh_painel uma vez só ao abrir)
@@ -1524,7 +1525,7 @@ async function pintarRHSeguranca(){
   if (DEMO) return rhDemo(board, 'Segurança do Trabalho');
   board.innerHTML = '<div class="tela rhTela"><div class="telaCab"><h2>Segurança do Trabalho</h2>'
     + '<p>EPI, estoque, devolução, ASO, treinamentos e o kit de documentos para os clientes — tudo confirmado pelo funcionário no celular. '
-    + 'A confirmação é com a digital ou o PIN; a vistoria de EPI ainda vai chegar.</p></div>'
+    + 'A confirmação é com a digital ou o PIN; a vistoria de EPI é feita pelo funcionário no celular, em janeiro e julho.</p></div>'
     + '<div class="chips" id="rhAbas"></div><div id="rhCorpo"><p class="nota">Carregando…</p></div></div>';
   const ab = document.getElementById('rhAbas');
   RH_ABAS.forEach(([k, r]) => {
@@ -2344,6 +2345,28 @@ function rhFPrev(c, f){
   });
 }
 
+/** G16 (S344): as vistorias da pessoa na aba EPIs da ficha de segurança (as fotos abrem na janela; "Anular" volta a vistoria a pendente). */
+async function rhVistoriasFicha(el, uid){
+  let L = null;
+  try{ L = await rpc('tf_rh_vistorias_func', { p_usuario: uid }); }
+  catch(e){ el.innerHTML = '<p class="nota" style="margin:0">' + esc(e.message) + '</p>'; return; }
+  if (!L.length){ el.innerHTML = '<p class="nota" style="margin:0">Nenhuma vistoria ainda. A primeira é em janeiro de 2027.</p>'; return; }
+  el.innerHTML = L.map(v => '<div class="rhLin' + (v.anulado_em ? ' riscada' : '') + '"><span class="t"><b>' + esc(v.rotulo) + '</b> — '
+    + (v.situacao === 'ausente' ? 'ausente neste semestre' : 'feita em ' + esc(rhDT(v.confirmado_em)) + (v.confirmado_metodo === 'passkey' ? ' (digital)' : ' (PIN)'))
+    + '<small>' + esc(v.situacao === 'ausente' ? (v.ausente_motivo || '') : (v.itens || []).map(i => i.epi_nome + (i.tamanho ? ' ' + i.tamanho : '') + ': '
+        + (i.resultado === 'ok' ? 'OK' : 'trocar (' + (RH_VIST_MOT[i.motivo] || i.motivo) + (i.observacao ? ', ' + i.observacao : '') + ')')).join(' · '))
+    + (v.anulado_em ? ' · anulada em ' + esc(rhDT(v.anulado_em)) + ': ' + esc(v.anulado_motivo || '') : '') + '</small></span><span class="a">'
+    + (v.itens || []).filter(i => i.tem_foto).map(i => '<button class="btn mini" type="button" data-vfoto="' + esc(i.id) + '" data-vtit="' + esc(i.epi_nome) + '">Foto: ' + esc(i.epi_nome) + '</button>').join('')
+    + (v.anulado_em ? '' : '<button class="btn mini" type="button" data-vanul="' + esc(v.id) + '">Anular</button>') + '</span></div>').join('');
+  el.querySelectorAll('[data-vanul]').forEach(b => b.addEventListener('click', () => rhVistoriaAnular(b.dataset.vanul, rhDesenharFicha)));
+  el.querySelectorAll('[data-vfoto]').forEach(b => b.addEventListener('click', () => _semDuploEnvio_(b, async () => {
+    try{ const r = await rpc('tf_rh_vistoria_foto', { p_item: b.dataset.vfoto });
+         abrirModal('Vistoria · ' + (b.dataset.vtit || 'foto'), '<img src="' + esc(r.conteudo || '') + '" alt="foto da vistoria" style="max-width:100%;border-radius:8px">',
+           [ { label:'Fechar', onClick: fecharModal } ]); }
+    catch(e){ toast(e.message, 'err'); }
+  })));
+}
+
 function rhFEpis(c, f){
   const antigas = (f.arquivos || []).filter(a => a.tipo === 'ficha_antiga');
   const devs = (f.devolucoes || []);
@@ -2356,6 +2379,8 @@ function rhFEpis(c, f){
     + '<div class="ccLista" id="feL"></div>'
     + '<div class="secTit">Uniformes recebidos</div><p class="nota" style="margin-top:0">Uniforme não é EPI: não entra na Ficha de EPI nem no Kit do cliente. '
     + 'Na saída, devolve só as peças com logomarca, sem desconto (CLT art. 462).</p><div class="ccLista" id="feU"></div>'
+    + '<div class="secTit">Vistorias de EPI</div><p class="nota" style="margin-top:0">Feitas pelo funcionário no celular, em janeiro e julho. '
+    + 'As feitas entram na Ficha de EPI.</p><div class="ccLista" id="feV"><p class="nota" style="margin:0">Carregando…</p></div>'
     + (devs.length ? '<div class="secTit">Devoluções</div><div class="ccLista">' + devs.map(d => '<div class="rhLin' + (d.status === 'cancelada' ? ' riscada' : '')
         + '"><span class="t"><b>' + esc(d.epi_nome) + '</b> — ' + esc(RH_DESTINO[d.destino]) + ' em ' + esc(dataBR(d.data)) + '<small>'
         + esc([RH_DEV_ST[d.status] || d.status, d.status === 'confirmada' ? rhDT(d.confirmado_em) : '',
@@ -2373,6 +2398,7 @@ function rhFEpis(c, f){
   const uL = ents.filter(e => e.uniforme);
   if (uL.length) rhListaEntregas(document.getElementById('feU'), uL, false, rhRecarregar);
   else document.getElementById('feU').innerHTML = '<p class="nota" style="margin:0">Nenhum uniforme entregue.</p>';
+  rhVistoriasFicha(document.getElementById('feV'), f.usuario.id);
   document.getElementById('feNova').addEventListener('click', () => rhNovaEntrega(f.usuario.id));
   const bdv = document.getElementById('feDev');
   if (bdv) bdv.addEventListener('click', () => rhRegistrarDevolucao(f.usuario.id, 'avulsa', rhRecarregar));
@@ -2657,6 +2683,7 @@ async function rhBaixarFicha(uid, completa){
   try{
     const jsPDF = await carregarJsPDF();       // ANTES de qualquer coisa (§7)
     const ficha = await rpc('tf_rh_ficha', { p_usuario: uid, p_completa: !!completa });
+    ficha.vistorias = await rhVistoriasParaFicha(uid, !!completa);   // G16 (S344, VI8)
     const doc = await rhFichaPDF(jsPDF, ficha);
     // G13 (S219, R22): a rubrica e o selo entram no servidor (carimbar), só com a confirmação de cada um
     const bytes = await rhCarimbarDoc(doc, { tipo: 'ficha_epi', usuario: uid });
@@ -2712,13 +2739,19 @@ async function rhDimImg(url){
   return new Promise(ok => { const i = new Image(); i.onload = () => ok({ w:i.width, h:i.height }); i.onerror = () => ok(null); i.src = url; });
 }
 
+/** G16 (S344, VI8): as vistorias que entram na Ficha de EPI — a do cliente só as feitas; a completa também as anuladas.
+ *  Banco sem a 630 (ou falha): a ficha sai sem o quadro, como antes. */
+async function rhVistoriasParaFicha(uid, completa){
+  try{ return (await rpc('tf_rh_vistorias_func', { p_usuario: uid })).filter(v => v.situacao === 'feita' && (completa || !v.anulado_em)); }
+  catch(e){ return []; }
+}
 async function rhFichaPDF(jsPDF, ficha){
   const doc = new jsPDF({ unit:'mm', format:'a4' }); doc._caixas = [];
   const M = 12, W = 210 - 2 * M;
   const F = ficha.funcionario;
   const col = [ { t:'Equipamento', w:56 }, { t:'CA', w:16 }, { t:'Entrega', w:19 }, { t:'Devolução', w:19 },
                 { t:'Assinatura do funcionário', w:40 }, { t:'Visto da empresa', w:36 } ];
-  let pagina = 1, y;
+  let pagina = 1, y, emVist = false;
   const cab = () => {
     try{ doc.addImage(LOGO_ENGETAP, 'JPEG', M, 10, 44, 10.7); }catch(e){}
     doc.setFont('helvetica','bold'); doc.setFontSize(12);
@@ -2739,7 +2772,8 @@ async function rhFichaPDF(jsPDF, ficha){
       const tx = doc.splitTextToSize(ficha.texto || '', W);
       doc.text(tx, M, y + 1.5, { lineHeightFactor:1.15 }); y += tx.length * 7.6 * 0.405 + 4;
     }
-    // cabeçalho da tabela
+    // cabeçalho da tabela (no quadro das vistorias, G16, não)
+    if (emVist) return;
     doc.setFillColor(227, 238, 247); doc.rect(M, y, W, 7, 'F');
     doc.setFont('helvetica','bold'); doc.setFontSize(7.5);
     let x = M; col.forEach(c => { doc.text(c.t, x + 1.2, y + 4.6); x += c.w; });
@@ -2812,12 +2846,92 @@ async function rhFichaPDF(jsPDF, ficha){
     }
     y += altura;
   });
+  // G16 (S344, VI8): o quadro "Vistorias de EPI" — feitas pelo próprio funcionário no celular, confirmadas com a digital ou o PIN
+  const VS = ficha.vistorias || [];
+  if (VS.length){
+    emVist = true;
+    const cabe = h => { if (y + h > 278){ rodape(); doc.addPage(); pagina++; cab(); } };
+    cabe(14);
+    y += 5;
+    doc.setFillColor(227, 238, 247); doc.rect(M, y, W, 7, 'F');
+    doc.setFont('helvetica','bold'); doc.setFontSize(8);
+    doc.text('VISTORIAS DE EPI (feitas pelo funcionário no celular, em janeiro e julho)', M + 1.2, y + 4.6);
+    y += 9;
+    VS.forEach(v => {
+      cabe(10);
+      doc.setFont('helvetica','bold'); doc.setFontSize(7.8);
+      doc.text('Vistoria de ' + v.rotulo + ' — feita em ' + rhDT(v.confirmado_em).replace(' ', ' às ') + ', confirmada '
+        + (v.confirmado_metodo === 'passkey' ? 'com a digital' : 'com o PIN') + ' do funcionário' + (v.anulado_em ? ' (ANULADA)' : ''), M + 1.2, y + 3);
+      y += 5;
+      doc.setFont('helvetica','normal'); doc.setFontSize(7.2);
+      (v.itens || []).forEach(i => {
+        const t = '• ' + i.epi_nome + (i.tamanho ? ' (' + i.tamanho + ')' : '') + (i.ca ? ' · CA ' + i.ca : '') + ': '
+          + (i.resultado === 'ok' ? 'OK' : 'TROCAR — ' + (RH_VIST_MOT[i.motivo] || i.motivo) + (i.observacao ? ' (' + i.observacao + ')' : ''));
+        const tl = doc.splitTextToSize(t, W - 6);
+        cabe(tl.length * 3.2 + 1);
+        doc.text(tl, M + 3, y + 2.6); y += tl.length * 3.2;
+      });
+      if (v.anulado_em){
+        doc.setTextColor(166, 45, 24);
+        const al = doc.splitTextToSize('Anulada em ' + rhDT(v.anulado_em) + ': ' + (v.anulado_motivo || ''), W - 6);
+        cabe(al.length * 3.2); doc.text(al, M + 3, y + 2.6); y += al.length * 3.2;
+        doc.setTextColor(0);
+      }
+      y += 2.5;
+    });
+  }
   rodape();
   return doc;
 }
 
 const RH_MOT_PED = { primeira:'Primeira entrega', danificado:'Estragou', extravio:'Perdeu / extravio',
-  limite_fabricante:'Limite do fabricante', troca_tamanho:'Troca de tamanho', reposicao:'Reposição' };
+  limite_fabricante:'Limite do fabricante', troca_tamanho:'Troca de tamanho', reposicao:'Reposição', vistoria:'Reprovado na vistoria' };
+// G16 (S344, issue 409): a vistoria semestral de EPI feita pelo funcionário no celular
+const RH_VIST_MOT = { desgastado:'desgastado', danificado:'danificado', perdido:'perdido', tamanho:'tamanho errado' };
+const RH_PED_ST = { pedido:'pedido aberto', separado:'separado', cancelado:'cancelado', recusado:'recusado' };
+/** O painel da vistoria do semestre (VI7); nulo antes de janeiro de 2027 ou no banco sem a 630. */
+async function rhVistoriaPainelPedir(){ try{ return await rpc('tf_rh_vistorias_painel', {}); }catch(e){ return null; } }
+function rhVistoriaBloco(v){
+  if (!v || !v.periodo) return '';
+  const pend = v.pendentes || [], aus = v.ausentes || [], tr = v.trocar || [];
+  const linhas = pend.map(x => '<div class="rhLin' + (x.situacao === 'atrasada' ? ' velha' : '') + '"><span class="t"><b>' + esc(x.nome) + '</b>'
+      + '<small>' + (x.situacao === 'atrasada' ? 'atrasada (o prazo era ' + esc(dataBR(v.prazo)) + ')' : 'ainda não fez · prazo ' + esc(dataBR(v.prazo))) + '</small></span>'
+      + '<span class="a"><button class="btn mini" type="button" data-vaus="' + esc(x.usuario_id) + '" data-vnome="' + esc(x.nome) + '">Ausente neste semestre</button>'
+      + '<button class="btn mini" type="button" data-ficha="' + esc(x.usuario_id) + '" data-fa="epis">Abrir ficha</button></span></div>').join('')
+    + tr.map(x => '<div class="rhLin"><span class="t"><b>' + esc(x.nome) + '</b> — trocar ' + esc(x.epi_nome) + (x.tamanho ? ' (' + esc(x.tamanho) + ')' : '')
+      + '<small>' + esc(RH_VIST_MOT[x.motivo] || x.motivo || '') + (x.pedido_status ? ' · ' + esc(RH_PED_ST[x.pedido_status] || x.pedido_status) : '') + '</small></span>'
+      + '<span class="a"><button class="btn mini" type="button" data-aba="pedidos">Pedidos</button></span></div>').join('')
+    + aus.map(x => '<div class="rhLin"><span class="t"><b>' + esc(x.nome) + '</b> — ausente neste semestre<small>' + esc(x.motivo || '') + '</small></span>'
+      + '<span class="a"><button class="btn mini" type="button" data-vanular="' + esc(x.id) + '">Desfazer</button></span></div>').join('');
+  return '<div class="rhSec"><div class="rhSecT">Vistoria de EPI de ' + esc(v.rotulo) + ' <span class="rhN">' + (pend.length + tr.length) + '</span>'
+    + '<span class="nota">' + (v.feitas || 0) + ' feita(s) · ' + pend.length + ' pendente(s)' + (aus.length ? ' · ' + aus.length + ' ausente(s)' : '')
+    + ' · ' + tr.length + ' item(ns) para trocar · o funcionário faz no celular, até ' + esc(dataBR(v.prazo)) + '</span></div>'
+    + '<div class="ccLista">' + (linhas || '<p class="nota" style="margin:0">Todos fizeram e nada para trocar.</p>') + '</div></div>';
+}
+function rhVistoriaAusente(uid, nome, depois){
+  abrirModal('Ausente neste semestre',
+    '<p style="margin-top:0"><b>' + esc(nome || '') + '</b> sai da lista de pendentes desta vistoria. Dá para desfazer depois.</p>'
+    + '<div class="campo"><label for="vaM">Motivo</label><input id="vaM" type="text" maxlength="200" placeholder="ex.: férias, afastamento"></div>'
+    + '<p class="nota" id="rhMsg" style="color:var(--crit)"></p>',
+    [ { label:'Voltar', onClick: fecharModal },
+      { label:'Registrar', onClick: async () => {
+          try{ await rpc('tf_rh_vistoria_ausente', { p_usuario: uid, p_motivo: document.getElementById('vaM').value });
+               fecharModal(); toast('Registrado: ausente neste semestre.', 'ok'); depois && depois(); }
+          catch(e){ document.getElementById('rhMsg').textContent = e.message; }
+      } } ]);
+}
+function rhVistoriaAnular(id, depois, oque){
+  abrirModal(oque || 'Anular a vistoria',
+    '<p style="margin-top:0">A pessoa volta a ter a vistoria deste semestre para fazer. O que foi registrado fica no histórico, marcado como anulado.</p>'
+    + '<div class="campo"><label for="vnM">Por quê</label><input id="vnM" type="text" maxlength="300" placeholder="ex.: foto do item errado"></div>'
+    + '<p class="nota" id="rhMsg" style="color:var(--crit)"></p>',
+    [ { label:'Voltar', onClick: fecharModal },
+      { label:'Anular', onClick: async () => {
+          try{ await rpc('tf_rh_vistoria_anular', { p_id: id, p_motivo: document.getElementById('vnM').value });
+               fecharModal(); toast('Anulado.', 'ok'); depois && depois(); }
+          catch(e){ document.getElementById('rhMsg').textContent = e.message; }
+      } } ]);
+}
 
 const RH_TIPO_ASO = { admissional:'Admissional', periodico:'Periódico', retorno:'Retorno ao trabalho',
   mudanca_risco:'Mudança de risco', demissional:'Demissional' };
@@ -2937,7 +3051,7 @@ function rhAgrupado(lista, rotuloItem, botao){
 }
 
 async function rhPainel(corpo){
-  const [p, lista, cs] = await Promise.all([rhPainelPedir(), rpc('tf_rh_funcionarios', {}), rhCaepiSituacao()]);
+  const [p, lista, cs, vp] = await Promise.all([rhPainelPedir(), rpc('tf_rh_funcionarios', {}), rhCaepiSituacao(), rhVistoriaPainelPedir()]);
   RH.painel = p; RH.lista = lista;
   contador('nRh', rhContarPainel(p) || '');
   // 1.2 do prompt: Catálogo de EPI e Textos e termo moram SÓ nas abas de cima;
@@ -2963,6 +3077,8 @@ async function rhPainel(corpo){
     + (x.usuario_id ? '<button class="btn mini" type="button" data-ficha="' + esc(x.usuario_id) + '">Abrir ficha</button>'
                     : '<button class="btn mini" type="button" data-aba="docs">Documentos da empresa</button>') + '</span></div>').join(''),
     'ASO e treinamento: 30 dias antes · documento da empresa: o prazo de aviso de cada um');
+  // G16 (S344) · a vistoria do semestre
+  blocos += rhVistoriaBloco(vp);
   // 2 · pedidos feitos pelo Field
   const pd = (p.pedidos || []);
   blocos += sec('Pedidos de EPI feitos pelo TapField', pd.length, pd.map(x =>
@@ -3112,6 +3228,8 @@ async function rhPainel(corpo){
   }));
   corpo.querySelectorAll('[data-aba]').forEach(b => b.addEventListener('click', () => { RH.aba = b.dataset.aba; pintarRHSeguranca(); }));
   corpo.querySelectorAll('[data-contar]').forEach(b => b.addEventListener('click', () => rhContagem(pintarRHSeguranca)));
+  corpo.querySelectorAll('[data-vaus]').forEach(b => b.addEventListener('click', () => rhVistoriaAusente(b.dataset.vaus, b.dataset.vnome, pintarRHSeguranca)));
+  corpo.querySelectorAll('[data-vanular]').forEach(b => b.addEventListener('click', () => rhVistoriaAnular(b.dataset.vanular, pintarRHSeguranca, 'Desfazer o "ausente"')));
   corpo.querySelectorAll('[data-duvidas]').forEach(b => b.addEventListener('click', () => { RH.aba = 'trein'; RH.trAba = 'duvidas'; pintarRHSeguranca(); }));
   corpo.querySelectorAll('[data-separar]').forEach(b => b.addEventListener('click', async () => {
     try{ const L = await rpc('tf_rh_pedidos', { p_status: 'pedido' });
@@ -4486,6 +4604,7 @@ async function rhKitArquivos(jsPDF, k, falhas){
       if (i.doc === 'alerta') continue;
       if (i.doc === 'ficha_epi'){
         const ficha = await rpc('tf_rh_ficha', { p_usuario: p.usuario_id, p_completa: false });
+        ficha.vistorias = await rhVistoriasParaFicha(p.usuario_id, false);   // G16 (S344, VI8)
         const doc = await rhFichaPDF(jsPDF, ficha);
         out.push({ pasta, nome: rhNomeArq('Ficha de EPI - ' + p.nome + ' - ' + rhDataArq(isoHoje())) + '.pdf',
                    bytes: await rhCarimbarDoc(doc, { tipo: 'ficha_epi', usuario: p.usuario_id }), copia: { usuario_id: p.usuario_id }, cor: i.cor });

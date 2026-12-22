@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1">
 <meta name="theme-color" content="#1B6FA9">
-<title>TapField · S84</title>
+<title>TapField · S85</title>
 
 <!-- ── app instalável (PWA) ──────────────────────────────────────────────────
      Instalado, o app abre sem a barra do navegador, sobrevive a fechar a aba e
@@ -720,7 +720,8 @@ main{padding-bottom:28px}   /* S36: sem o botão flutuante */
 const SUPABASE_URL      = 'https://ewthwgkgwzgutvxkwqfd.supabase.co';
 const SUPABASE_ANON_KEY = 'sb_publishable_W987XKBK3Oo2aQ7FJyq9_w_qWrSg_E4';   // a "Publishable key" (sb_publishable_...)
 
-const APP_VERSION = 'S84';   // S84 (S343 · issue 439): o aviso "Confirmar participação nas inspeções" diz que a confirmação fica registrada no sistema (os nomes da equipe saíram do relatório)
+const APP_VERSION = 'S85';   // S85 (S344 · issue 409): a vistoria semestral de EPI na Minha área (janeiro e julho, do dia 1 ao 15): cada EPI OK ou Trocar (motivo e foto), confirmada com a digital ou o PIN; o Trocar vira pedido de troca
+// const APP_VERSION = 'S84';   // S84 (S343 · issue 439): o aviso "Confirmar participação nas inspeções" diz que a confirmação fica registrada no sistema (os nomes da equipe saíram do relatório)
 // const APP_VERSION = 'S83';   // S83 (S320 · issue 396): a batida feita sem internet diz com todas as letras que vale a hora do toque (tela da batida, ⏳ do dia, comprovantes e o PDF do comprovante: a hora em que chegou ao servidor não conta)
 // const APP_VERSION = 'S82';   // S82 (S317 · issue 388): "Faltando batida" adivinha a batida que falta pelos horários e pela escala (com 3 batidas e a última no fim do dia, falta uma do almoço) e, sem certeza, pede para escolher (o formulário vem sem batida marcada); mostra o que o pedido do dia pediu e a situação; o texto diz "meses ainda não fechados"
 // const APP_VERSION = 'S81';   // S81 (S298 · issue 349): os dois cartões do início abrem lugares separados — "Visitas e OS" (só o trabalho, com o canhoto no fim, sem a aba Eu) e "Minha área" (o ponto e o pessoal); quem é de escritório sem ficha no RH tem a Minha área só com os canhotos e o Relatar; o celular da empresa continua igual
@@ -1542,7 +1543,7 @@ async function carregar(silencioso){
       carregarEscaladas(),
       rpc('tf_os_esperas', {}).then(x => { const mm = {}; (x || []).forEach(o => { mm[o.os_id] = o; }); ESPERA_F = mm; }).catch(() => {})   // S78 · issue 319 (sem a 325, nada muda)
     ]).then(x => ({ x }), e => ({ e }));   // S15 · ela trata o próprio erro
-    const [lst, dia, atr, reag, seg, apo] = await Promise.all([
+    const [lst, dia, atr, reag, seg, apo, vis] = await Promise.all([
       get('v_os_campo?select=*&order=coluna_ordem,numero'),
       get('v_meu_dia?select=*').catch(() => []),   // sem roteiro, o app segue igual
       // S15 · item 7 do S41 — sem o 61 no banco, as duas voltam vazias e o
@@ -1552,7 +1553,9 @@ async function carregar(silencioso){
       // S16 · RH (Minha Segurança) e S9 (atrasadas em que sou apoio). Sem o 62
       // no banco, as duas voltam vazias e o app segue como no S15.
       rpc('tf_rh_meu_resumo', {}).catch(() => null),
-      rpc('tf_atrasadas_como_apoio', {}).catch(() => [])
+      rpc('tf_atrasadas_como_apoio', {}).catch(() => []),
+      // S85 · S344 (issue 409): a vistoria semestral de EPI; sem a 630 volta nula e nada aparece
+      rpc('tf_rh_minha_vistoria', {}).catch(() => null)
     ]);
     // S20 · documentos para assinar e as diárias de hoje. Sem o 104 no banco,
     // as duas voltam nulas e o app segue como no S19 (sem as abas novas).
@@ -1565,6 +1568,7 @@ async function carregar(silencioso){
     DOCS = docs || null;
     if (tela !== 'dia') DIAR = diar || null;
     SEG = seg || null;
+    VIST = vis || null;
     APOIO_ATR = apo || [];
     listaOS = lst || [];
     MEU_DIA = dia || [];
@@ -5169,6 +5173,7 @@ document.getElementById('btnBack').addEventListener('click', () => {
   if (tela === 'canhoto'){ canVoltar(); return; }   // S60
   if (tela === 'ponto' || tela === 'pontoOk' || tela === 'pontoComp' || tela === 'pontoPed' || tela === 'pontoMes' || tela === 'pontoFech' || tela === 'pontoSaude' || tela === 'pontoTermo' || tela === 'pontoGov' || tela === 'filaParada'){ pintarEu(); return; }   // S43 · ponto · S45 · espelho e banco · S47 · gov.br
   if (tela === 'video' || tela === 'faq'){ pararVideo(); pintarSeg(); return; }   // S17
+  if (tela === 'vistoria'){ pintarSeg(); return; }   // S85 · S344
   if (tela === 'coleta'){ voltarParaOS(); return; }
   if (tela === 'med'){   // S39: do formulário para a medição; da medição para a OS (relida, se houver sinal)
     if (med && med.form){ pintarMedicao(); return; }
@@ -5378,6 +5383,8 @@ const LOGO_ENGETAP_F = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDA
 // aqui: o hub abre o Field direto nesta aba para quem tem ficha de RH.
 // ════════════════════════════════════════════════════════════════════════════
 let SEG = null;            // tf_rh_meu_resumo(); null = banco sem o 62 ou falha
+let VIST = null;           // S85 · S344: tf_rh_minha_vistoria(); null = banco sem a 630 ou falha
+const vistPendF = () => !!(VIST && (VIST.situacao === 'pendente' || VIST.situacao === 'atrasada'));
 let APOIO_ATR = [];        // S9 · atrasadas em que sou apoio (só leitura)
 const soSeg = () => sessao.executa_em === 'adm';
 /* H10 · a moldura (cabeçalho e barra da janela) na cor do card por onde a pessoa
@@ -5448,11 +5455,13 @@ function painelEpiPendente(){
   const n = SEG && SEG.tem_ficha ? (SEG.pendentes || []).length : 0;
   const np = SEG && SEG.tem_ficha ? (SEG.presencas || []).filter(x => x.data <= isoHojeF()).length : 0;   // S17
   const nd = SEG && SEG.tem_ficha ? (SEG.devolucoes || []).length : 0;   // S18 · R4
-  if (!n && !np && !nd) return null;
+  const nv = SEG && SEG.tem_ficha && vistPendF() ? 1 : 0;   // S85 · S344
+  if (!n && !np && !nd && !nv) return null;
   const p = document.createElement('div'); p.className = 'painel epiPend';
-  p.innerHTML = '<div class="et" style="color:var(--warn)">' + (n ? 'EPI para confirmar' : nd ? 'Devolução para confirmar' : 'Presença para confirmar') + '</div>'
+  p.innerHTML = '<div class="et" style="color:var(--warn)">' + (n ? 'EPI para confirmar' : nd ? 'Devolução para confirmar' : nv && !np ? 'Vistoria de EPI' : 'Presença para confirmar') + '</div>'
     + '<p style="margin:4px 0 10px">' + [n ? n + (n === 1 ? ' entrega de EPI espera' : ' entregas de EPI esperam') + ' a sua confirmação.' : '',
         nd ? 'A devolução dos seus EPIs espera a sua confirmação.' : '',
+        nv ? 'A vistoria dos seus EPIs de ' + VIST.rotulo + (VIST.situacao === 'atrasada' ? ' está atrasada (o prazo era ' : ' vai até ') + dataBR(VIST.prazo) + (VIST.situacao === 'atrasada' ? ').' : '.') : '',
         np ? np + (np === 1 ? ' lista de treinamento espera' : ' listas de treinamento esperam') + ' a sua presença.' : ''].filter(Boolean).join(' ')
     + '</p><button class="btn pri sm" type="button">Conferir e confirmar</button>';
   p.querySelector('button').addEventListener('click', pintarSeg);
@@ -5461,6 +5470,7 @@ function painelEpiPendente(){
 
 async function recarregarSeg(){
   try{ SEG = await rpc('tf_rh_meu_resumo', {}); }catch(e){ toast(e.message, 'err'); }
+  try{ VIST = await rpc('tf_rh_minha_vistoria', {}); }catch(e){ VIST = null; }
   pintarSeg();
 }
 
@@ -5511,6 +5521,8 @@ function pintarSeg(){
   (SEG.devolucoes || []).forEach(dv => m.appendChild(painelDevolucao(dv, temPin)));
   // S17 · presença em treinamento, com o PIN
   (SEG.presencas || []).forEach(s => m.appendChild(painelPresenca(s, temPin && !bloq)));
+  // S85 · S344 (issue 409): a vistoria semestral de EPI
+  try{ const pv = painelVistoriaF(temPin); if (pv) m.appendChild(pv); }catch(e){ console.error('[vistoria]', e); }
 
   // 3 · meus EPIs
   const h1 = document.createElement('div'); h1.className = 'sec'; h1.textContent = 'Meus EPIs'; m.appendChild(h1);
@@ -5666,6 +5678,114 @@ function painelLote(itens, podeConfirmar){
  *  Devolve a resposta do banco, ou null (cancelou, sem sinal ou erro já avisado). */
 const semFuncaoF = e => !!e && (e.status === 404 || /Could not find the function|schema cache/i.test(e.message || ''));
 const seloMetodoF = m => m === 'digital' || m === 'passkey' ? ' com a digital' : m === 'pin' ? ' com o PIN' : '';
+/* S85 · S344 (issue 409, desenho VI1–VI8): a vistoria semestral de EPI feita pelo próprio funcionário.
+   Janeiro e julho, do dia 1 ao dia 15; cada EPI: OK ou Trocar (motivo e foto, menos "perdido");
+   confirma com a digital ou o PIN; cada "Trocar" vira pedido de troca para o escritório. */
+const VIST_MOT_F = { desgastado:'Desgastado', danificado:'Danificado / quebrado', perdido:'Perdido', tamanho:'Tamanho errado' };
+let VIST_RESP = {};
+function dicaVistF(nome){
+  const n = String(nome || '').toLowerCase();
+  if (/capacete|casco/.test(n)) return 'Olhe o casco (trinca, furo, desbotado), a suspensão e a jugular.';
+  if (/[óo]culos/.test(n)) return 'Olhe as lentes (riscos que atrapalham a visão), as hastes e a armação.';
+  if (/botina|bota|cal[çc]ado/.test(n)) return 'Olhe o solado (gasto, descolando), a biqueira e as costuras.';
+  if (/luva/.test(n)) return 'Olhe se tem furo, rasgo, costura soltando ou se está endurecida.';
+  if (/cinto|talabarte|trava/.test(n)) return 'Olhe as costuras, as fitas (corte, desfiado, queimado), as fivelas e a etiqueta.';
+  if (/auricular|plugue|abafador|concha/.test(n)) return 'Olhe se está limpo, sem rachadura, e se as almofadas ainda vedam.';
+  if (/perneira/.test(n)) return 'Olhe as tiras de fechar, rasgos e o reforço.';
+  if (/m[áa]scara|respirador|filtro/.test(n)) return 'Olhe o elástico, a vedação no rosto e a validade do filtro.';
+  return 'Confira se está inteiro, limpo e protegendo como deve.';
+}
+function painelVistoriaF(temPin){
+  if (!VIST || !VIST.situacao) return null;
+  const p = document.createElement('div'); p.className = 'painel lote';
+  if (VIST.situacao === 'feita' || VIST.situacao === 'ausente'){
+    p.innerHTML = '<div class="et">Vistoria de EPI de ' + esc(VIST.rotulo) + '</div><p style="margin:4px 0 0;font-size:13px">'
+      + (VIST.situacao === 'feita' ? '✓ Feita' + (VIST.feita_em ? ' em ' + esc(rhDTf(VIST.feita_em)) : '') + '. A próxima é em ' + (String(VIST.periodo).slice(-1) === '1' ? 'julho' : 'janeiro') + '.'
+        : 'O escritório registrou que você estava ausente neste semestre.') + '</p>';
+    return p;
+  }
+  const atr = VIST.situacao === 'atrasada', n = (VIST.itens || []).length;
+  p.innerHTML = '<div class="et" style="color:' + (atr ? 'var(--crit)' : 'var(--warn)') + '">Vistoria de EPI de ' + esc(VIST.rotulo) + (atr ? ' · atrasada' : '') + '</div>'
+    + '<p style="margin:4px 0 8px;font-size:13px">' + (atr ? 'O prazo era ' : 'Até ') + esc(dataBR(VIST.prazo)) + '. Confira ' + n + (n === 1 ? ' EPI que está' : ' EPIs que estão')
+    + ' com você: em cada um, <b>OK</b> ou <b>Trocar</b>. O que precisar trocar vira pedido para o escritório.</p>'
+    + (temPin ? '' : '<p style="font-size:13px;color:var(--warn);margin:0 0 8px">Crie o seu PIN (acima) ou use a digital para confirmar.</p>')
+    + '<button class="btn pri" type="button" data-vist>Fazer a vistoria</button>';
+  p.querySelector('[data-vist]').addEventListener('click', () => { VIST_RESP = {}; pintarVistoriaF(); });
+  return p;
+}
+function pintarVistoriaF(){
+  tela = 'vistoria'; atual = null;
+  document.getElementById('btnBack').hidden = false;
+  document.getElementById('hTit').textContent = 'Vistoria de EPI';
+  document.getElementById('hSub').textContent = VIST ? VIST.rotulo + ' · até ' + dataBR(VIST.prazo) : '';
+  const m = document.getElementById('main');
+  m.innerHTML = '';
+  const itens = (VIST && VIST.itens) || [];
+  const intro = document.createElement('div'); intro.className = 'painel';
+  intro.innerHTML = '<p style="margin:0;font-size:13.5px">Pegue cada EPI na mão e confira. Está bom: <b>OK</b>. Gasto, quebrado, perdido ou no tamanho errado: '
+    + '<b>Trocar</b>, com o motivo e uma foto (o perdido não pede foto). A troca é por conta da empresa (NR-06).</p>';
+  m.appendChild(intro);
+  itens.forEach(it => {
+    const r = VIST_RESP[it.entrega_id] = VIST_RESP[it.entrega_id] || {};
+    const c = document.createElement('div'); c.className = 'painel vistIt'; c.dataset.ent = it.entrega_id;
+    const desenhar = () => {
+      c.innerHTML = '<div class="epiLin" style="border:0;padding:0"><b>' + esc(it.epi_nome) + (it.tamanho ? ' (' + esc(it.tamanho) + ')' : '') + '</b>'
+        + '<small>' + (it.ca ? 'CA ' + esc(it.ca) + ' · ' : '') + 'recebido em ' + esc(dataBR(it.data_entrega)) + '</small></div>'
+        + '<p style="font-size:12.5px;color:var(--ink-3);margin:6px 0 8px">' + esc(dicaVistF(it.epi_nome)) + '</p>'
+        + '<div class="linhaBtns" style="display:flex;gap:8px"><button type="button" class="btn' + (r.resultado === 'ok' ? ' pri' : '') + '" data-r="ok">OK</button>'
+        + '<button type="button" class="btn' + (r.resultado === 'trocar' ? ' pri' : '') + '" data-r="trocar">Trocar</button></div>'
+        + (r.resultado === 'trocar'
+          ? '<div class="campo" style="margin-top:10px"><label>Por quê</label><select data-m><option value="">— escolha —</option>'
+            + Object.keys(VIST_MOT_F).map(k => '<option value="' + k + '"' + (r.motivo === k ? ' selected' : '') + '>' + esc(VIST_MOT_F[k]) + '</option>').join('') + '</select></div>'
+            + '<div class="campo"><label>O que aconteceu (opcional)</label><input type="text" maxlength="200" data-o value="' + esc(r.observacao || '') + '"></div>'
+            + (r.motivo === 'perdido' ? '' : '<label class="btn" style="display:inline-flex;align-items:center;gap:6px"><input type="file" accept="image/*" capture="environment" data-f hidden>'
+              + '<span>' + (r.foto ? 'Tirar outra foto' : 'Tirar a foto') + '</span></label>'
+              + (r.foto ? '<img src="' + esc(r.foto) + '" alt="foto do EPI" style="display:block;max-width:160px;margin-top:8px;border-radius:8px">' : ''))
+          : '');
+      c.querySelectorAll('[data-r]').forEach(b => b.addEventListener('click', () => { r.resultado = b.dataset.r; desenhar(); }));
+      const sm = c.querySelector('[data-m]'); if (sm) sm.addEventListener('change', () => { r.motivo = sm.value || null; desenhar(); });
+      const io = c.querySelector('[data-o]'); if (io) io.addEventListener('input', () => { r.observacao = io.value; });
+      const fi = c.querySelector('[data-f]');
+      if (fi) fi.addEventListener('change', async () => {
+        const f = fi.files && fi.files[0]; if (!f) return;
+        const sp = fi.parentElement.querySelector('span'); sp.textContent = 'Preparando…';
+        try{ r.foto = await reduzirFoto(f, 1200, 0.7); }
+        catch(e){ toast(e.message, 'err'); }
+        desenhar();
+      });
+    };
+    desenhar();
+    m.appendChild(c);
+  });
+  const fim = document.createElement('div'); fim.className = 'painel';
+  fim.innerHTML = '<p style="font-size:13px;margin:0 0 10px">Ao confirmar, você declara que conferiu cada EPI acima. A vistoria entra na sua ficha de EPI.</p>'
+    + '<div class="segConf"><button class="btn pri" type="button" data-vconf>Confirmar a vistoria</button>'
+    + '<p style="font-size:12.5px;color:var(--ink-3);margin:6px 0 0">Com a digital do celular ou o seu PIN.</p></div>';
+  fim.querySelector('[data-vconf]').addEventListener('click', ev => _semDuploEnvio_(ev.currentTarget, async () => {
+    const lista = itens.map(it => Object.assign({ entrega_id: it.entrega_id }, VIST_RESP[it.entrega_id] || {}));
+    const falta = itens.find(it => !(VIST_RESP[it.entrega_id] || {}).resultado);
+    if (falta){ toast('Marque OK ou Trocar em "' + falta.epi_nome + '".', 'err'); return; }
+    const semMot = lista.find(x => x.resultado === 'trocar' && !x.motivo);
+    if (semMot){ toast('Diga por que trocar cada EPI marcado.', 'err'); return; }
+    const semFoto = lista.find(x => x.resultado === 'trocar' && x.motivo !== 'perdido' && !x.foto);
+    if (semFoto){ toast('Tire a foto de cada EPI para trocar (só o perdido não pede).', 'err'); return; }
+    const p_itens = lista.map(x => ({ entrega_id: x.entrega_id, resultado: x.resultado,
+      motivo: x.resultado === 'trocar' ? x.motivo : null, observacao: x.resultado === 'trocar' ? (x.observacao || '') : '',
+      foto: x.resultado === 'trocar' && x.motivo !== 'perdido' ? x.foto : null }));
+    const r = await confirmarSegF({ finalidade: 'epi_vistoria', referencia: 'vistoria ' + VIST.periodo,
+      titulo: 'Confirmar a vistoria', sub: 'Vistoria de EPI de ' + VIST.rotulo,
+      gravar: conf => rpc1('tf_rh_vistoria_enviar', { p_itens, p_confirmacao: conf }),
+      cx: fim.querySelector('.segConf'), rotulo: 'Confirmar a vistoria' });
+    if (r && r.status === 'ok'){
+      VIST_RESP = {};
+      toast('Vistoria registrada' + seloMetodoF(r.metodo) + '.' + (r.trocar ? ' O escritório recebeu o pedido de troca.' : ''), 'ok');
+      await recarregarSeg();
+    }
+  }));
+  m.appendChild(fim);
+  window.scrollTo(0, 0);
+}
+
 async function confirmarSegF(o){
   if (o.cx && o.cx.dataset.antigo){ return null; }
   const c = await Nucleo.confirmarPessoa({ modo: 'servidor', finalidade: o.finalidade, referencia: o.referencia, titulo: o.titulo, sub: o.sub || '' });
@@ -5858,7 +5978,9 @@ function chipValidade(iso){
 function nPendSeg(){
   if (!(SEG && SEG.tem_ficha)) return 0;
   return (SEG.pendentes || []).length + (SEG.presencas || []).filter(p => p.data <= isoHojeF()).length
-       + (SEG.devolucoes || []).length;   // S18 · R4
+       + (SEG.devolucoes || []).length   // S18 · R4
+       + (vistPendF() ? 1 : 0);          // S85 · S344
+
 }
 
 /** Confirmar a presença numa lista de treinamento (item 12: "cada
