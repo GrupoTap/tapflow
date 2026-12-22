@@ -6249,7 +6249,7 @@ function ligarLaudosLista(L){
 // A2/A3: "Gerar todos os documentos da OS" gera, um vaso de cada vez, os documentos de todos os vasos liberados (aferição, desenquadramento e
 // laudo) e pula o vaso com pendência, avisando no fim. A4: baixa cada PDF no seu arquivo e marca "minuta baixada" depois de confirmar.
 // A5: "Devolver os assinados da OS": solta todos os PDFs assinados e o sistema reconhece cada um (devolverVarios), com o resultado na linha do vaso.
-const OS_RES = {};   // o resultado da última devolução de cada OS (a tela redesenha depois de gravar)
+const OS_RES = {}, OS_VASO_RES = {};   // o resultado da última devolução de cada OS e de cada vaso (a tela redesenha depois de gravar; achado do revisor no #196)
 const tipoVaso = id => desenqDe(id) ? 'desenquadramento' : soAfer(id) ? 'aferição' : 'laudo';
 function sitVasoOs(x){
   if (SIT_ASS.prep.has(x.id)) return ['falta gerar', 's-precisa_laudo'];
@@ -6261,7 +6261,8 @@ function sitVasoOs(x){
 function osComPendencia(L){
   const por = new Map();
   (L || []).forEach(x => { const k = x.os || '—'; if (!por.has(k)) por.set(k, []); por.get(k).push(x); });
-  return [...por.entries()].filter(([, xs]) => xs.some(x => SIT_ASS.prep.has(x.id) || SIT_ASS.ass.has(x.id))).map(([os, xs]) => ({ os, xs }));
+  // a OS que acabou de ser devolvida fica na tela com o resultado, mesmo já toda assinada
+  return [...por.entries()].filter(([os, xs]) => OS_RES[os] || xs.some(x => SIT_ASS.prep.has(x.id) || SIT_ASS.ass.has(x.id))).map(([os, xs]) => ({ os, xs }));
 }
 function cartoesPorOs(L, PAC){
   const G = osComPendencia(L); if (!G.length) return '';
@@ -6272,7 +6273,7 @@ function cartoesPorOs(L, PAC){
       return '<div class="osCartao" data-oscx="' + esc(os) + '"><div class="linha" style="justify-content:space-between"><b>OS ' + esc(os) + '</b><span class="muted">' + esc(xs[0].cliente || '') + ' · ' + xs.length + ' vaso(s)</span></div>'
         + '<table class="cartoes"><tr><th>Vaso</th><th>Tipo</th><th>Situação</th></tr>' + xs.map(x => { const s = sitVasoOs(x);
           return '<tr class="lin" data-osvaso="' + esc(x.id) + '"><td><a href="#laudo=' + esc(x.id) + '"><b>' + esc(x.tag) + '</b></a></td><td data-r="Tipo">' + esc(tipoVaso(x.id)) + '</td>'
-            + '<td data-r="Situação"><span class="chip ' + s[1] + '">' + esc(s[0]) + '</span><div data-osvasores class="muted" style="font-size:12px"></div></td></tr>'; }).join('') + '</table>'
+            + '<td data-r="Situação"><span class="chip ' + s[1] + '">' + esc(s[0]) + '</span><div data-osvasores class="muted" style="font-size:12px">' + esc(OS_VASO_RES[x.id] || '') + '</div></td></tr>'; }).join('') + '</table>'
         + (PLH ? '<div class="linha" style="margin-top:6px">' + (nPrep ? '<button class="btn pri" data-osger="' + esc(os) + '">Gerar todos os documentos da OS (' + nPrep + ' vaso' + (nPrep > 1 ? 's' : '') + ')</button>' : '')
           + (nPac ? '<button class="btn pri" data-osdev="' + esc(os) + '">Devolver os assinados da OS (' + nPac + ')</button><input type="file" data-osarq="' + esc(os) + '" accept="application/pdf" multiple hidden>' : '')
           + '<span class="muted" data-osaviso="' + esc(os) + '"></span></div>' : '')
@@ -6347,8 +6348,9 @@ function ligarPorOs(L, PAC, cfg){
     let r; try{ r = await devolverVarios(P, fs, avisoDe(os)); }catch(e){ avisoDe(os)(''); erro(e); return; }
     // o resultado na linha de cada vaso: quantos conferidos e quantos recusados
     const porVaso = {}; P.forEach(p => { const y = (r.porPdf || {})[p.pdf_path]; if (!y) return; const v = porVaso[p.inspecao_id] || (porVaso[p.inspecao_id] = { ok: 0, nao: [] }); if (y.ok) v.ok++; else v.nao.push(y.txt); });
-    Object.keys(porVaso).forEach(id => { const el = cx.querySelector('[data-osvaso="' + CSS.escape(id) + '"] [data-osvasores]'); const v = porVaso[id]; if (!el) return;
-      el.textContent = (v.ok ? '✅ ' + v.ok + ' conferido(s) agora' : '') + (v.nao.length ? (v.ok ? ' · ' : '') + '✗ ' + v.nao.length + ' recusado(s): ' + v.nao.join('; ') : ''); });
+    Object.keys(porVaso).forEach(id => { const v = porVaso[id];
+      OS_VASO_RES[id] = (v.ok ? '✅ ' + v.ok + ' conferido(s) agora' : '') + (v.nao.length ? (v.ok ? ' · ' : '') + '✗ ' + v.nao.length + ' recusado(s): ' + v.nao.join('; ') : '');
+      const el = cx.querySelector('[data-osvaso="' + CSS.escape(id) + '"] [data-osvasores]'); if (el) el.textContent = OS_VASO_RES[id]; });
     OS_RES[os] = '<div class="muted" style="margin-top:6px" data-osdevres="1"><b>Resultado da devolução</b></div>' + r.linhas;
     const res = cx.querySelector('[data-osres="' + CSS.escape(os) + '"]'); if (res) res.innerHTML = OS_RES[os];
     if (r.ok){ U.toast(r.ok + ' documento(s) assinado(s) e conferido(s).', 'ok'); setTimeout(() => pintar(), 1500); }
