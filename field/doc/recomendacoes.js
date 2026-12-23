@@ -1,4 +1,4 @@
-/* recomendacoes.js — RC1 (S163 · issues 12, 18, 20 e 21): a lista das recomendações do laudo (seção 11) e o parágrafo
+/* recomendacoes.js — RC2 (S163 · issues 12, 18, 20 e 21; RC2 = S355 · issue 461, as prontas de acessórios): a lista das recomendações do laudo (seção 11) e o parágrafo
  * da justificativa do prazo menor (seção 13), montados pela MESMA regra no celular (field/doc/), na revisão e no laudo (doc/).
  * Duas cópias que andam juntas, como o motor: doc/recomendacoes.js e field/doc/recomendacoes.js (trocar o ?v= nas duas páginas,
  * a linha em ESSENCIAIS do field/sw.js e a VERSAO dos dois service workers).
@@ -13,12 +13,14 @@
  */
 (function (raiz) {
   'use strict';
-  const VERSAO = 'RC1';
+  const VERSAO = 'RC2';
   const vazio = x => x == null || String(x).trim() === '';
   const txt = (t, o) => String(t || '').replace(/\{\{(\w+)\}\}/g, (m, k) => o && o[k] != null ? o[k] : '');
   const norm = x => String(x || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]/g, '');
   const LIMPEZA = /limpeza peri[oó]dica/i;
   const SUBSTITUIR = ['substituir', 'inoperante'];
+  // RC2 · issue 461: a pronta marcada que já diz o que fazer com o acessório; a frase automática dele não repete
+  const PRONTA_COBRE = { R13: ['manometro'], R16: ['manovacuometro'], R19: ['valvula_seguranca'], R21: ['valvula_alivio'], R23: ['quebra_vacuo'] };
   const presente = a => ['ausente', 'retirado'].indexOf(a.situacao) < 0;
 
   /**
@@ -40,7 +42,8 @@
     linhas.filter(r => r.tipo !== 'seguranca' && r.tipo !== 'conservacao').forEach(r => por(seg, linha(r)));
     // as que vêm das respostas: o acessório a substituir ou reprovado (o texto do modelo; sem ele, a revisão escreve como antes)
     acs.filter(a => presente(a) && RG[a.tipo] && (SUBSTITUIR.indexOf(a.situacao) >= 0 || a.resultado === 'reprovado' || a.grave)
-                    && !linhas.some(r => r.ref === 'acessorio:' + a.id))
+                    && !linhas.some(r => r.ref === 'acessorio:' + a.id)
+                    && !(vazio(textos['acessorio:' + a.id]) && rc.some(k => PR[k] && (PRONTA_COBRE[k] || []).indexOf(a.tipo) >= 0)))
       .forEach(a => por(seg, { chave: 'acessorio:' + a.id, tipo: 'seguranca', texto: RG[a.tipo], origem: 'regra' }));
     // a placa ilegível ou ausente (R10 / R11), se não foi marcada à mão nem escrita na revisão
     const pk = ctx.placa === 'ilegivel' ? 'R10' : ctx.placa === 'sem' ? 'R11' : null;
@@ -73,6 +76,14 @@
       out.push(x);
     });
     return out;
+  }
+
+  /** As recomendações prontas para marcar (R1, R2…), na ordem do número, em dois grupos (issue 461): as do vaso e as dos acessórios
+   *  (assunto 'acessorios' no texto do modelo). Grupo vazio não vem; com um só, o título vem vazio. */
+  function prontas(PR) {
+    const K = Object.keys(PR || {}).filter(k => /^R\d+$/.test(k) && PR[k] && PR[k].grupo === 'recomendacao').sort((a, b) => Number(a.slice(1)) - Number(b.slice(1)));
+    const ac = K.filter(k => PR[k].assunto === 'acessorios'), va = K.filter(k => PR[k].assunto !== 'acessorios');
+    return [{ titulo: ac.length ? 'Do vaso' : '', chaves: va }, { titulo: 'Dos acessórios', chaves: ac }].filter(g => g.chaves.length);
   }
 
   // ── seção 13 · a justificativa do prazo menor (issue 21) ──────────────────
@@ -110,7 +121,7 @@
   /** O vaso tem código adotado (o cálculo foi refeito por um código reconhecido): o 13.5.1.6.1 pode não valer. */
   const codigoAdotado = cod => /adotad/i.test(String(cod || ''));
 
-  const api = { versao: VERSAO, montar, partes, casoDe, prazoTexto, prazoResumo, codigoAdotado, norm };
+  const api = { versao: VERSAO, montar, prontas, partes, casoDe, prazoTexto, prazoResumo, codigoAdotado, norm };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   raiz.RecsNR13 = api;
 })(typeof window !== 'undefined' ? window : globalThis);
