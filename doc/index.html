@@ -12,7 +12,7 @@
 <script src="../nucleo/modulos.js?v=M6"></script>
 <script src="empresa.js?v=4"></script>
 <script src="motor-calculo-nr13.js?v=R00.9"></script>
-<script src="recomendacoes.js?v=RC1"></script>
+<script src="recomendacoes.js?v=RC2"></script>
 <!--
   TapDoc (escritório) · R02b1 — preparar a inspeção
   ─────────────────────────────────────────────────
@@ -282,7 +282,8 @@ table.afLeit input{width:72px} table.afLeit td,table.afLeit th{padding:3px 6px;t
 
 <script>
 'use strict';
-const VERSAO = 'TapDoc E113';   // S353 · issue 437, parte 6 (Bruno, 23/12): o PLH confirma o tipo de cada recomendação que vai para o portal do cliente (banco 497), na aprovação da revisão ou na aba Laudo
+const VERSAO = 'TapDoc E114';   // S355 · issue 462: "Ver o rascunho do laudo" na revisão · issue 463: os pontos de trás na linha da borda (mapa-3d M5) · issue 461: as recomendações prontas de acessórios (R12 a R24) na revisão, em dois grupos (recomendacoes.js RC2, banco 498)
+// const VERSAO = 'TapDoc E113';   // S353 · issue 437, parte 6 (Bruno, 23/12): o PLH confirma o tipo de cada recomendação que vai para o portal do cliente (banco 497), na aprovação da revisão ou na aba Laudo
 // const VERSAO = 'TapDoc E112';   // S352 · issue 276 (CA10): a placa de identificação da caldeira (placa-pdf.js P5, banco 496)
 // const VERSAO = 'TapDoc E111';   // S349 · issues 449, 450, 452, 453 e 454: o quadro "Registro de Segurança" na revisão da aferição (os traços), o Registro da calibração em duas versões (Para o TapWeb e Para imprimir) e a aba "Anotações no Registro" (teste hidrostático à parte, dispensa da inspeção inicial, desativação e mudança de empresa)
 // const VERSAO = 'TapDoc E110';   // S346 · issues 443, 445 e 447 (o prazo digitado na revisão não se perde nem fica sem gravar calado): os PDFs para assinar num .zip só, com a pasta da OS dentro; o PDF em tela cheia abre em 100%; "Comparar com a PMTA" na revisão da aferição (banco 494) e as explicações em "Divergências graves"
@@ -619,7 +620,7 @@ let TXT = null, TXT_FILTRO = '';
 function textosPlanos(B){
   const L = [], anda = (o, cam) => { if (typeof o === 'string'){ L.push([cam.join('.'), o]); return; }
     if (Array.isArray(o)) o.forEach((x, n) => anda(x, cam.concat(String(n)))); else if (o && typeof o === 'object') Object.keys(o).forEach(k => anda(o[k], cam.concat(k))); };
-  anda(B, []); return L.filter(([ch, t]) => !/^empresa_emissora|^prontos\.[A-Z0-9]+\.(grupo|secao|res)$/.test(ch) && !/\.campos\./.test(ch) && t.length > 2);
+  anda(B, []); return L.filter(([ch, t]) => !/^empresa_emissora|^prontos\.[A-Z0-9]+\.(grupo|secao|res|assunto)$/.test(ch) && !/\.campos\./.test(ch) && t.length > 2);
 }
 // E56 · issue 240: o nome de cada texto em português e onde ele aparece no laudo (o PLH não lê a chave técnica)
 const TX_NOMES = {
@@ -4028,8 +4029,7 @@ function revTextosHtml(pode){
       + (pode ? '<button class="btn mini" data-tpboro="1">' + (c ? 'Trocar' : 'Escolher') + '</button>' : '') + '</td></tr>');
   }
   const rc = R.inspecao.rec_casos || [];
-  const recs = Object.keys(P).filter(k => /^R\d+$/.test(k) && P[k] && P[k].grupo === 'recomendacao').sort((a, b) => Number(a.slice(1)) - Number(b.slice(1)))   // S149 · item 88
-    .map(k => '<div class="chk"><input type="checkbox" id="tprc_' + k + '" data-tprc="' + k + '"' + (rc.indexOf(k) >= 0 ? ' checked' : '') + (pode ? '' : ' disabled') + '><label for="tprc_' + k + '">' + esc(P[k].rotulo) + '</label></div>').join('');
+  const recs = RecsNR13.prontas(P).map(g => (g.titulo ? '<p style="margin:8px 0 2px;font-weight:600">' + g.titulo + '</p>' : '') + g.chaves.map(k => '<div class="chk"><input type="checkbox" id="tprc_' + k + '" data-tprc="' + k + '"' + (rc.indexOf(k) >= 0 ? ' checked' : '') + (pode ? '' : ' disabled') + '><label for="tprc_' + k + '">' + esc(P[k].rotulo) + '</label></div>').join('')).join('');   // S149 · item 88; E114 · issue 461: as do vaso e as dos acessórios
   return revCard('textos', 'revTextos') + revCab('textos', 'Textos prontos') + '<p class="muted" style="margin:4px 0 8px">O caso escolhido em campo. Quem revisa pode trocar; o texto sai no laudo como aparece aqui, e a frase da conclusão (12) sai junto.</p>'
     + (linhas.length ? '<table><tr><th>Seção</th><th>Item</th><th>Caso</th><th>Texto como sai no laudo</th><th></th></tr>' + linhas.join('') + '</table>' : '<p class="muted">Nenhum acessório sem aferição e nenhuma boroscopia sem fazer.</p>')
     + (recs ? '<h3 style="margin:12px 0 4px">Recomendações prontas (seção 11)</h3>' + recs : '') + '</div>';
@@ -4755,10 +4755,11 @@ function pintarRevisao(){
   h += '<div class="card linha acoesrev">';
   if (eu.pode && (e === 1 || e === 2)) h += '<button class="btn pri" id="revConcluir">Concluir a ' + (e === 1 ? 'Revisão 1' : 'Revisão 2') + '</button>';
   if (eu.pode && e === 3) h += '<button class="btn pri' + (nV ? ' bloq' : '') + '" id="revAprovar"' + (nV ? ' title="Há pendência em vermelho"' : '') + '>Aprovar e liberar para o laudo</button>';   // E33 · issue 15: o clique leva até a pendência
+  if (['enviada','em_revisao'].indexOf(I.situacao) >= 0) h += '<button class="btn" id="revRascunho" title="Abre o PDF do jeito que está agora; não conclui nada">Ver o rascunho do laudo</button>';   // S355
   if (eu.pode && (e === 2 || e === 3)) h += '<button class="btn" id="revDevolver">Voltar para a ' + (e === 2 ? 'Revisão 1' : 'Revisão 2') + '</button>';   // E81 · issue 328: o mesmo nome da aferição
   if (eu.pode && ['enviada','em_revisao'].indexOf(I.situacao) >= 0) h += '<button class="btn sec" id="revReabrirCampo">Reabrir para o campo</button>';
   h += '<span class="muted">' + (e === 3 ? 'Aprovar grava o cálculo oficial e libera a inspeção para o laudo (R06).' : 'Para corrigir o que veio do campo: o "Corrigir" de cada quadro, ou ' + (eu.pode && ['enviada','em_revisao'].indexOf(I.situacao) >= 0 ? '"Reabrir para o campo" (ao lado)' : 'quem revisa reabre para o campo')   // E48 · issue 65, item 4
-      + ', e a equipe corrige no celular.') + '</span></div>';
+      + ', e a equipe corrige no celular.') + '</span><span class="muted" id="revRascTxt" role="status"></span></div>';
   $('tela').innerHTML = h;
   revFaixa(esc(I.tag || '') + ' · Inspeção · ' + (e ? REV_ETAPA[e] : esc(I.situacao)) + ' · OS ' + esc(I.os || '—'), $('revConcluir') ? 'revConcluir' : 'revAprovar');   // E74 · issue 304
   ligarRevisao();
@@ -4963,7 +4964,7 @@ async function przConferirAntes(T){
 // a biblioteca de 3D (vendor/three.min.js) só é carregada quando há o que desenhar.
 // ════════════════════════════════════════════════════════════════════════════
 async function libMapa(com3d){
-  if (!window.Mapa3D) await carregarScript('mapa-3d.js?v=M4');
+  if (!window.Mapa3D) await carregarScript('mapa-3d.js?v=M5');
   if (com3d && !window.THREE) await carregarScript('vendor/three.min.js?v=r128');
 }
 // E76 (S269 · issue 315): a cor do vaso também personalizada. As 6 de nome, a personalizada (o código #rrggbb, com a bolinha) e
@@ -5487,7 +5488,9 @@ function revVidas(){
   }); });
   return out;
 }
-function revMontarResultado(){
+/** O resultado que a aprovação grava. Com `falta` (uma lista; só o rascunho, issue 462), o que é escolha do PLH e ainda não foi
+ *  escrito não para a conta: entra na lista e sai marcado no PDF. Sem `falta` (a aprovação), para no primeiro que faltar. */
+function revMontarResultado(falta){
   const { R, v, prev } = REV, u = CALC.unidadeDe(v), m = CALC.materialDe(v, null);
   if (!m) throw new Error('O vaso não tem material.');
   let vaso = prev.vaso;
@@ -5498,7 +5501,7 @@ function revMontarResultado(){
     const cs = CALC.ativas(v), kP = cs.reduce((a, b) => Math.abs(b.p_operacao_max_mpa) > Math.abs(a.p_operacao_max_mpa) ? b : a);
     const RIS = { A:4, B:3, C:2, D:1 }, classe = cs.map(k => String(k.classe_fluido).toUpperCase()).reduce((a, b) => RIS[b] > RIS[a] ? b : a);
     const cat = M.categoria(classe, kP.p_operacao_max_mpa, V);
-    vaso = { V, grupo:cat.grupo, categoria:cat.categoria, prazos:M.prazos(cat.categoria, { semCodigoConstrucao:!!v.sem_codigo_construcao, temperaturaAbaixoDeZeroSemDeterioracao:!!v.abaixo_zero_sem_deterioracao }), informado:true };
+    vaso = { P:kP.p_operacao_max_mpa, deCamara:kP, V, classe, pv:cat.pv, grupo:cat.grupo, categoria:cat.categoria, prazos:M.prazos(cat.categoria, { semCodigoConstrucao:!!v.sem_codigo_construcao, temperaturaAbaixoDeZeroSemDeterioracao:!!v.abaixo_zero_sem_deterioracao }), informado:true };
   }
   const base = dataSP(R.inspecao.termino || R.inspecao.inicio);
   if (!base) throw new Error('Falta a data da inspeção.');
@@ -5519,19 +5522,22 @@ function revMontarResultado(){
     const c = { camara_id:k.id, pmta_adotada_mpa:adot, regra_pmta:regra };
     if (regra === 'plh'){
       const j = (esc0.just || '').trim() || (esc0.regra === 'plaqueta' ? 'Adotada a PMTA de plaqueta, menor que a calculada.' : '');
-      if (!j) throw new Error(k.nome + ': escreva a justificativa da PMTA escolhida.');
-      c.justificativa_pmta = esc0.regra === 'plaqueta' && (esc0.just || '').trim() ? 'PMTA de plaqueta. ' + j : j;
+      if (!j && !falta) throw new Error(k.nome + ': escreva a justificativa da PMTA escolhida.');
+      if (!j) falta.push(k.nome + ': a justificativa da PMTA escolhida');
+      c.justificativa_pmta = !j ? '(falta a justificativa do PLH)' : esc0.regra === 'plaqueta' && (esc0.just || '').trim() ? 'PMTA de plaqueta. ' + j : j;
     }
     if (k.pressao_externa){
       const px = REV.pext[k.id] || {};   // E45 · issue 58: o digitado fica guardado (a tela pode ter sido refeita)
       const ex = num(($('tela').querySelector('[data-pext="' + k.id + '"]') || {}).value || px.v || ''), ej = (($('tela').querySelector('[data-pextj="' + k.id + '"]') || {}).value || px.j || '').trim();
-      if (!(ex > 0) || !ej) throw new Error(k.nome + ': informe a PMTA externa (vácuo) e a justificativa.');
-      c.pmta_externa_mpa = Math.round(ex * ({ 'bar':0.1, 'kgf/cm2':0.0980665, 'MPa':1, 'psi':0.00689476 })[u] * 1e4) / 1e4; c.justificativa_externa = ej;
+      if ((!(ex > 0) || !ej) && !falta) throw new Error(k.nome + ': informe a PMTA externa (vácuo) e a justificativa.');
+      if (!(ex > 0) || !ej) falta.push(k.nome + ': a PMTA externa (vácuo) e a justificativa');
+      else { c.pmta_externa_mpa = Math.round(ex * ({ 'bar':0.1, 'kgf/cm2':0.0980665, 'MPa':1, 'psi':0.00689476 })[u] * 1e4) / 1e4; c.justificativa_externa = ej; }
     }
     // E45 · issue 60 (opção B): a PMTA adotada abaixo da pressão de operação só com a justificativa escrita do PLH (o banco confere de novo)
     if (revAbaixoOp(ck)){
       const jo = revJustOp(k.id);
-      if (jo.length < POP_MIN) throw new Error(k.nome + ': a PMTA adotada está abaixo da pressão de operação. Corrija a pressão de operação ou escreva a justificativa do PLH (' + POP_MIN + ' letras ou mais).');
+      if (jo.length < POP_MIN && falta) falta.push(k.nome + ': a justificativa para a PMTA abaixo da pressão de operação');
+      else if (jo.length < POP_MIN) throw new Error(k.nome + ': a PMTA adotada está abaixo da pressão de operação. Corrija a pressão de operação ou escreva a justificativa do PLH (' + POP_MIN + ' letras ou mais).');
       c.justificativa_operacao = jo;
     }
     cams.push(c);
@@ -5543,7 +5549,11 @@ function revMontarResultado(){
   if (vaso.informado) r.volume_m3 = vaso.V;
   // E9 (410): as datas do PLH (obrigatórias quando o interno é a critério dele)
   const D = REV.datas || {};
-  if (D.ativo || vaso.prazos.interno == null){
+  if (falta && (D.ativo || vaso.prazos.interno == null)){   // o rascunho: a data que falta ou passa da norma fica como a da NR-13
+    const serve = (x, max) => !!x && (!max || x <= max), okE = serve(D.ext, r.proxima_externa), okI = serve(D.int, r.proxima_interna), just = (D.just || '').trim();
+    if (!okE || !okI || !just) falta.push('as datas das próximas inspeções ou o motivo delas');
+    r.datas_pelo_plh = true; if (okE) r.proxima_externa = D.ext; if (okI) r.proxima_interna = D.int; r.justificativa_datas = just || '(falta o motivo do PLH)';
+  } else if (D.ativo || vaso.prazos.interno == null){
     if (!D.ext) throw new Error('Informe a data da próxima inspeção externa.');
     if (D.ext > r.proxima_externa) throw new Error('O PLH reduz o prazo, não aumenta: a externa vai até ' + dataBR(r.proxima_externa) + '.');
     if (vaso.prazos.interno == null && !D.int) throw new Error('Abaixo de 0 °C o interno é a critério do PLH: informe a data.');
@@ -5551,7 +5561,59 @@ function revMontarResultado(){
     if (!(D.just || '').trim()) throw new Error('Escreva o motivo das datas.');
     r.datas_pelo_plh = true; r.proxima_externa = D.ext; r.proxima_interna = D.int || null; r.justificativa_datas = D.just.trim();
   }
+  if (falta) r.vaso = vaso;
   return r;
+}
+// E114 · S355 · issue 462 (Bruno, 23/12): "Ver o rascunho do laudo" no fim da revisão, como o dos certificados (afRascunho). O laudo lê o resultado
+// que a aprovação grava no banco (tf_insp_resultado_gravar); antes dela, estas duas funções montam as mesmas linhas com o que está na tela.
+function revResultadoRascunho(d, falta){
+  const r = revMontarResultado(falta), z = r.vaso, prevs = REV.prev.camaras;
+  const camaras = r.camaras.map(c => { const ck = prevs.find(x => x.cam.id === c.camara_id), g = ck.governante;
+    return Object.assign({ nome:ck.cam.nome, p_operacao_mpa:Number(ck.cam.p_operacao_max_mpa), pmta_calculada_mpa:g ? g.pmta : null, governante_id:g ? g.c.id : null }, c); });
+  const menor = (L, k) => L.reduce((a, b) => b[k] != null && (a == null || b[k] < a[k]) ? b : a, null), calc = menor(camaras, 'pmta_calculada_mpa') || {}, adot = menor(camaras, 'pmta_adotada_mpa') || {};
+  const componentes = [].concat(...prevs.map(ck => ck.comps.map(x => ({ componente_id:x.c.id, nome:x.c.nome, tipo:x.c.tipo, camara_id:ck.cam.id,
+    t_min_mm:x.tMin, e_min_mm:x.eMin, pmta_mpa:x.pmta, abaixo_minima:!!x.abaixo }))));
+  const resultado = Object.assign({}, r, { p_operacao_mpa:z.P, camara_p_id:z.deCamara.id, classe_fluido:z.classe, volume_m3:z.V, volume_informado:!!z.informado, pv:z.pv, regra_prazo:z.prazos.regra,
+    pmta_calculada_mpa:calc.pmta_calculada_mpa, governante_id:calc.governante_id, pmta_adotada_mpa:adot.pmta_adotada_mpa, regra_pmta:adot.regra_pmta, justificativa_pmta:adot.justificativa_pmta });
+  ['vaso', 'camaras', 'componentes'].forEach(k => delete resultado[k]);
+  return Object.assign({}, d, { resultado, resultado_camaras:camaras, resultado_componentes:componentes });
+}
+/** A caldeira: a escolha do PLH que está na tela (revCaldEscolha), com a conta que o banco já fez. */
+function revCaldRascunho(d, falta){
+  const k = REV.cald.calculo || {}, X = revCaldEscolha(), just = (REV.caldEsc.just || '').trim();
+  if ((k.faltam || []).length) throw new Error('A conta da PMTA da caldeira está incompleta (falta: ' + k.faltam.join('; ') + ').');
+  if (!(X.adot > 0)) throw new Error('Informe a PMTA adotada da caldeira.');
+  if (X.adot > k.pmta_calc_mpa + 5e-5) throw new Error('A PMTA adotada da caldeira não pode passar da calculada.');
+  if (just.length < 10 && (X.regra === 'outro' || X.prazo < k.prazo_meses || X.adot < k.p_operacao_max_mpa - 5e-5)) falta.push('a justificativa do PLH');
+  return Object.assign({}, d, { caldeira:Object.assign({}, d.caldeira, { resultado:{ calculo:k, pmta_calc_mpa:k.pmta_calc_mpa, pmta_adotada_mpa:X.adot, regra:X.regra,
+    justificativa:just || null, categoria:k.categoria, prazo_meses:X.prazo, proxima:X.proxima } }) });
+}
+/** A PMTA adotada e o prazo da caldeira que estão na tela (ou a calculada e o prazo da NR-13). */
+function revCaldEscolha(){
+  const E = REV.caldEsc, k = REV.cald.calculo || {}, regra = E.regra || 'calculada', prazo = Number(E.prazo || k.prazo_meses);
+  const val = regra === 'outro' ? Math.round((Number(String(E.valor || '').replace(',', '.')) || 0) * CALC.UNID[CALC.unidadeDe(REV.v)] * 1e4) / 1e4 || null : null;
+  const d0 = new Date(k.data_inspecao + 'T12:00:00'), prx = new Date(d0.getFullYear(), d0.getMonth() + prazo, 1, 12);   // como o banco: o fim do mês mais curto fica no último dia (31/08 + 18 meses = 28/02)
+  prx.setDate(Math.min(d0.getDate(), new Date(prx.getFullYear(), prx.getMonth() + 1, 0).getDate()));
+  return { regra, prazo, val, adot:regra === 'calculada' ? k.pmta_calc_mpa : regra === 'anterior' ? k.pmta_ficha_mpa : val, prx, proxima:isNaN(prx) ? null : prx.toISOString().slice(0, 10) };
+}
+/** Monta e abre o rascunho: só o relatório, com a marca. Não grava a revisão, não gasta número e não vai para a assinatura. */
+async function revRascunhoLaudo(){
+  const vez = TELA_VEZ, id = REV.id, falta = [], diz = t => { const a = $('revRascTxt'); if (a) a.textContent = t || ''; };
+  diz('Montando o rascunho…');
+  try{
+    await libsLaudo();
+    const base = await rpc('tf_laudo_dados', { p_id:id });
+    if (!vigente(vez)) return;
+    let d; try{ d = REV.cald ? revCaldRascunho(base, falta) : revResultadoRascunho(base, falta); }catch(e){ diz(''); problemaRev(e); return; }
+    const pasta = REV.pasta, pront = REV.pront, anda = t => { if (vigente(vez) && t) diz('Montando o rascunho… ' + t); };
+    await mapaLaudo(d, anda, false);
+    const g = await gerarLaudo(d, { marca:'RASCUNHO — NÃO VALE COMO LAUDO', variante:regVarianteDe(pasta), textosRegistro:await textosRegistroMinuta(d), prontuario:await prontuarioMinuta(d, pront),
+      textosPressao:await textosPressaoMinuta(d), textosCaldeira:await textosCaldeiraMinuta(d) }, anda);
+    if (!vigente(vez)) return;
+    const av = [falta.length ? 'Ainda falta escrever: ' + falta.join('; ') : '', g.semFoto.length ? g.semFoto.length + ' foto(s) não abriram' : '', g.semAnexo.length ? 'Sem ' + g.semAnexo.join(' e ') : ''].filter(Boolean);
+    diz(av.length ? av.join('. ') + '.' : '');
+    afVerPdf(urlVisor(new Blob([g.bytes], { type:'application/pdf' })), nomeLaudo(d, { extra:'rascunho' }), 'Rascunho do laudo · ' + (d.vaso.tag || ''));
+  }catch(e){ diz(''); erro(e); }
 }
 function ligarRevisao(){
   const { R } = REV, id = REV.id, T = $('tela');
@@ -6003,6 +6065,7 @@ function ligarRevisao(){
       (f4.length ? 'Falta conferir: ' + f4.map(k => CONF_ROT[k]).join(', ') + '.' : '') + (fN.length ? (f4.length ? ' Falta também o "conferido" de: ' : 'Falta conferir: ') + fN.map(k => CONF_ROT[k] || k).join(', ') + '.' : '')); return; }
     try{ await rpc('tf_insp_revisao_concluir', { p_id:id }); U.toast('Revisão concluída.', 'ok'); location.hash = 'aba=rev'; }catch(e){ problemaRev(e); }
   }));
+  const brs = $('revRascunho'); if (brs) brs.addEventListener('click', () => U.semDuploEnvio(brs, revRascunhoLaudo));
   const bd = $('revDevolver'); if (bd) bd.addEventListener('click', () => {
     janela(bd.textContent, '<p>Volta para a etapa anterior sem passar pelo campo: a equipe não precisa reenviar.</p><label class="f">O que precisa ser revisto<textarea class="t" id="dvTxt" rows="3"></textarea></label>', [{ rotulo:'Cancelar' }, { rotulo:'Voltar', classe:'pri', acao:() => {
       return rpc('tf_insp_revisao_devolver', { p_id:id, p_comentario:$('dvTxt').value })   // E48 · issue 65, item 5
@@ -6019,11 +6082,7 @@ function ligarRevisao(){
       marcarProblema(verm, 'Falta resolver: 1 · O que o sistema confere (' + verm.length + ' em vermelho).'); return;
     }
     if (REV.cald){   // E96 · a caldeira: a PMTA adotada e o prazo em meses (o banco confere tudo de novo, 483)
-      const E = REV.caldEsc, k = REV.cald.calculo || {}, regra = E.regra || 'calculada', prazo = Number(E.prazo || k.prazo_meses);
-      const val = regra === 'outro' ? paraM(Number(String(E.valor || '').replace(',', '.')) || null) : null;
-      const adot = regra === 'calculada' ? k.pmta_calc_mpa : regra === 'anterior' ? k.pmta_ficha_mpa : val;
-      const d0 = new Date(k.data_inspecao + 'T12:00:00'), prx = new Date(d0.getFullYear(), d0.getMonth() + prazo, 1, 12);   // como o banco: o fim do mês mais curto fica no último dia (31/08 + 18 meses = 28/02)
-      prx.setDate(Math.min(d0.getDate(), new Date(prx.getFullYear(), prx.getMonth() + 1, 0).getDate()));
+      const E = REV.caldEsc, k = REV.cald.calculo || {}, { regra, prazo, val, adot, prx } = revCaldEscolha();
       if (!await N.janela.confirmar('Aprovar e liberar', '<p>PMTA adotada da caldeira: <b>' + (adot != null ? esc(fmt(CALC.deMPa(adot, u), 2) + ' ' + CALC.UNID_ROT[u]) : '—') + '</b> · categoria <b>' + esc(k.categoria || '—') + '</b>.</p>'
         + '<p>Próxima inspeção de segurança periódica: <b>' + prazo + ' meses</b> (' + prx.toLocaleDateString('pt-BR') + ')' + (prazo === k.prazo_meses ? ', o prazo da NR-13.' : '.') + '</p>'
         + '<p class="muted">O relatório da caldeira sai do sistema (aba Laudo), com os textos da caldeira aprovados pelo PLH.</p>', 'Aprovar')) return;
