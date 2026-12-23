@@ -116,6 +116,7 @@ tr.lin:hover td{background:var(--surface-2)}
 .alerta ul{margin:4px 0 0;padding-left:20px}
 label.f{display:block;font-size:12.5px;font-weight:600;color:var(--ink-2);margin-top:10px}
 label.f small{font-weight:400;color:var(--ink-3)}
+select.recPortal{min-width:150px;margin:0;padding:5px 6px;font-size:13px}.recPortalTd{min-width:150px}
 input.t,select.t,textarea.t{display:block;width:100%;margin-top:3px;padding:8px 10px;border:1px solid var(--rule);border-radius:5px;background:#fff;font-size:14.5px}
 textarea.t{min-height:60px;resize:vertical}
 .g2{display:grid;grid-template-columns:1fr 1fr;gap:0 12px}
@@ -281,7 +282,8 @@ table.afLeit input{width:72px} table.afLeit td,table.afLeit th{padding:3px 6px;t
 
 <script>
 'use strict';
-const VERSAO = 'TapDoc E112';   // S352 · issue 276 (CA10): a placa de identificação da caldeira (placa-pdf.js P5, banco 496)
+const VERSAO = 'TapDoc E113';   // S353 · issue 437, parte 6 (Bruno, 23/12): o PLH confirma o tipo de cada recomendação que vai para o portal do cliente (banco 497), na aprovação da revisão ou na aba Laudo
+// const VERSAO = 'TapDoc E112';   // S352 · issue 276 (CA10): a placa de identificação da caldeira (placa-pdf.js P5, banco 496)
 // const VERSAO = 'TapDoc E111';   // S349 · issues 449, 450, 452, 453 e 454: o quadro "Registro de Segurança" na revisão da aferição (os traços), o Registro da calibração em duas versões (Para o TapWeb e Para imprimir) e a aba "Anotações no Registro" (teste hidrostático à parte, dispensa da inspeção inicial, desativação e mudança de empresa)
 // const VERSAO = 'TapDoc E110';   // S346 · issues 443, 445 e 447 (o prazo digitado na revisão não se perde nem fica sem gravar calado): os PDFs para assinar num .zip só, com a pasta da OS dentro; o PDF em tela cheia abre em 100%; "Comparar com a PMTA" na revisão da aferição (banco 494) e as explicações em "Divergências graves"
 // VERSAO = 'TapDoc E109';   // S345 · issue 437: o QR "Conferir laudo" só no relatório de cliente que está no portal (banco 222). E108: S342 · issue 437, parte 3: o cartão "Prontos para o portal do cliente" nos Laudos (banco 221; a tela é o tapweb/) e o QR "Conferir laudo" no relatório (só com o endereço do portal em empresa.js)
@@ -2466,7 +2468,7 @@ async function quadroPlacas(os){
     await juntarQR(DQ.itens || []);
     if ((DQ.itens || []).some(v => v.motivo === 'outro')) await libDocs();   // o texto da alínea do 13.2.2 (DocumentosPDF.ALINEAS_1322)
   }
-  if (!$('cxPlacas')) return;                              // a tela mudou enquanto carregava
+  if ($('cxPlacas') !== cx) return;                            // a tela mudou enquanto carregava
   D.vasos = (D.vasos || []).filter(v => !SO_AFER_EQ.has(v.equipamento_id));   // E59 · issue 242 (P8): aferição avulsa não gera placa
   const ctx = { emissora: D.emissora || {}, cliente: D.cliente || '' };
   const ctxDq = { textos: DQ && DQ.textos, nr13: DQ && DQ.nr13, alineas: (window.DocumentosPDF && DocumentosPDF.ALINEAS_1322) || {} };
@@ -4100,11 +4102,12 @@ async function telaRevisao(id, manter){
   const pQ = reler ? qrVer(id) : Promise.resolve(ant.qr);          // E39 · issue 34: o link do TapWeb (o QR da placa e da lombada)
   // E53: o giro das fotos (issue 220) e o mapa-3d.js antes de pintar: o quadro do mapa nasce pronto, sem empurrar a tela depois
   const pG = reler ? giroCarregar(id, true) : Promise.resolve(), pLib = libMapa(false).catch(() => null);   // ao gravar, o giro fica (o "Girar" atualiza sozinho)
+  const pRt = rpc('tf_insp_rec_tipos_ver', { p_id:id }).catch(() => null);   // E113 · S353: os tipos já confirmados (reaberta depois do laudo)
   const pSo = reler ? lerSoAfericao([id]) : Promise.resolve();   // E59 · issue 242: o vaso só de aferição (454; ao gravar, fica o que já se sabia)
   // E96 (S324 · issue 276, P3 das caldeiras): a conta da PMTA da caldeira (483) e, só nela, a lista de materiais para escolher
   const pC = rpc('tf_insp_caldeira_calc_ver', { p_id:id }).catch(() => null)
     .then(c => c ? rpc('tf_insp_materiais_lista').then(L => ({ c, L:L || [] }), () => ({ c, L:[] })) : null);
-  const [R, P, afs, M, TX, pasta, pront, qr, , , , CD] = await Promise.all([pR, pP, pAf, pM, pT, pPa, pPr, pQ, pG, pLib, pSo, pC]);
+  const [R, P, afs, M, TX, pasta, pront, qr, , , , CD, RT] = await Promise.all([pR, pP, pAf, pM, pT, pPa, pPr, pQ, pG, pLib, pSo, pC, pRt]);
   if (!vigente(vez) || vezR !== REV_VEZ) return;   // E48 · issue 65, item 11 e issue 67: outra tela (ou uma leitura mais nova) já está a caminho
   const v = (P.vasos || []).find(x => x.inspecao && x.inspecao.id === id);
   if (!v) throw new Error('O vaso desta inspeção não veio no pacote da OS.');
@@ -4118,6 +4121,7 @@ async function telaRevisao(id, manter){
   REV.afs = afs; REV.M = M;
   REV_TEXTOS = TX; REV_PRONTOS = TX.prontos || null;
   REV.pasta = pasta; REV.pront = pront; REV.qr = qr;
+  REV.recPortal = RT; REV.recTipos = (antAgora && antAgora.recTipos) || {};   // E113
   REV.cald = CD ? CD.c : null; REV.caldMat = CD ? CD.L : []; REV.caldEsc = (antAgora && antAgora.caldEsc) || {};   // E96 · a escolha do PLH digitada fica ao gravar
   if (desenqDe(id)) return pintarDesenqVer();   // E67 · issue 245, parte 1a: só o que o celular coletou (a conferência é a parte 1b)
   if (soAfer(id)) return pintarAfericaoConf();   // E59 · issue 242 (AF3, P3)
@@ -4412,7 +4416,7 @@ function revGovernaHtml(v){
 /** E102 · issue 420: a conta de um componente, com as letras e com os números — a mesma memória de cálculo do laudo (laudo-pdf.js, memoria). */
 async function revContaHtml(v, cid){
   const c = (v.componentes || []).find(x => x.id === cid); if (!c) return 'Componente não encontrado.';
-  if (!window.LaudoPDF) await carregarScript('laudo-pdf.js?v=S343b');
+  if (!window.LaudoPDF) await carregarScript('laudo-pdf.js?v=S353');
   const k = CALC.ativas(v).find(x => x.id === c.camara_id) || CALC.ativas(v)[0] || {};
   const u = CALC.unidadeDe(v), un = CALC.UNID_ROT[u], P = k.p_operacao_max_mpa != null ? Math.abs(Number(k.p_operacao_max_mpa)) : null;
   const mat = CALC.materialDe(v, c), S = mat ? Number(mat.s_mpa) : null, cor = Number(v.corrosao_mm) || 0;
@@ -4667,7 +4671,7 @@ function pintarRevisao(){
         return '<tr><td><b>' + esc(x.titulo) + '</b><div class="muted">' + esc(x.texto || '') + '</div></td><td>' + (rr.length ? rr.map(r => '<div>' + esc(r.texto) + ' <span class="muted">(' + TIPO_REC[r.tipo] + (r.prazo ? ', até ' + dataBR(r.prazo) : '') + (r.auto ? ', da resposta' : '') + ')</span></div>').join('')
           : '<span style="color:var(--crit);font-weight:600">sem recomendação</span>') + '</td><td>' + (eu.pode ? '<button class="btn mini" data-novarec="' + esc(x.ref) + '" data-sug="' + esc(x.sug) + '">' + (rr.length ? '+ outra' : 'Recomendar') + '</button>' : '') + '</td></tr>';
       }).join('') + '</table>' : '<p class="muted">Nenhuma anomalia no visual e nenhum acessório reprovado.</p>')
-    + revRecListaHtml(eu.pode)   // E34 · issue 12: a lista que vai no laudo (a mesma do celular)
+    + revRecListaHtml(eu.pode, e === 3 && eu.pode)   // E34 · issue 12: a lista que vai no laudo (a mesma do celular)
     + '<h3 style="margin-top:14px">Escritas na revisão (' + recs.length + ')</h3>' + (recs.length ? '<table>' + recs.map(r => '<tr><td>' + esc(r.texto) + '</td><td class="muted">' + TIPO_REC[r.tipo]
         + (r.prazo ? ' · até ' + dataBR(r.prazo) : '') + (r.ref ? '' : ' · livre') + '</td><td>' + (eu.pode ? '<button class="btn mini" data-edrec="' + esc(r.id) + '">Editar</button> <button class="btn mini perigo" data-rmrec="' + esc(r.id) + '">Tirar</button>' : '') + '</td></tr>').join('') + '</table>' : '<p class="muted">Nenhuma.</p>')
     + (eu.pode ? '<button class="btn mini" data-novarec="" data-sug="" style="margin-top:8px">+ recomendação livre</button>' : '')
@@ -4798,15 +4802,42 @@ function revRecLista(){
     acessorios:(R.acessorios || []).map(a => { const ac = acima.indexOf(a.id) >= 0;
       return { id:a.id, tipo:ac && RG.valvula_pmta ? 'valvula_pmta' : a.tipo, situacao:a.situacao, resultado:ac ? 'reprovado' : a.afericao && a.afericao.resultado, grave:a.afericao && a.afericao.grave, caso_campos:a.caso_campos }; }) });
 }
+// ── E113 · S353 · issue 437, parte 6 (RS1 e RS2): o tipo com que cada recomendação vai para o portal do cliente ──
+// O TapDoc sugere, o PLH confirma (na aprovação da revisão ou, depois, na aba Laudo). O tipo não sai no PDF; as frases fixas da norma não vão.
+const REC_PORTAL = [['normativa', 'Normativa', 'normativas'], ['risco_grave', 'Risco grave e iminente', 'de risco grave e iminente'], ['boa_pratica', 'Boa prática', 'boas práticas'],
+  ['informacao', 'Informação', 'informações'], ['so_pdf', 'Só no PDF', 'só no PDF']];
+const recPortalRot = k => (REC_PORTAL.find(x => x[0] === k) || [])[1] || '';
+/** A sugestão, pelo texto e pela origem (a chave): só ajuda, quem decide é o PLH. */
+function recPortalSug(x){
+  const k = String(x.chave || ''), txt = String(x.texto || '');
+  if (/^fixa:/.test(k) || k === 'regra:ambiente' || k === 'regra:cat12' || /^cald:C[124567]$/.test(k)) return 'so_pdf';   // a frase da norma, mesmo editada
+  if (/risco\s+grave|iminente/i.test(txt)) return 'risco_grave';
+  if (/^(regra|acessorio|cald):/.test(k) || x.tipo === 'seguranca' || /NR.?13|v[áa]lvula|man[ôo]metro/i.test(txt)) return 'normativa';
+  return 'boa_pratica';
+}
+const recPortalSel = (chave, val) => '<select class="t recPortal" data-rctipo="' + esc(chave) + '" aria-label="Tipo no portal do cliente">'
+  + REC_PORTAL.map(x => '<option value="' + x[0] + '"' + (x[0] === val ? ' selected' : '') + '>' + x[1] + '</option>').join('') + '</select>';
+const recPortalResumo = tipos => { const V = Object.values(tipos); return REC_PORTAL.map(x => [V.filter(y => y === x[0]).length, x]).filter(x => x[0])
+  .map(([n, x]) => n + ' ' + (n === 1 && x[0] !== 'so_pdf' ? x[1].toLowerCase() : x[2])).join(', ') || 'nenhuma'; };
+/** Na revisão: as que podem ir para o portal, com o tipo escolhido agora, o já gravado ou a sugestão. A caldeira tem a lista dela, montada no laudo: confirma na aba Laudo. */
+function revRecTipos(){
+  const g = (REV.recPortal || {}).tipos || {}, a = REV.recTipos || {}, out = {};
+  if (!REV.cald) revRecLista().filter(x => x.marcada && !(x.fixa && !x.editada)).forEach(x => { out[x.chave] = a[x.chave] || g[x.chave] || recPortalSug(x); });
+  return out;
+}
 const ORIG_REC = { fixa:'da norma', regra:'da resposta', pronta:'pronta', livre:'escrita aqui' };
-function revRecListaHtml(pode){
-  const L = revRecLista(), n = L.filter(x => x.marcada).length;
+function revRecListaHtml(pode, plhAprova){
+  const L = revRecLista(), n = L.filter(x => x.marcada).length, tp = revRecTipos();
   return '<h3 style="margin-top:14px">O que vai no laudo · seção 11 (' + n + ')</h3><p class="muted" style="margin:0 0 4px">Desmarque o que não vale para este vaso. "Editar" muda o texto só neste laudo. '
-    + 'As prontas se marcam em "Textos prontos"; as escritas aqui, na lista de baixo. Toda recomendação começa com "Que…".</p><table id="revRecLista">'
+    + 'As prontas se marcam em "Textos prontos"; as escritas aqui, na lista de baixo. Toda recomendação começa com "Que…".</p>'
+    + (REV.cald ? '<p class="muted" style="margin:0 0 4px">O tipo de cada uma no portal do cliente se confirma na aba Laudo.</p>'
+      : '<p class="muted" style="margin:0 0 4px"><b>No portal:</b> o tipo que o cliente vê no portal dele. O sistema sugere e o PLH confirma ao aprovar; "Só no PDF" não vai para o portal.</p>')
+    + '<table id="revRecLista"><tr><th></th><th>Recomendação</th><th>Origem</th>' + (REV.cald ? '' : '<th>No portal</th>') + '<th></th></tr>'
     + L.map(x => '<tr data-rc="' + esc(x.chave) + '"' + (x.marcada ? '' : ' style="opacity:.6"') + '><td style="width:30px">'
       + (x.origem === 'fixa' || x.origem === 'regra' ? '<input type="checkbox" data-rcfora="' + esc(x.chave) + '"' + (x.marcada ? ' checked' : '') + (pode ? '' : ' disabled') + ' title="vai no laudo">' : '✓')
       + '</td><td>' + (x.marcada ? esc(x.texto) : '<s>' + esc(x.texto) + '</s>') + (x.editada ? ' <span class="chip s-em_conferencia">editada</span>' : '') + '</td><td class="muted">' + (TIPO_REC[x.tipo] || x.tipo) + ' · ' + ORIG_REC[x.origem]
-      + (x.prazo ? ' · até ' + dataBR(x.prazo) : '') + '</td><td>' + (pode && x.origem !== 'livre' ? '<button class="btn mini" data-rced="' + esc(x.chave) + '">Editar</button>' : '') + '</td></tr>').join('') + '</table>';
+      + (x.prazo ? ' · até ' + dataBR(x.prazo) : '') + '</td>' + (REV.cald ? '' : '<td class="recPortalTd">' + (!x.marcada ? '—' : !tp[x.chave] ? '<span class="muted">frase da norma, só no PDF</span>'
+        : plhAprova ? recPortalSel(x.chave, tp[x.chave]) : '<span class="muted">' + recPortalRot(tp[x.chave]) + '</span>') + '</td>') + '<td>' + (pode && x.origem !== 'livre' ? '<button class="btn mini" data-rced="' + esc(x.chave) + '">Editar</button>' : '') + '</td></tr>').join('') + '</table>';
 }
 // E34 · issue 20: toda recomendação começa com "Que…"
 const comecaComQue = t => /^Que[\s,]/.test(String(t || '').trim());   // E101 · issue 418: "Que, ao realizar…" também começa com "Que"
@@ -5837,6 +5868,7 @@ function ligarRevisao(){
   // E34 · issue 12: tirar, voltar e editar as recomendações da lista (só neste laudo; inspecoes.rec_ajustes)
   const ajAtual = () => { const a = R.inspecao.rec_ajustes || {}; return { fora:(a.fora || []).slice(), textos:Object.assign({}, a.textos || {}) }; };
   const gravarAj = a => rpc('tf_insp_rec_ajustes_gravar', { p_id:id, p_ajustes:a }).then(() => recarregar(), erro);
+  T.querySelectorAll('[data-rctipo]').forEach(s => s.addEventListener('change', () => { REV.recTipos[s.dataset.rctipo] = s.value; }));   // E113 · grava ao aprovar
   T.querySelectorAll('[data-rcfora]').forEach(c => c.addEventListener('change', () => {
     const a = ajAtual(), k = c.dataset.rcfora; a.fora = a.fora.filter(x => x !== k).concat(c.checked ? [] : [k]); gravarAj(a);
   }));
@@ -6008,16 +6040,18 @@ function ligarRevisao(){
         + pops.map(c => '"' + esc(c.justificativa_operacao) + '"').join('; ') + '.'
         + (espera ? ' O texto novo ainda espera a sua aprovação em TapDoc › Textos do laudo ("PMTA abaixo da pressão de operação (issue 60)"): até lá, o laudo deste vaso não é emitido.' : '') + '</p>';
     }
+    const tipos = revRecTipos(), nPortal = Object.values(tipos).filter(x => x !== 'so_pdf').length;   // E113
     if (!await N.janela.confirmar('Aprovar e liberar', '<p>Grava o cálculo oficial (categoria ' + esc(r.categoria) + ') e libera a inspeção para o laudo.</p>'
       // E45 · issue 58: as duas datas, e se são as da norma ou as menores
       + '<p>Próxima inspeção externa: <b>' + dataBR(r.proxima_externa) + '</b> · interna: <b>' + (r.proxima_interna ? dataBR(r.proxima_interna) : '—') + '</b><br>'
       + (r.datas_pelo_plh ? '<b>Datas definidas pelo PLH</b> (mais curtas que as da NR-13). Motivo: ' + esc(r.justificativa_datas || '') : 'São as datas <b>da NR-13</b> (sem redução de prazo).') + '</p>'
       + popTxt
+      + '<p id="cfPortal">Recomendações no portal do cliente: <b>' + (nPortal ? esc(recPortalResumo(tipos)) : 'nenhuma') + '</b>. Os tipos ainda mudam depois, na aba Laudo.</p>'   // E113 · RS2
       + (REV.pasta ? '<p>O cliente ' + (REV.pasta.valor ? '<b>já tem</b>' : '<b>ainda não tem</b>') + ' a pasta deste vaso: o Registro de Segurança sai '
           + (REV.pasta.valor ? 'só com a anotação' : 'em livro completo') + '. Depois de aprovar, isso não muda (só reabrindo).</p>' : '')   // E36 · DP8
       + (REV.pront ? '<p>Reconstituir o prontuário: <b>' + (REV.pront.valor ? 'sim' : 'não') + '</b>' + (REV.pront.valor ? ' — sai o Prontuário (Reconstituído), com número P, junto com o relatório'
           + (REV.pront.textos_prontuario ? '' : ' (depois que o PLH aprovar os textos dele)') : ' — o Prontuário não sai nesta inspeção') + '. Depois de aprovar, isso não muda (só reabrindo).</p>' : ''), 'Aprovar')) return;   // E37 · DP10: o PLH vê a marca
-    try{ await rpc('tf_insp_revisao_aprovar', { p_id:id, p_r:r }); U.toast('Aprovada e liberada.', 'ok'); location.hash = 'aba=rev'; }catch(e){ problemaRev(e); }
+    try{ await rpc('tf_insp_rec_tipos_gravar', { p_id:id, p_tipos:tipos }); await rpc('tf_insp_revisao_aprovar', { p_id:id, p_r:r }); U.toast('Aprovada e liberada.', 'ok'); location.hash = 'aba=rev'; }catch(e){ problemaRev(e); }
   }));
 }
 // E33 · issue 15: o erro que trava a revisão (do banco ou da conta) leva até a parte com problema, com o nome da tela no lugar do nome de sistema
@@ -6262,7 +6296,7 @@ function libsLaudo(){
     if (!window.pdfMake) await carregarScript('vendor/pdfmake.min.js?v=0.2.20');
     if (!window.pdfMake.vfs || !Object.keys(window.pdfMake.vfs).length) await carregarScript('vendor/vfs_fonts.js?v=0.2.20');
     if (!window.PDFLib) await carregarScript('vendor/pdf-lib.min.js?v=1.17.1');
-    if (!window.LaudoPDF) await carregarScript('laudo-pdf.js?v=S343b');
+    if (!window.LaudoPDF) await carregarScript('laudo-pdf.js?v=S353');
     if (!window.DocumentosPDF) await carregarScript('documentos-pdf.js?v=D19');   // E35 · issue 30: o Resumo e os nomes dos arquivos
     if (!window.AssinaturaPDF) await carregarScript('assinatura-pdf.js?v=S221');
     return true;
@@ -7451,12 +7485,46 @@ function pintarLaudo(){
       + (l.pdf_path ? '<button class="btn mini" data-ldpdf="' + esc(l.pdf_path) + '" data-ldnome="' + esc(nomeLaudo(d, { revisao: l.revisao, paraAssinar: l.situacao === 'emitido' })) + '">Abrir</button><div class="muted">' + l.paginas + ' pág.</div>' : '—') + '</td><td data-r="Assinado">'
       + (l.assinado_path ? '<button class="btn mini" data-ldpdf="' + esc(l.assinado_path) + '" data-ldnome="' + esc(nomeLaudo(d, { revisao: l.revisao })) + '">Abrir</button><div class="muted">' + esc(l.assinado_por_nome || '') + ' · ' + quandoBR(l.assinado_em) + '</div>' + certLaudoHtml(l) : '—')
       + '</td></tr>').join('') + '</table></div>';
+  if (d.resultado || d.caldeira) h += '<div class="card" id="ldRecs"><p class="muted">Carregando as recomendações do portal…</p></div>';   // E113 · S353
   h += cartaoPasta(LD.pasta, 'Ld', LD.pront);   // E36 · issue 30, Parte 2 (DP8, quadro 2) · E37 · Parte 3 (DP10)
   h += cartaoDocsVaso(LD.docs);   // E35 · issue 30 (DP14 b)
   if (h.indexOf('id="ldRes"') < 0) h += '<div id="ldRes"></div>';
   h += '<div id="ldVisor"></div>';
   $('tela').innerHTML = h;
   ligarLaudo();
+  ldRecsPintar();
+}
+/** E113 · S353 · issue 437, parte 6 (RS2): o quadro das recomendações que vão para o portal. O PLH confirma ou muda o tipo, também com o laudo assinado (o PDF não muda). */
+async function ldRecsPintar(){
+  const LD = LD_ATUAL(), vez = TELA_VEZ, cx = $('ldRecs'); if (!cx) return;
+  const falhou = e => { cx.innerHTML = '<p class="alerta falta" style="margin:0">Não carreguei as recomendações do portal: ' + esc(e.message) + ' <button class="btn mini" id="ldRecsDeNovo">Tentar de novo</button></p>'; $('ldRecsDeNovo').addEventListener('click', ldRecsPintar); };
+  let RT, L, gravada;
+  try{
+    [RT] = await Promise.all([rpc('tf_insp_rec_tipos_ver', { p_id:LD.id }), window.LaudoPDF || carregarScript('laudo-pdf.js?v=S353')]);
+    const l = RT.laudo; gravada = !!(l && l.recomendacoes);
+    // o laudo já emitido: a lista que ele imprimiu; no de antes desta versão, ela sai da fotografia dele. Sem laudo: a do que está aprovado agora
+    L = gravada ? l.recomendacoes : LaudoPDF.recsPortal(l ? (await rpc('tf_laudo_ver', { p_laudo:l.id })).dados : LD.d);
+  }catch(e){ if (vigente(vez) && $('ldRecs') === cx) falhou(e); return; }
+  if (!vigente(vez) || $('ldRecs') !== cx) return;
+  const plh = (LD.d.eu || {}).plh, linhas = LD.d.recomendacoes || [], tipos = RT.tipos || {}, falta = !RT.em || L.some(x => !tipos[x.chave]);
+  const de = x => tipos[x.chave] || recPortalSug(Object.assign({ tipo:(linhas.find(r => 'r:' + r.id === x.chave) || {}).tipo }, x));
+  cx.innerHTML = '<div class="linha" style="justify-content:space-between"><b>Recomendações no portal do cliente (' + L.length + ')</b><span class="chip ' + (falta ? 's-em_conferencia' : 's-pronto') + '" id="ldRecsSit">'
+    + (falta ? 'falta o PLH confirmar os tipos' : 'tipos confirmados') + '</span></div>'
+    + '<p class="muted" style="margin:4px 0 8px">' + (RT.em ? 'Confirmados por ' + esc(RT.por || '—') + ' em ' + quandoBR(RT.em) + '. ' : '') + 'As frases fixas da norma ficam só no PDF. O tipo não aparece no laudo: mudar aqui não muda o PDF.'
+    + (falta ? ' Sem a confirmação, os PDFs vão para o portal, mas as recomendações não.' : '') + '</p>'
+    + (L.length ? '<table class="cartoes"><tr><th>Recomendação</th><th>Prazo sugerido</th><th>Tipo no portal</th></tr>' + L.map(x => '<tr><td>' + esc(x.texto) + '</td><td data-r="Prazo sugerido">' + (x.prazo ? dataBR(x.prazo) : '—')
+      + '</td><td data-r="Tipo no portal" class="recPortalTd">' + (plh ? recPortalSel(x.chave, de(x)) : esc(recPortalRot(de(x))) + (tipos[x.chave] ? '' : ' <span class="muted">(sugestão)</span>')) + '</td></tr>').join('') + '</table>'
+      : '<p class="muted">Este laudo só tem as frases da norma: nenhuma recomendação vai para o portal.</p>')
+    + (plh ? '<div class="linha" style="margin-top:8px"><button class="btn' + (falta ? ' pri' : '') + '" id="ldRecsGravar">' + (falta ? 'Confirmar os tipos' : 'Gravar a mudança') + '</button><span class="muted">O cliente vê depois que o escritório publicar no TapWeb.</span></div>' : '');
+  const b = $('ldRecsGravar'); if (b) b.addEventListener('click', () => U.semDuploEnvio(b, async () => {
+    const novos = {}; cx.querySelectorAll('[data-rctipo]').forEach(s => { novos[s.dataset.rctipo] = s.value; });
+    try{
+      if (RT.laudo && !gravada){ await rpc('tf_laudo_recs_gravar', { p_laudo:RT.laudo.id, p_recs:L }); gravada = true; }
+      const r = await rpc('tf_insp_rec_tipos_gravar', { p_id:LD.id, p_tipos:novos });
+      U.toast(r.mudou ? 'Tipos gravados: ' + recPortalResumo(novos) + '.' : 'Nada mudou.', 'ok');
+      if (vigente(vez)) await ldRecsPintar();
+    }catch(e){ erro(e); }
+  }));
 }
 /** E105 · S338 · issue 430: grava os PDFs do laudo já emitido (o relatório e os documentos) — a tela do vaso e o "Gerar todos os documentos da OS". */
 async function gravarPdfLaudo(laudoId, A){
@@ -7485,6 +7553,7 @@ async function gravarPdfLaudo(laudoId, A){
     lista.push({ tipo: x.tipo, ordem: x.ordem, numero: x.numero, acessorio_id: x.acessorio_id, path: cam, sha: x.sha, paginas: x.paginas, variante: x.variante || null });
   }
   A('', 'enviar', 0.8);
+  await rpc('tf_laudo_recs_gravar', { p_laudo: laudoId, p_recs: LaudoPDF.recsPortal(dd) });   // E113 · S353: a lista que este laudo imprimiu, para o portal do cliente
   await rpc('tf_insp_docs_gravar', { p_laudo: laudoId, p_docs: lista });   // antes do PDF do relatório: o laudo ainda "emitindo"
   await rpc('tf_laudo_pdf_gravar', { p_laudo: laudoId, p_path: caminho, p_sha: g.sha, p_paginas: g.paginas });
   A('', 'enviar', 1);

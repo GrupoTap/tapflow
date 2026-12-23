@@ -11,6 +11,7 @@
  * A conta da espessura mínima e da PMTA é a do motor (motor-calculo-nr13.js);
  * aqui ela só é ESCRITA com os números (a memória de cálculo do laudo).
  *
+ * S353 · issue 437, parte 6 (23/12/2026): a lista da seção 11 sai de recsDoLaudo(d), a mesma que o portal do cliente recebe (recsPortal); o PDF é o mesmo.
  * S343b · S342 · issue 437, parte 3 (22/12/2026): o quadro do QR "Conferir este laudo" (opc.conferir) depois da assinatura do PLH.
  * S193 · S297 · issue 344, parte 3 (07/12/2026): o nome, o contato e o site do rodapé (o "emissora") vêm do empresa.js v2,
  *   não mais do modelo do laudo (doc_modelos.blocos.empresa_emissora); o PDF é o mesmo.
@@ -263,9 +264,35 @@ function recsCaldeira(ctx) {
   if (K.rearme === 'falhou') cs.add('C20');
   const out = (ctx.linhas || []).map(r => ({ chave: 'r:' + r.id, texto: r.texto, origem: 'livre', marcada: true, prazo: r.prazo || null }));
   [...cs].sort((a, b) => numC(a) - numC(b)).forEach(k => { const ch = 'cald:' + k, ed = textos[ch] != null && String(textos[ch]).trim();
-    out.push({ chave: ch, texto: ed ? String(textos[ch]).trim() : REC[k], origem: CAL_SEMPRE.indexOf(k) >= 0 ? 'fixa' : 'regra', marcada: fora.indexOf(ch) < 0, prazo: null }); });
+    out.push({ chave: ch, texto: ed ? String(textos[ch]).trim() : REC[k], origem: CAL_SEMPRE.indexOf(k) >= 0 ? 'fixa' : 'regra', editada: !!ed, marcada: fora.indexOf(ch) < 0, prazo: null }); });
   return out;
 }
+/**
+ * S353 · issue 437, parte 6: as recomendações que ESTE laudo imprime na seção 11 (dados ou fotografia do laudo), já sem as que o PLH tirou.
+ * Vaso: a lista única do recomendacoes.js; caldeira: C1 a C20 (textosCald = os textos da minuta). A fotografia de antes da 433 (sem
+ * rec_ajustes) devolve as escritas na revisão e as prontas; as frases da norma daquele modelo ficam só no PDF.
+ */
+function recsDoLaudo(d, textosCald) {
+  const M0 = (d.modelo && d.modelo.blocos) || {}, I = d.inspecao || {}, V = d.vaso || {}, acs = d.acessorios || [], linhas = d.recomendacoes || [], CD = d.caldeira || null;
+  if (CD) {
+    const pmta = (CD.resultado || {}).pmta_adotada_mpa;
+    return recsCaldeira({ rec: textosCaldeira(M0, textosCald || M0.caldeira || {}).rec, coleta: CD.coleta || {}, acessorios: acs, data: CD.data_inspecao,
+      pmta: pmta != null ? Number(pmta) : null, linhas, ajustes: I.rec_ajustes || {} }).filter(x => x.marcada);
+  }
+  if (I.rec_ajustes === undefined) {
+    const PR = M0.prontos || {};
+    return linhas.map(r => ({ chave: 'r:' + r.id, tipo: r.tipo, texto: r.texto, origem: 'livre', prazo: r.prazo || null }))
+      .concat((I.rec_casos || []).filter(k => PR[k]).map(k => ({ chave: 'pr:' + k, tipo: PR[k].tipo, texto: PR[k].texto, origem: 'pronta', prazo: null })));
+  }
+  const RC = raiz.RecsNR13;
+  if (!RC) throw new Error('Falta o recomendacoes.js para montar as recomendações do laudo.');
+  return RC.montar({ B: M0, ambiente: I.ambiente, categoria: (d.resultado || {}).categoria, placa: V.placa_situacao || (V.sem_placa ? 'sem' : 'indelevel'), rec_casos: I.rec_casos,
+    ajustes: I.rec_ajustes || {}, linhas, acessorios: acs.map(a => ({ id: a.id, tipo: tipoRec(a, M0.rec_regra), situacao: a.situacao, resultado: a.afericao && a.afericao.resultado,
+      grave: a.afericao && a.afericao.grave, caso_campos: a.caso_campos })) }).filter(x => x.marcada);
+}
+/** As que podem ir para o portal do cliente (RS1): todas as do laudo, menos as frases fixas da norma que ninguém editou. */
+const recsPortal = d => recsDoLaudo(d).filter(x => !(x.origem === 'fixa' && !x.editada))
+  .map(x => ({ chave: x.chave, texto: String(x.texto || '').trim().replace(/[;.\s]*$/, '') + '.', prazo: x.prazo ? String(x.prazo).slice(0, 10) : null }));
 const LEG_FOTO = { plaqueta: 'Placa de identificação do vaso', acessorios: 'Acessório do vaso', localizacao: 'Local de instalação do vaso',
   visual: 'Exame visual', boroscopia: 'Boroscopia', componentes: 'Medição de espessura', teste: 'Teste de pressão', geral: 'Estado geral do vaso',
   operacao: 'Vaso em operação', capa: 'Vaso de pressão' };
@@ -1579,17 +1606,12 @@ function montar(d, opc) {
   par(M.recomendacoes_intro);
   const recs = d.recomendacoes || [];
   const comPrazo = r => r.texto.replace(/[;.\s]*$/, '') + ';' + (r.prazo ? ' ' + txt(M.rec_prazo, { prazo: dataBR(r.prazo) }) : '');
-  if (CD) lista(recsCaldeira({ rec: M.rec, coleta: CDK, acessorios: acs, data: CD.data_inspecao, pmta: pmtaVaso, linhas: recs, ajustes: I.rec_ajustes || {} })
-    .filter(x => x.marcada).map(comPrazo), true);   // S325: uma lista só, como no modelo de 2026
+  if (CD) lista(recsDoLaudo(d, opc.textosCaldeira).map(comPrazo), true);   // S325: uma lista só, como no modelo de 2026
   else
   // S163 · issues 12, 18 e 20: a lista única (recomendacoes.js RC1), com o que o campo e a revisão tiraram ou editaram.
   // A fotografia de antes da 433 não tem rec_ajustes: o laudo emitido antes continua como era.
   if (I.rec_ajustes !== undefined) {
-    const RC = raiz.RecsNR13;
-    if (!RC) throw new Error('Falta o recomendacoes.js para montar as recomendações do laudo.');
-    const L = RC.montar({ B: M, ambiente: I.ambiente, categoria: R.categoria, placa, rec_casos: I.rec_casos, ajustes: I.rec_ajustes || {}, linhas: recs,
-      acessorios: acs.map(a => ({ id: a.id, tipo: tipoRec(a, M.rec_regra), situacao: a.situacao, resultado: a.afericao && a.afericao.resultado, grave: a.afericao && a.afericao.grave, caso_campos: a.caso_campos })) })
-      .filter(x => x.marcada);
+    const L = recsDoLaudo(d);
     sub('11.1', T.rec_seguranca || 'Recomendações de segurança');
     lista(L.filter(x => x.tipo !== 'conservacao').map(comPrazo), true);
     sub('11.2', T.rec_conservacao || 'Recomendações de conservação');
@@ -1797,6 +1819,6 @@ function montar(d, opc) {
   };
 }
 
-const LaudoPDF = { textosCaldeira, terceiroValida, recsCaldeira, motivoEtapa1, obsEtapa1, ciclosFeitos, textoUmCiclo, montar, fotosDoLaudo, anexosDoLaudo, documentosAfericao, espessuras, memoria, geoDe, fmt, dimsImg, tamAssinatura, ASS_LARG, ASS_SEM_LIMITE, grade1mais2, indicadoMedio, get logoEmpresa() { return EMP().logo || null; }, get seloEmpresa() { return EMP().selo || null; }, empresa: EMP, cidadeLaudo, prazoReduzido, prazosNorma, prazoRotulo, prazosRedTxt, pressaoAbaixo, tipoRec, semFrase, pressaoVars, dataAfericao, versao: 'R06a-S343b-2026-12-22', dadosEscondidos };
+const LaudoPDF = { textosCaldeira, terceiroValida, recsCaldeira, recsDoLaudo, recsPortal, motivoEtapa1, obsEtapa1, ciclosFeitos, textoUmCiclo, montar, fotosDoLaudo, anexosDoLaudo, documentosAfericao, espessuras, memoria, geoDe, fmt, dimsImg, tamAssinatura, ASS_LARG, ASS_SEM_LIMITE, grade1mais2, indicadoMedio, get logoEmpresa() { return EMP().logo || null; }, get seloEmpresa() { return EMP().selo || null; }, empresa: EMP, cidadeLaudo, prazoReduzido, prazosNorma, prazoRotulo, prazosRedTxt, pressaoAbaixo, tipoRec, semFrase, pressaoVars, dataAfericao, versao: 'R06a-S353-2026-12-23', dadosEscondidos };
 if (typeof module !== 'undefined' && module.exports) module.exports = LaudoPDF; else raiz.LaudoPDF = LaudoPDF;
 })(typeof window !== 'undefined' ? window : globalThis);

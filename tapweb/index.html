@@ -72,7 +72,7 @@ input[type=checkbox],input[type=radio]{width:18px;height:18px;accent-color:var(-
 .res{font-size:12.5px;margin-top:3px} .res.ok{color:var(--ok)} .res.nao{color:var(--crit)}
 .form label.c{display:block;font-size:12.5px;font-weight:600;color:var(--ink-2);margin:12px 0 4px}
 .form input[type=text],.form input[type=email],.form input[type=date],.form select,.cab select,#linkConv{width:100%;border:1px solid #B9C4CB;border-radius:5px;padding:8px 10px;background:#fff;color:var(--ink);min-height:38px}
-.cab select{width:auto;max-width:100%}
+.cab select,.cab input[type=search]{width:auto;max-width:100%} .cab input[type=search]{border:1px solid #B9C4CB;border-radius:5px;padding:8px 10px;min-height:38px;flex:1 1 180px}
 .form .op{display:flex;gap:9px;align-items:flex-start;margin:7px 0;font-weight:400;cursor:pointer}
 .form fieldset{border:1px solid var(--rule);border-radius:6px;margin:10px 0 0;padding:6px 12px 8px} .form legend{font-weight:600;padding:0 5px}
 .form .setores{margin-left:27px}
@@ -101,6 +101,7 @@ input[type=checkbox],input[type=radio]{width:18px;height:18px;accent-color:var(-
       <button type="button" role="tab" data-aba="portal">No portal</button>
       <button type="button" role="tab" data-aba="acessos">Acessos do cliente</button>
       <button type="button" role="tab" data-aba="documentacao">Documentação</button>
+      <button type="button" role="tab" data-aba="recomendacoes">Recomendações</button>
     </div>
     <div id="avisoPortal" class="aviso lembra" hidden></div>
     <section id="corpo" aria-live="polite"><p class="suave">Carregando…</p></section>
@@ -108,7 +109,7 @@ input[type=checkbox],input[type=radio]{width:18px;height:18px;accent-color:var(-
 </main>
 <script>
 'use strict';
-const APP_VERSION = 'W3';   // W3 (S351, issue 437 parte 4): aba Documentação (pastas, documentos avulsos e ART, situação do vaso no portal; banco do portal 006). W2 (S345): o portal tem endereço, o link do primeiro acesso sai. W1 (S342, issue 437 parte 3): publicar, retirar, acessos do cliente, link do primeiro acesso e ver como o cliente (banco 221, Edge Function tapweb)
+const APP_VERSION = 'W4';   // W4 (S353, issue 437 parte 6): as recomendações do laudo vão ao publicar (com o tipo confirmado pelo PLH, banco 223) e a aba Recomendações: o que o cliente fez, a história, a foto da baixa e a recomendação avulsa (banco do portal 007). W3 (S351, issue 437 parte 4): aba Documentação (pastas, documentos avulsos e ART, situação do vaso no portal; banco do portal 006). W2 (S345): o portal tem endereço, o link do primeiro acesso sai. W1 (S342, issue 437 parte 3): publicar, retirar, acessos do cliente, link do primeiro acesso e ver como o cliente (banco 221, Edge Function tapweb)
 const _CFG = window.TF_CONFIG || {};
 const SUPABASE_URL = _CFG.SUPABASE_URL || '', SUPABASE_ANON_KEY = _CFG.SUPABASE_ANON_KEY || '';
 const DEMO = !SUPABASE_URL || !SUPABASE_ANON_KEY;
@@ -152,7 +153,9 @@ function mostrarDesligado(){
 function docsTxt(v){
   const ds = v.docs || []; if (!ds.length) return '—';
   const nums = ds.filter(d => d.numero && d.tipo !== 'resumo' && d.tipo !== 'registro_seguranca').map(d => d.numero + (d.tipo === 'relatorio' && d.revisao ? ' Rev. ' + d.revisao : ''));
-  return '<span title="' + esc(ds.map(d => TIPOS[d.tipo] || d.tipo).join(', ')) + '">' + plural(ds.length, 'PDF', 'PDFs') + '</span>' + (nums.length ? '<div class="peq suave">' + esc([...new Set(nums)].join(' · ')) + '</div>' : '');
+  return '<span title="' + esc(ds.map(d => TIPOS[d.tipo] || d.tipo).join(', ')) + '">' + plural(ds.length, 'PDF', 'PDFs') + '</span>' + (nums.length ? '<div class="peq suave">' + esc([...new Set(nums)].join(' · ')) + '</div>' : '')
+    + (v.recs_falta ? '<div class="peq" style="color:var(--warn)" data-recs>Recomendações: falta o PLH confirmar os tipos (TapDoc, aba Laudo). Sem isso, só os PDFs vão.</div>'
+      : v.recs != null ? '<div class="peq suave" data-recs>' + (v.recs ? plural(v.recs, 'recomendação', 'recomendações') : 'Nenhuma recomendação para o cliente') + '</div>' : '');
 }
 function vencTxt(v){
   const p = [['Externa', v.venc_externa], ['Interna', v.venc_interna], ['Válvula', v.venc_valvula], ['Manômetro', v.venc_manometro]].filter(x => x[1]);
@@ -506,18 +509,102 @@ async function retirarDoc(btn, d){
   });
 }
 
+/* ── Recomendações (S353 · parte 6, RS1 a RS4): o que o cliente fez, e a recomendação avulsa ── */
+const TIPO_REC = { normativa:['Normativa', 'azul'], risco_grave:['Risco grave e iminente', 'vermelho'], boa_pratica:['Boa prática', 'verde'], informacao:['Informação', ''] };
+const ORIG_REC = { laudo:'do laudo', avulsa:'escrita aqui', antigo:'do TapWeb antigo' };
+const RC = { empresa:null, filtro:'pendentes', busca:'', dados:null };
+const prazoRec = r => r.prazo || r.prazo_sugerido;
+const hojeISO = () => new Date().toLocaleDateString('en-CA', { timeZone:'America/Sao_Paulo' });
+const pendenteRec = r => r.situacao === 'pendente' && r.tipo !== 'informacao' && r.conta;   // a mesma conta do Painel do cliente
+const vencidaRec = r => pendenteRec(r) && prazoRec(r) && prazoRec(r) < hojeISO();
+const FILTROS_REC = { pendentes:['Pendentes', pendenteRec], vencidas:['Vencidas', vencidaRec], semprazo:['Sem prazo', r => pendenteRec(r) && !prazoRec(r)], concluidas:['Concluídas', r => r.situacao === 'concluida'], todas:['Todas', () => true] };
+async function telaRecomendacoes(minha){
+  const t = await rpc('tf_portal_tela', { p_os:null }); if (minha !== vez) return;
+  E.tela = t;
+  if (!t.empresas.length){ $('corpo').innerHTML = '<h1>Recomendações no portal</h1><div class="grupo"><p class="vazio">Nenhum cliente no portal ainda. O administrador põe o cliente na aba "Para publicar".</p></div>'; return; }
+  if (!t.empresas.some(e => e.id === RC.empresa)){ RC.empresa = t.empresas[0].id; RC.filtro = 'pendentes'; RC.busca = ''; }
+  $('corpo').innerHTML = '<h1>Recomendações no portal</h1><p class="suave" style="margin:0 0 14px">As do laudo entram quando você publica o vaso. O cliente define o prazo e o responsável e dá baixa; aqui você acompanha.</p>'
+    + '<div class="grupo"><div class="cab"><label for="rEmp" class="suave">Empresa</label><select id="rEmp">' + t.empresas.map(e => '<option value="' + esc(e.id) + '"' + (e.id === RC.empresa ? ' selected' : '') + '>' + esc(e.nome) + '</option>').join('') + '</select>'
+    + '<label for="rFil" class="suave">Mostrar</label><select id="rFil" disabled></select><input type="search" id="rBusca" placeholder="TAG, texto ou responsável" aria-label="Buscar" value="' + esc(RC.busca) + '">'
+    + '<div class="dir"><button type="button" class="btn pri" id="btRec" disabled>+ Nova recomendação</button></div></div><div id="rLista"><p class="vazio">Carregando…</p></div></div>';
+  $('rEmp').addEventListener('change', () => { RC.empresa = $('rEmp').value; RC.filtro = 'pendentes'; RC.busca = ''; pintar(); });
+  let r; try{ r = await ponte({ acao:'recomendacoes', empresa:RC.empresa }); }catch(e){ if (minha === vez) $('rLista').innerHTML = '<p class="vazio">' + esc(erroDe(e)) + '</p>'; return; }
+  if (minha !== vez) return;
+  RC.dados = r;
+  $('rFil').innerHTML = Object.keys(FILTROS_REC).map(k => '<option value="' + k + '"' + (k === RC.filtro ? ' selected' : '') + '>' + FILTROS_REC[k][0] + ' (' + r.recomendacoes.filter(FILTROS_REC[k][1]).length + ')</option>').join('');
+  $('rFil').disabled = false; $('rFil').addEventListener('change', () => { RC.filtro = $('rFil').value; listarRecs(); });
+  $('rBusca').addEventListener('input', () => { RC.busca = $('rBusca').value; listarRecs(); });
+  $('btRec').disabled = !r.vasos.length; $('btRec').addEventListener('click', () => janelaRec(null));
+  listarRecs();
+}
+function listarRecs(){
+  const so = x => String(x || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase(), q = so(RC.busca).trim();
+  const L = RC.dados.recomendacoes.filter(FILTROS_REC[RC.filtro][1]).filter(r => !q || so([r.tag, r.texto, r.responsavel, r.unidade].join(' ')).indexOf(q) >= 0), MAX = 200;
+  $('rLista').innerHTML = !L.length ? '<p class="vazio">' + (RC.dados.recomendacoes.length ? 'Nenhuma recomendação aqui.' : 'Nenhuma recomendação no portal desta empresa ainda.') + '</p>'
+    : '<table><thead><tr><th scope="col">Vaso</th><th scope="col">Recomendação</th><th scope="col">Prazo e responsável</th><th scope="col">Situação</th><th scope="col">Ação</th></tr></thead><tbody>'
+    + L.slice(0, MAX).map(r => { const tp = TIPO_REC[r.tipo] || [r.tipo, ''], b = (k, txt) => '<button type="button" class="btn" data-' + k + '="' + esc(r.id) + '">' + txt + '</button>', pz = prazoRec(r);
+      return '<tr data-rec="' + esc(r.id) + '"><th scope="row">' + esc(r.tag) + '<div class="peq suave">' + esc(r.unidade) + '</div></th>'
+        + '<td><span class="selo ' + tp[1] + '">' + esc(tp[0]) + '</span> <span class="peq suave">' + esc(ORIG_REC[r.origem] || r.origem) + (r.data_inspecao ? ' · inspeção de ' + dataBR(r.data_inspecao) : '') + (r.repetida_em ? ' · repetida em ' + dataBR(r.repetida_em) : '') + '</span><div style="margin-top:4px">' + esc(r.texto) + '</div></td>'
+        + '<td data-r="Prazo e responsável">' + (r.tipo === 'informacao' ? '—' : pz ? dataBR(pz) + (r.prazo ? '' : ' <span class="peq suave">(sugerido no laudo)</span>') : 'Sem prazo') + '<div class="peq suave">' + esc(r.responsavel || (r.tipo === 'informacao' ? '' : 'sem responsável')) + '</div></td>'
+        + '<td>' + (r.situacao === 'concluida' ? '<span class="selo verde">Concluída</span><div class="peq suave">em ' + dataBR(r.feita_em) + ' por ' + esc(r.feita_por || '—') + '</div>'
+          : r.tipo === 'informacao' ? '<span class="selo">Só informação</span>' : !r.conta ? '<span class="selo">Vaso fora de uso</span>' : vencidaRec(r) ? '<span class="selo vermelho">Vencida</span>' : '<span class="selo amarelo">Pendente</span>') + '</td>'
+        + '<td><div class="acoes">' + b('hist', 'História') + (r.origem === 'avulsa' && r.situacao === 'pendente' ? b('edrec', 'Corrigir') : '') + (r.origem !== 'laudo' ? b('rtrec', 'Retirar') : '') + '</div></td></tr>'; }).join('') + '</tbody></table>'
+      + (L.length > MAX ? '<p class="vazio">Mostrando ' + MAX + ' de ' + L.length + '. Use a busca para achar as outras.</p>' : '');
+  const de = id => RC.dados.recomendacoes.find(r => r.id === id), liga = (k, fn) => $('rLista').querySelectorAll('[data-' + k + ']').forEach(b => b.addEventListener('click', () => fn(b, de(b.dataset[k]))));
+  liga('hist', (b, r) => _semDuploEnvio_(b, () => historiaRec(r)));
+  liga('edrec', (b, r) => janelaRec(r));
+  liga('rtrec', retirarRec);
+}
+function janelaRec(r){
+  Nucleo.janela.abrir(r ? 'Corrigir a recomendação' : 'Nova recomendação', '<div class="form">'
+    + '<label class="c" for="rcVaso">Vaso</label><select id="rcVaso"' + (r ? ' disabled' : '') + '>' + (r ? '' : '<option value="">Escolha…</option>') + RC.dados.vasos.map(v => '<option value="' + esc(v.hub_id) + '"' + (r && r.vaso === v.hub_id ? ' selected' : '') + '>' + esc(v.tag + (v.nome ? ' · ' + v.nome : '') + ' · ' + v.unidade) + '</option>').join('') + '</select>'
+    + '<label class="c" for="rcTipo">Tipo</label><select id="rcTipo">' + (r ? '' : '<option value="">Escolha…</option>') + Object.keys(TIPO_REC).map(k => '<option value="' + k + '"' + (r && r.tipo === k ? ' selected' : '') + '>' + TIPO_REC[k][0] + (k === 'risco_grave' ? ' (só o PLH)' : '') + '</option>').join('') + '</select>'
+    + '<label class="c" for="rcTexto">Recomendação</label><textarea id="rcTexto" rows="4" maxlength="4000" style="width:100%;border:1px solid #B9C4CB;border-radius:5px;padding:8px 10px;font:inherit">' + esc(r ? r.texto : '') + '</textarea>'
+    + '<label class="c" for="rcPrazo">Prazo sugerido (opcional)</label><input type="date" id="rcPrazo" value="' + esc(r && r.prazo_sugerido || '') + '"><p class="peq suave" style="margin:8px 0 0">O cliente vê assim que você salvar. Ela não entra no laudo.</p></div>',
+    [{ label:'Cancelar', onClick:() => Nucleo.janela.fechar() }, { label:'Salvar', pri:true, onClick: async () => {
+      const dados = { hub_id:r ? r.hub_id : null, vaso:$('rcVaso').value, tipo:$('rcTipo').value, texto:$('rcTexto').value.trim(), prazo:$('rcPrazo').value || null };
+      const falta = !dados.vaso ? 'Escolha o vaso.' : !dados.tipo ? 'Escolha o tipo.' : dados.texto.length < 5 ? 'Escreva a recomendação.' : '';
+      if (falta){ Nucleo.janela.erro(falta); return; }
+      try{ await ponte({ acao:'rec_gravar', empresa:RC.empresa, dados }); }catch(e){ Nucleo.janela.erro(erroDe(e)); return; }
+      Nucleo.janela.fechar(); toast(r ? 'Recomendação corrigida.' : 'Recomendação no portal do cliente.', 'ok'); await pintar();
+    } }]);
+}
+async function retirarRec(btn, r){
+  const c = await Nucleo.janela.confirmar('Retirar esta recomendação do portal?', '<p>' + esc(r.tag) + ': ' + esc(r.texto) + '</p><p>Ela some para o cliente na hora; a história fica guardada.</p>'
+    + '<div class="form"><label class="c" for="motRec">Motivo (fica no histórico)</label><input type="text" id="motRec" maxlength="300"></div>', 'Retirar do portal', true, { campo:'motRec', obrigatorio:'Escreva o motivo.', minimo:5 });
+  if (!c) return;
+  await _semDuploEnvio_(btn, async () => {
+    try{ await ponte({ acao:'rec_retirar', empresa:RC.empresa, id:r.id, motivo:c.texto }); toast('Recomendação retirada.', 'ok'); }catch(e){ toast('Não retirou: ' + erroDe(e), 'err'); }
+    await pintar();
+  });
+}
+const FEZ_REC = { chegou:'Entrou no portal', repetida:'Apareceu de novo em outra inspeção', mudou:'O texto ou o tipo mudou', definiu:'Definiu o prazo e o responsável', baixa:'Deu baixa', desfez:'Desfez a baixa', retirada:'Saiu do portal', voltou:'Voltou ao portal' };
+async function historiaRec(r){
+  let h; try{ h = await ponte({ acao:'rec_historia', empresa:RC.empresa, id:r.id }); }catch(e){ toast(erroDe(e), 'err'); return; }
+  const det = e => { const d = e.dados || {}; return [e.acao === 'definiu' && (d.prazo ? 'prazo ' + dataBR(d.prazo) : 'sem prazo'), e.acao === 'definiu' && d.responsavel, e.acao === 'baixa' && d.feita_em && 'feita em ' + dataBR(d.feita_em), d.feita_por && 'por ' + d.feita_por,
+    e.acao !== 'mudou' && d.texto, d.motivo && 'motivo: ' + d.motivo].filter(Boolean).map(esc).join(' · '); };
+  Nucleo.janela.abrir('História · ' + r.tag, '<p style="margin-top:0">' + esc(r.texto) + '</p><table><thead><tr><th scope="col">Quando</th><th scope="col">O que aconteceu</th></tr></thead><tbody>'
+    + h.eventos.map(e => '<tr><td>' + diaDe(e.em) + '</td><td><b>' + esc(FEZ_REC[e.acao] || e.acao) + '</b>' + (e.quem ? ' · ' + esc(e.quem) : '') + '<div class="peq suave">' + det(e) + '</div>'
+      + (e.dados && e.dados.anexo ? '<button type="button" class="btn" data-anexo="' + esc(e.dados.anexo) + '">Abrir ' + esc(e.dados.arquivo || 'o comprovante') + '</button>' : '') + '</td></tr>').join('') + '</tbody></table>', [{ label:'Fechar', pri:true, onClick:() => Nucleo.janela.fechar() }]);
+  $('mBody').querySelectorAll('[data-anexo]').forEach(b => b.addEventListener('click', () => _semDuploEnvio_(b, async () => {
+    const w = window.open('about:blank', '_blank');   // aberta já no clique: depois da resposta o navegador bloquearia
+    try{ const a = await ponte({ acao:'rec_arquivo', empresa:RC.empresa, anexo:b.dataset.anexo }); if (w){ w.opener = null; w.location.href = a.url; } else toast('O navegador bloqueou a janela. Libere e tente de novo.', 'err'); }
+    catch(e){ if (w) w.close(); toast(erroDe(e), 'err'); }
+  })));
+}
+
 /* ── caminho e início ────────────────────────────────────────────────────── */
 async function pintar(){
   const minha = ++vez;
   document.querySelectorAll('.abas button').forEach(b => b.setAttribute('aria-selected', String(b.dataset.aba === E.aba)));
   mostrarDesligado();
-  try{ await { publicar:telaPublicar, portal:telaPortal, acessos:telaAcessos, documentacao:telaDocumentacao }[E.aba](minha); }
+  try{ await { publicar:telaPublicar, portal:telaPortal, acessos:telaAcessos, documentacao:telaDocumentacao, recomendacoes:telaRecomendacoes }[E.aba](minha); }
   catch(e){ if (minha === vez) $('corpo').innerHTML = '<div class="aviso erro">' + esc(erroDe(e)) + ' <button type="button" class="btn" id="btDeNovo">Tentar de novo</button></div>', $('btDeNovo').addEventListener('click', pintar); }
 }
 function lerEndereco(){
   const h = new URLSearchParams(location.hash.slice(1)), id = k => /^[0-9a-f-]{36}$/i.test(h.get(k) || '') ? h.get(k) : null;
   E.os = id('os'); if (id('empresa')){ E.empresa = id('empresa'); E.aba = 'acessos'; }
-  else E.aba = ['portal', 'acessos', 'documentacao'].indexOf(h.get('aba')) >= 0 ? h.get('aba') : 'publicar';
+  else E.aba = ['portal', 'acessos', 'documentacao', 'recomendacoes'].indexOf(h.get('aba')) >= 0 ? h.get('aba') : 'publicar';
 }
 document.querySelectorAll('.abas button').forEach(b => b.addEventListener('click', () => {
   const novo = b.dataset.aba === 'publicar' ? '' : 'aba=' + b.dataset.aba;
