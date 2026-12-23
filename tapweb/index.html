@@ -9,7 +9,7 @@
 <link rel="manifest" href="../manifest.webmanifest">
 <link rel="apple-touch-icon" href="../field/icons/apple-touch-icon.png">
 <!-- TAPWEB DO ESCRITÓRIO · tapweb/index.html (S342 · issue 437, parte 3; desenho PC4, PC7, PC8 e PC9).
-     Quatro abas (a 4ª, "Documentação", desde o S351: pastas, documentos avulsos, ART e a situação do vaso no portal): "Para publicar" (o que está assinado e ainda não foi), "No portal" (o que o cliente já vê; retirar) e
+     Abas (desde o S354 também "Acompanhamento" e "Localização"; "Recomendações" desde o S353; "Documentação" desde o S351: pastas, documentos avulsos, ART e a situação do vaso no portal): "Para publicar" (o que está assinado e ainda não foi), "No portal" (o que o cliente já vê; retirar) e
      "Acessos do cliente" (pessoas, unidades, setores, prazo, link do primeiro acesso, ver como o cliente).
      O que está pronto vem do banco do TapHub (tf_portal_tela). Tudo o que mexe no portal passa pela Edge Function
      "tapweb": o portal tem banco próprio e a chave dele nunca chega aqui. Abre para quem tem o TapDoc.
@@ -102,6 +102,8 @@ input[type=checkbox],input[type=radio]{width:18px;height:18px;accent-color:var(-
       <button type="button" role="tab" data-aba="acessos">Acessos do cliente</button>
       <button type="button" role="tab" data-aba="documentacao">Documentação</button>
       <button type="button" role="tab" data-aba="recomendacoes">Recomendações</button>
+      <button type="button" role="tab" data-aba="acompanhamento">Acompanhamento</button>
+      <button type="button" role="tab" data-aba="localizacao">Localização</button>
     </div>
     <div id="avisoPortal" class="aviso lembra" hidden></div>
     <section id="corpo" aria-live="polite"><p class="suave">Carregando…</p></section>
@@ -109,7 +111,8 @@ input[type=checkbox],input[type=radio]{width:18px;height:18px;accent-color:var(-
 </main>
 <script>
 'use strict';
-const APP_VERSION = 'W4';   // W4 (S353, issue 437 parte 6): as recomendações do laudo vão ao publicar (com o tipo confirmado pelo PLH, banco 223) e a aba Recomendações: o que o cliente fez, a história, a foto da baixa e a recomendação avulsa (banco do portal 007). W3 (S351, issue 437 parte 4): aba Documentação (pastas, documentos avulsos e ART, situação do vaso no portal; banco do portal 006). W2 (S345): o portal tem endereço, o link do primeiro acesso sai. W1 (S342, issue 437 parte 3): publicar, retirar, acessos do cliente, link do primeiro acesso e ver como o cliente (banco 221, Edge Function tapweb)
+const APP_VERSION = 'W5';   // W5 (S354, issue 437 parte 7): as abas Acompanhamento (as OS vão sozinhas ao portal, esconder, certificados, serviço fora de OS) e Localização (locais, mapa, planta e vasos), e os dois em "O que vê" (bancos 225 e portal 008).
+//W4 (S353, issue 437 parte 6): as recomendações do laudo vão ao publicar (com o tipo confirmado pelo PLH, banco 223) e a aba Recomendações: o que o cliente fez, a história, a foto da baixa e a recomendação avulsa (banco do portal 007). W3 (S351, issue 437 parte 4): aba Documentação (pastas, documentos avulsos e ART, situação do vaso no portal; banco do portal 006). W2 (S345): o portal tem endereço, o link do primeiro acesso sai. W1 (S342, issue 437 parte 3): publicar, retirar, acessos do cliente, link do primeiro acesso e ver como o cliente (banco 221, Edge Function tapweb)
 const _CFG = window.TF_CONFIG || {};
 const SUPABASE_URL = _CFG.SUPABASE_URL || '', SUPABASE_ANON_KEY = _CFG.SUPABASE_ANON_KEY || '';
 const DEMO = !SUPABASE_URL || !SUPABASE_ANON_KEY;
@@ -273,11 +276,11 @@ function janelaLigar(v){
 
 /* ── Acessos do cliente ──────────────────────────────────────────────────── */
 const SIT_PES = { ativa:['Ativa', 'verde'], convidada:['Convite enviado', 'amarelo'], convite_vencido:['Convite venceu', 'vermelho'], sem_convite:['Falta o link', 'amarelo'], vencida:['Prazo venceu', ''], desligada:['Desligada', ''] };
-const MODULOS = { documentacao:'Documentação', agenda:'Agenda (vencimentos)' };
+const MODULOS = { documentacao:'Documentação', agenda:'Agenda (vencimentos)', acompanhamento:'Acompanhamento dos serviços', localizacao:'Localização (mapas e plantas)' };
 function veTxt(p, a){
   return p.unidades.map(u => { const x = a.unidades.find(y => y.id === u.id) || { nome:'?', setores:[] };
     return esc(x.nome) + ': ' + (u.todos ? 'todos os setores' : 'só ' + esc(x.setores.filter(s => u.setores.indexOf(s.id) >= 0).map(s => s.nome).join(', '))); }).join('<br>')
-    + '<div class="peq suave">' + esc(p.modulos.map(m => MODULOS[m] || m).join(' e ')) + '</div>';
+    + '<div class="peq suave">' + esc(p.modulos.map(m => MODULOS[m] || m).join(', ')) + '</div>';
 }
 async function telaAcessos(minha){
   const t = await rpc('tf_portal_tela', { p_os:null }); if (minha !== vez) return;
@@ -316,7 +319,7 @@ function janelaPessoa(a, p){
   Nucleo.janela.abrir(p ? 'Editar ' + p.nome : 'Nova pessoa', '<div class="form"><label class="c" for="pNome">Nome</label><input type="text" id="pNome" maxlength="120" value="' + esc(p ? p.nome : '') + '">'
     + '<label class="c" for="pEmail">E-mail (é com ele que a pessoa entra)</label><input type="email" id="pEmail" maxlength="200" value="' + esc(p ? p.email : '') + '"' + (p ? ' disabled' : '') + '>'
     + '<label class="c" for="pAte">Vale até (vazio = sem limite)</label><input type="date" id="pAte" value="' + esc(p && p.acesso_ate || '') + '">'
-    + '<fieldset><legend>O que vê</legend>' + Object.keys(MODULOS).map(m => '<label class="op"><input type="checkbox" data-mod="' + m + '"' + (!p || p.modulos.indexOf(m) >= 0 ? ' checked' : '') + '>' + MODULOS[m] + '</label>').join('') + '</fieldset>'
+    + '<fieldset><legend>O que vê</legend>' + Object.keys(MODULOS).map(m => '<label class="op"><input type="checkbox" data-mod="' + m + '"' + (!p || p.modulos.indexOf(m) >= 0 ? ' checked' : '') + '>' + MODULOS[m] + '</label>').join('') + '<p class="peq suave" style="margin:4px 0">Acompanhamento e Localização são da unidade inteira: quem vê só alguns setores não os vê.</p></fieldset>'
     + '<fieldset><legend>Unidades e setores</legend>' + a.unidades.map((u, k) => { const x = uDe(u.id), marc = p ? !!x : a.unidades.length === 1, todos = !x || x.todos;
         return '<div data-uni="' + esc(u.id) + '"><label class="op"><input type="checkbox" data-u' + (marc ? ' checked' : '') + '><b>' + esc(u.nome) + '</b></label><div class="setores"' + (marc ? '' : ' hidden') + '>'
           + '<label class="op"><input type="radio" name="u' + k + '" value="todos"' + (todos ? ' checked' : '') + '>Todos os setores (e os vasos sem setor)</label>'
@@ -355,7 +358,9 @@ async function verComo(p){
   Nucleo.janela.abrir('O que ' + p.nome + ' vê', r.eu.situacao !== 'ativo' ? '<p>Esta pessoa não vê nada: o acesso está desligado ou venceu.</p>'
     : '<p style="margin-top:0">' + plural(r.vasos.length, 'vaso', 'vasos') + '. É a mesma regra do portal, conferida agora.</p>' + r.vasos.map(v => '<details style="border-top:1px solid var(--rule);padding:8px 0"><summary><b>' + esc(v.tag) + '</b> <span class="suave">' + esc([v.nome, v.unidade, v.setor].filter(Boolean).join(' · ')) + '</span></summary>'
         + (v.vencimentos ? '<p class="peq" style="margin:6px 0">Vence: ' + (V.filter(x => v.vencimentos[x[0]]).map(x => x[1] + ' ' + dataBR(v.vencimentos[x[0]])).join(' · ') || 'sem data') + '</p>' : '')
-        + '<ul class="peq" style="margin:6px 0">' + v.documentos.map(d => '<li>' + esc(TIPOS[d.tipo] || d.tipo) + ' ' + esc(d.numero || '') + (d.revisao ? ' Rev. ' + d.revisao : '') + ' · ' + dataBR(d.data) + (DS[d.situacao] || '') + '</li>').join('') + '</ul></details>').join(''),
+        + '<ul class="peq" style="margin:6px 0">' + v.documentos.map(d => '<li>' + esc(TIPOS[d.tipo] || d.tipo) + ' ' + esc(d.numero || '') + (d.revisao ? ' Rev. ' + d.revisao : '') + ' · ' + dataBR(d.data) + (DS[d.situacao] || '') + '</li>').join('') + '</ul></details>').join('')
+      + ((r.acompanhamentos || []).length ? '<p class="peq" style="border-top:1px solid var(--rule);padding-top:8px" data-vac><b>Acompanhamento:</b> ' + r.acompanhamentos.slice(0, 10).map(x => esc(x.titulo) + ' (' + x.progresso + '%)').join(' · ') + (r.acompanhamentos.length > 10 ? ' e mais ' + (r.acompanhamentos.length - 10) : '') + '</p>' : '')
+      + ((r.locais || []).length ? '<p class="peq" data-vlo><b>Localização:</b> ' + r.locais.map(esc).join(' · ') + '</p>' : ''),
     [{ label:'Fechar', pri:true, onClick:() => Nucleo.janela.fechar() }]);
 }
 
@@ -593,18 +598,158 @@ async function historiaRec(r){
   })));
 }
 
+/* ── Acompanhamento (S354 · parte 7, AL1 a AL6): as OS vão sozinhas ao portal; aqui se vê o que foi, se esconde uma OS e se lança o serviço feito fora de OS ── */
+const SIT_AC = { andamento:['Em andamento', 'azul'], espera:['Em espera', 'amarelo'], concluido:['Concluído', 'verde'], cancelado:['Cancelada', 'vermelho'] };
+const AC = { empresa:null, filtro:'abertos', dados:null };
+const FILTROS_AC = { abertos:['Em aberto', x => ['andamento', 'espera'].indexOf(x.situacao) >= 0], encerrados:['Encerrados', x => ['concluido', 'cancelado'].indexOf(x.situacao) >= 0], escondidas:['Escondidas', x => x.oculta], todos:['Todos', () => true] };
+const btAcao = (k, id, txt) => '<button type="button" class="btn" data-' + k + '="' + esc(id) + '">' + txt + '</button>';
+const semEmpresa = titulo => '<h1>' + titulo + '</h1><div class="grupo"><p class="vazio">Nenhum cliente no portal ainda. O administrador põe o cliente na aba "Para publicar".</p></div>';
+const opcoesEmpresa = (t, atual) => t.empresas.map(e => '<option value="' + esc(e.id) + '"' + (e.id === atual ? ' selected' : '') + '>' + esc(e.nome) + '</option>').join('');
+const opcoesUnidade = (us, atual) => us.map(u => '<option value="' + esc(u.hub_id) + '"' + (u.hub_id === atual ? ' selected' : '') + '>' + esc(u.nome) + '</option>').join('');
+async function telaAcompanhamento(minha){
+  const t = await rpc('tf_portal_tela', { p_os:null }); if (minha !== vez) return;
+  E.tela = t;
+  if (!t.empresas.length){ $('corpo').innerHTML = semEmpresa('Acompanhamento no portal'); return; }
+  if (!t.empresas.some(e => e.id === AC.empresa)){ AC.empresa = t.empresas[0].id; AC.filtro = 'abertos'; }
+  $('corpo').innerHTML = '<h1>Acompanhamento no portal</h1><p class="suave" style="margin:0 0 14px">As etapas saem das tarefas da OS e chegam sozinhas ao portal, em até 5 minutos. O cliente não vê valores, nomes da equipe nem o motivo da espera.</p>'
+    + '<div class="grupo"><div class="cab"><label for="aEmp" class="suave">Empresa</label><select id="aEmp">' + opcoesEmpresa(t, AC.empresa) + '</select><label for="aFil" class="suave">Mostrar</label><select id="aFil" disabled></select>'
+    + '<div class="dir"><button type="button" class="btn pri" id="btServ" disabled>+ Serviço fora de OS</button></div></div><div id="aLista"><p class="vazio">Carregando…</p></div></div>';
+  $('aEmp').addEventListener('change', () => { AC.empresa = $('aEmp').value; AC.filtro = 'abertos'; pintar(); });
+  let r; try{ r = await ponte({ acao:'andamentos', empresa:AC.empresa }); }catch(e){ if (minha === vez) $('aLista').innerHTML = '<p class="vazio">' + esc(erroDe(e)) + '</p>'; return; }
+  if (minha !== vez) return;
+  AC.dados = r;
+  // a OS escondida não tem andamento (o cliente não a vê): só o número e o botão de mostrar
+  AC.linhas = r.os.map(o => ({ ...(o.andamento || {}), os:o, oculta:o.oculta, titulo:(o.andamento || {}).titulo || 'OS ' + o.numero, unidade_nome:o.unidade_nome }))
+    .concat(r.outros.map(x => ({ ...x, outro:true })));
+  $('aFil').innerHTML = Object.keys(FILTROS_AC).map(k => '<option value="' + k + '"' + (k === AC.filtro ? ' selected' : '') + '>' + FILTROS_AC[k][0] + ' (' + AC.linhas.filter(FILTROS_AC[k][1]).length + ')</option>').join('');
+  $('aFil').disabled = false; $('aFil').addEventListener('change', () => { AC.filtro = $('aFil').value; listarAnd(); });
+  $('btServ').disabled = !r.unidades.length; $('btServ').addEventListener('click', () => janelaServico(null));
+  listarAnd();
+}
+function etapasTxt(x){
+  const es = x.etapas || [], n = es.filter(e => e.feita).length; if (!es.length) return '—';
+  return '<b>' + Math.round(100 * n / es.length) + '%</b> <span class="peq suave">' + n + ' de ' + es.length + '</span><div class="peq">' + es.map(e => '<span style="color:var(' + (e.feita ? '--ok' : '--ink-3') + ')">' + (e.feita ? '✓ ' : '○ ') + esc(e.nome)
+    + (e.para ? ' (' + dataBR(e.para) + (e.hora ? ' às ' + esc(e.hora) : '') + ')' : '') + '</span>').join(' · ') + '</div>';
+}
+function envioTxt(o){
+  if (o.oculta) return '<span class="selo">Escondida do cliente</span>';
+  if (o.erro) return '<span class="selo vermelho">Não chegou ao portal</span><div class="peq suave">' + esc(o.erro) + ' Tenta de novo sozinho.</div>';
+  return o.no_portal && o.em_dia ? '<span class="selo verde">No portal</span><div class="peq suave">enviado em ' + diaDe(o.enviado_em) + '</div>' : '<span class="selo amarelo">Vai no próximo envio</span>';
+}
+function listarAnd(){
+  const L = AC.linhas.filter(FILTROS_AC[AC.filtro][1]), MAX = 200;
+  $('aLista').innerHTML = !L.length ? '<p class="vazio">Nada aqui.</p>'
+    : '<table><thead><tr><th scope="col">Serviço</th><th scope="col">Etapas</th><th scope="col">Situação</th><th scope="col">No portal</th><th scope="col">Ação</th></tr></thead><tbody>'
+    + L.slice(0, MAX).map(x => { const s = SIT_AC[x.situacao], o = x.os;
+      return '<tr data-and="' + esc(o ? o.os_id : x.id) + '"><th scope="row">' + esc(x.titulo) + '<div class="peq suave">' + esc([x.unidade_nome, x.descricao].filter(Boolean).join(' · ')) + '</div></th>'
+        + '<td data-r="Etapas">' + etapasTxt(x) + '</td><td>' + (s ? '<span class="selo ' + s[1] + '">' + s[0] + '</span>' : '—') + (x.encerrado_em ? '<div class="peq suave">em ' + dataBR(x.encerrado_em) + '</div>' : '') + '</td>'
+        + '<td data-r="No portal">' + (o ? envioTxt(o) : '<span class="selo verde">No portal</span><div class="peq suave">' + (x.origem === 'antigo' ? 'do TapWeb antigo' : 'lançado aqui') + '</div>') + '</td><td><div class="acoes">'
+        + (o ? (o.oculta ? btAcao('mostrar', o.os_id, 'Mostrar ao cliente') : (o.fornecimento && (o.certificados_em || (x.etapas || []).some(e => e.chave === 'certificados')) ? btAcao('cert', o.os_id, o.certificados_em ? 'Desmarcar certificados' : 'Certificados no portal') : '') + btAcao('esconder', o.os_id, 'Esconder'))
+             : (x.origem === 'manual' ? btAcao('edserv', x.id, 'Editar') : '') + btAcao('rtserv', x.id, 'Retirar')) + '</div></td></tr>'; }).join('') + '</tbody></table>'
+      + (L.length > MAX ? '<p class="vazio">Mostrando ' + MAX + ' de ' + L.length + '.</p>' : '');
+  const liga = (k, fn) => $('aLista').querySelectorAll('[data-' + k + ']').forEach(b => b.addEventListener('click', () => fn(b, AC.linhas.find(x => (x.os ? x.os.os_id : x.id) === b.dataset[k]))));
+  liga('esconder', async (b, x) => { if (await Nucleo.janela.confirmar('Esconder ' + x.titulo + '?', '<p>A OS some do Acompanhamento do cliente. Dá para mostrar de novo depois. Nada muda no TapFlow.</p>', 'Esconder do cliente', true)) await ajustarOs(b, x, { oculta:true }, 'OS escondida do cliente.'); });
+  liga('mostrar', (b, x) => ajustarOs(b, x, { oculta:false }, 'A OS volta a aparecer para o cliente.'));
+  liga('cert', (b, x) => ajustarOs(b, x, { certificados:!x.os.certificados_em }, x.os.certificados_em ? 'Etapa desmarcada.' : 'Etapa "Certificados no portal" concluída.'));
+  liga('edserv', (b, x) => janelaServico(x));
+  liga('rtserv', (b, x) => retirarDoPortal(b, x.titulo, 'O serviço some do Acompanhamento do cliente na hora.', m => ({ acao:'servico_retirar', empresa:AC.empresa, id:x.id, motivo:m })));
+}
+async function ajustarOs(btn, x, mudanca, recado){
+  await _semDuploEnvio_(btn, async () => {
+    try{ const r = await ponte({ acao:'os_ajustar', empresa:AC.empresa, os:x.os.os_id, mudanca });
+      toast(r.falhas ? 'Anotado, mas o portal não respondeu agora: o envio se repete sozinho.' : recado, r.falhas ? 'err' : 'ok'); }
+    catch(e){ toast('Não mudou: ' + erroDe(e), 'err'); }
+    await pintar();
+  });
+}
+async function retirarDoPortal(btn, nome, texto, corpo){
+  const c = await Nucleo.janela.confirmar('Retirar ' + nome + '?', '<p>' + esc(texto) + '</p><div class="form"><label class="c" for="motSai">Motivo (fica no histórico)</label><input type="text" id="motSai" maxlength="300"></div>', 'Retirar do portal', true, { campo:'motSai', obrigatorio:'Escreva o motivo.', minimo:5 });
+  if (!c) return;
+  await _semDuploEnvio_(btn, async () => {
+    try{ await ponte(corpo(c.texto)); toast('Retirado do portal.', 'ok'); }catch(e){ toast('Não retirou: ' + erroDe(e), 'err'); }
+    await pintar();
+  });
+}
+const linhaEtapa = e => '<div class="op" data-etapa><input type="checkbox" data-feita aria-label="Etapa feita"' + (e.feita ? ' checked' : '') + '><input type="text" data-nome aria-label="Nome da etapa" maxlength="60" style="flex:1 1 160px" value="' + esc(e.nome) + '">'
+  + '<input type="date" data-dia aria-label="Dia da etapa (feita em, ou marcada para)" style="width:150px;flex:none" value="' + esc((e.feita ? e.em : e.para) || '') + '"><button type="button" class="btn" data-tira aria-label="Tirar a etapa">×</button></div>';
+function janelaServico(x){
+  const es = x ? x.etapas || [] : ['Serviço combinado', 'Visita agendada', 'Serviço feito', 'Documentos no portal'].map(nome => ({ nome }));
+  Nucleo.janela.abrir(x ? 'Editar o serviço' : 'Serviço fora de OS', '<div class="form"><label class="c" for="svUni">Unidade</label><select id="svUni">' + opcoesUnidade(AC.dados.unidades, x && x.unidade) + '</select>'
+    + '<label class="c" for="svTit">Serviço (é o que o cliente lê)</label><input type="text" id="svTit" maxlength="160" value="' + esc(x ? x.titulo : '') + '">'
+    + '<label class="c" for="svDesc">Detalhe (opcional, sem valores nem nomes da equipe)</label><input type="text" id="svDesc" maxlength="300" value="' + esc(x && x.descricao || '') + '">'
+    + '<label class="c" for="svIni">Começou em</label><input type="date" id="svIni" value="' + esc(x ? x.aberto_em || '' : hojeISO()) + '">'
+    + '<label class="c" for="svSit">Situação</label><select id="svSit">' + Object.keys(SIT_AC).map(k => '<option value="' + k + '"' + (x && x.situacao === k ? ' selected' : '') + '>' + SIT_AC[k][0] + '</option>').join('') + '</select>'
+    + '<div id="svFimCx"><label class="c" for="svFim">Encerrado em</label><input type="date" id="svFim" value="' + esc(x && x.encerrado_em || '') + '"></div>'
+    + '<fieldset><legend>Etapas</legend><p class="peq suave" style="margin:4px 0">Marque as feitas. O dia é o da conclusão ou, na que falta, para quando está marcada.</p><div id="svEtapas">' + es.map(linhaEtapa).join('') + '</div><button type="button" class="btn" id="svMais">+ Etapa</button></fieldset></div>',
+    [{ label:'Cancelar', onClick:() => Nucleo.janela.fechar() }, { label:'Salvar', pri:true, onClick: async () => {
+      const etapas = [...$('svEtapas').querySelectorAll('[data-etapa]')].map(d => { const feita = d.querySelector('[data-feita]').checked, dia = d.querySelector('[data-dia]').value || null; return { nome:d.querySelector('[data-nome]').value.trim(), feita, em:feita ? dia : null, para:feita ? null : dia }; }).filter(e => e.nome);
+      const fim = ['concluido', 'cancelado'].indexOf($('svSit').value) >= 0;
+      const dados = { id:x ? x.id : null, unidade:$('svUni').value, titulo:$('svTit').value.trim(), descricao:$('svDesc').value.trim(), equipamentos:x ? x.equipamentos : null, situacao:$('svSit').value, aberto_em:$('svIni').value || null, encerrado_em:fim ? $('svFim').value || null : null, etapas };
+      const falta = dados.titulo.length < 3 ? 'Escreva o serviço.' : !etapas.length ? 'Ponha pelo menos uma etapa.' : '';
+      if (falta){ Nucleo.janela.erro(falta); return; }
+      try{ await ponte({ acao:'servico_gravar', empresa:AC.empresa, dados }); }catch(e){ Nucleo.janela.erro(erroDe(e)); return; }
+      Nucleo.janela.fechar(); toast('Serviço salvo. O cliente já o vê.', 'ok'); await pintar();
+    } }]);
+  const sit = () => { $('svFimCx').hidden = ['concluido', 'cancelado'].indexOf($('svSit').value) < 0; }; sit(); $('svSit').addEventListener('change', sit);
+  $('svMais').addEventListener('click', () => { $('svEtapas').insertAdjacentHTML('beforeend', linhaEtapa({ nome:'' })); $('svEtapas').lastElementChild.querySelector('[data-nome]').focus(); });
+  $('svEtapas').addEventListener('click', ev => { const b = ev.target.closest('[data-tira]'); if (b) b.closest('[data-etapa]').remove(); });
+}
+
+/* ── Localização (S354 · AL8): os locais da unidade, com o link do mapa, a planta e os vasos ── */
+const LO = { empresa:null, dados:null };
+async function telaLocalizacao(minha){
+  const t = await rpc('tf_portal_tela', { p_os:null }); if (minha !== vez) return;
+  E.tela = t;
+  if (!t.empresas.length){ $('corpo').innerHTML = semEmpresa('Localização no portal'); return; }
+  if (!t.empresas.some(e => e.id === LO.empresa)) LO.empresa = t.empresas[0].id;
+  $('corpo').innerHTML = '<h1>Localização no portal</h1><p class="suave" style="margin:0 0 14px">Os locais que o cliente vê, com o link do mapa, a planta e os vasos de cada um. O vaso com GPS da coleta ganha sozinho o "Abrir no mapa" na ficha dele.</p>'
+    + '<div class="grupo"><div class="cab"><label for="lEmp" class="suave">Empresa</label><select id="lEmp">' + opcoesEmpresa(t, LO.empresa) + '</select><div class="dir"><button type="button" class="btn pri" id="btLocal" disabled>+ Novo local</button></div></div><div id="lLista"><p class="vazio">Carregando…</p></div></div>';
+  $('lEmp').addEventListener('change', () => { LO.empresa = $('lEmp').value; pintar(); });
+  let r; try{ r = await ponte({ acao:'locais', empresa:LO.empresa }); }catch(e){ if (minha === vez) $('lLista').innerHTML = '<p class="vazio">' + esc(erroDe(e)) + '</p>'; return; }
+  if (minha !== vez) return;
+  LO.dados = r; $('btLocal').disabled = !r.unidades.length; $('btLocal').addEventListener('click', () => janelaLocal(null));
+  const tag = id => (r.vasos.find(v => v.id === id) || {}).tag;
+  $('lLista').innerHTML = !r.locais.length ? '<p class="vazio">Nenhum local nesta empresa ainda.</p>'
+    : '<table><thead><tr><th scope="col">Local</th><th scope="col">Mapa</th><th scope="col">Planta</th><th scope="col">Vasos</th><th scope="col">Ação</th></tr></thead><tbody>'
+    + r.locais.map(l => '<tr data-local="' + esc(l.id) + '"><th scope="row">' + esc(l.nome) + '<div class="peq suave">' + esc(l.unidade_nome) + '</div></th><td data-r="Mapa">' + (l.link ? '<a href="' + esc(l.link) + '" target="_blank" rel="noopener noreferrer">Abrir no mapa</a>' : '<span class="suave">sem link</span>') + '</td>'
+      + '<td data-r="Planta">' + (l.arquivo_nome ? esc(l.arquivo_nome) : '<span class="suave">sem planta</span>') + '</td><td data-r="Vasos">' + (l.vasos.length ? esc(l.vasos.map(tag).filter(Boolean).sort().join(', ')) : '<span class="suave">nenhum</span>') + '</td>'
+      + '<td><div class="acoes">' + btAcao('edloc', l.id, 'Editar') + btAcao('rtloc', l.id, 'Retirar') + '</div></td></tr>').join('') + '</tbody></table>';
+  const de = id => r.locais.find(l => l.id === id);
+  $('lLista').querySelectorAll('[data-edloc]').forEach(b => b.addEventListener('click', () => janelaLocal(de(b.dataset.edloc))));
+  $('lLista').querySelectorAll('[data-rtloc]').forEach(b => b.addEventListener('click', () => { const l = de(b.dataset.rtloc);
+    return retirarDoPortal(b, l.nome, 'O local e a planta somem para o cliente na hora. Os vasos continuam no portal.', m => ({ acao:'local_retirar', empresa:LO.empresa, id:l.id, motivo:m })); }));
+}
+function janelaLocal(l){
+  const r = LO.dados, marcados = new Set(l ? l.vasos : []);
+  Nucleo.janela.abrir(l ? 'Editar o local' : 'Novo local', '<div class="form"><label class="c" for="loUni">Unidade</label><select id="loUni">' + opcoesUnidade(r.unidades, l && l.unidade) + '</select>'
+    + '<label class="c" for="loNome">Nome do local</label><input type="text" id="loNome" maxlength="120" value="' + esc(l ? l.nome : '') + '">'
+    + '<label class="c" for="loLink">Link do mapa (no Google Maps: Compartilhar, Copiar link)</label><input type="text" inputmode="url" id="loLink" maxlength="1000" placeholder="https://" value="' + esc(l && l.link || '') + '">'
+    + '<label class="c" for="loArq">' + (l && l.arquivo_nome ? 'Trocar a planta (vazio = fica ' + esc(l.arquivo_nome) + ')' : 'Planta (opcional: PDF, JPG ou PNG, até 10 MB)') + '</label><input type="file" id="loArq" accept="application/pdf,image/jpeg,image/png,.pdf,.jpg,.jpeg,.png">'
+    + (l && l.arquivo_nome ? '<label class="op"><input type="checkbox" id="loTira">Tirar a planta</label>' : '') + '<fieldset><legend>Vasos deste local</legend><div id="loVasos" style="max-height:240px;overflow:auto"></div></fieldset></div>',
+    [{ label:'Cancelar', onClick:() => Nucleo.janela.fechar() }, { label:'Salvar', pri:true, onClick: async () => {
+      const arq = $('loArq').files[0], dados = { id:l ? l.id : null, unidade:$('loUni').value, nome:$('loNome').value.trim(), link:$('loLink').value.trim() || null, vasos:[...$('loVasos').querySelectorAll('input:checked')].map(i => i.value), tirar_planta:!!($('loTira') && $('loTira').checked) };
+      const falta = !dados.nome ? 'Dê um nome ao local.' : dados.link && !/^https:\/\/[^\s<>"]+$/.test(dados.link) ? 'O link do mapa precisa começar com https://' : arq && arq.size > PDF_MAX ? 'A planta passa de 10 MB. Diminua o arquivo e tente de novo.' : '';
+      if (falta){ Nucleo.janela.erro(falta); return; }
+      try{ await ponte({ acao:'local_gravar', empresa:LO.empresa, dados, arquivo:arq ? await lerPdf(arq) : null, arquivo_nome:arq ? arq.name : null }); }catch(e){ Nucleo.janela.erro(erroDe(e)); return; }
+      Nucleo.janela.fechar(); toast('Local salvo. O cliente já o vê.', 'ok'); await pintar();
+    } }]);
+  const vasos = () => { const vs = r.vasos.filter(v => v.unidade === $('loUni').value);
+    $('loVasos').innerHTML = vs.length ? vs.map(v => '<label class="op"><input type="checkbox" value="' + esc(v.id) + '"' + (marcados.has(v.id) ? ' checked' : '') + '><span>' + esc(v.tag) + ' <span class="peq suave">' + esc([v.nome, v.setor].filter(Boolean).join(' · ')) + '</span></span></label>').join('') : '<p class="peq suave">Nenhum vaso desta unidade no portal ainda.</p>'; };
+  vasos(); $('loUni').addEventListener('change', vasos);
+}
+
 /* ── caminho e início ────────────────────────────────────────────────────── */
 async function pintar(){
   const minha = ++vez;
   document.querySelectorAll('.abas button').forEach(b => b.setAttribute('aria-selected', String(b.dataset.aba === E.aba)));
   mostrarDesligado();
-  try{ await { publicar:telaPublicar, portal:telaPortal, acessos:telaAcessos, documentacao:telaDocumentacao, recomendacoes:telaRecomendacoes }[E.aba](minha); }
+  try{ await { publicar:telaPublicar, portal:telaPortal, acessos:telaAcessos, documentacao:telaDocumentacao, recomendacoes:telaRecomendacoes, acompanhamento:telaAcompanhamento, localizacao:telaLocalizacao }[E.aba](minha); }
   catch(e){ if (minha === vez) $('corpo').innerHTML = '<div class="aviso erro">' + esc(erroDe(e)) + ' <button type="button" class="btn" id="btDeNovo">Tentar de novo</button></div>', $('btDeNovo').addEventListener('click', pintar); }
 }
 function lerEndereco(){
   const h = new URLSearchParams(location.hash.slice(1)), id = k => /^[0-9a-f-]{36}$/i.test(h.get(k) || '') ? h.get(k) : null;
   E.os = id('os'); if (id('empresa')){ E.empresa = id('empresa'); E.aba = 'acessos'; }
-  else E.aba = ['portal', 'acessos', 'documentacao', 'recomendacoes'].indexOf(h.get('aba')) >= 0 ? h.get('aba') : 'publicar';
+  else E.aba = ['portal', 'acessos', 'documentacao', 'recomendacoes', 'acompanhamento', 'localizacao'].indexOf(h.get('aba')) >= 0 ? h.get('aba') : 'publicar';
 }
 document.querySelectorAll('.abas button').forEach(b => b.addEventListener('click', () => {
   const novo = b.dataset.aba === 'publicar' ? '' : 'aba=' + b.dataset.aba;
