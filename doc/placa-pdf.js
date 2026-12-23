@@ -12,7 +12,7 @@
    Modelos (os dois primeiros da issue 8):
      · 'vaso'  — uma câmara, uma PMTA;
      · '2pmta' — duas PMTA: vácuo (interna e externa) ou duas câmaras (casco e tubo).
-     · 'caldeira' — P5 (S352 · issue 276, CA10): os campos da NR-13 13.4.1.3 e os da placa de caldeira que a Engetap já usava.
+     · 'caldeira' — P5 (S352 · issue 276, CA10): os campos da NR-13 13.4.1.3 e os da placa de caldeira que a inspetora já usava.
    Tanque/tubulação ficam para depois: modelo() devolve o motivo.
 
    As pressões chegam em MPa (regra 4 do TapDoc) e saem na placa em kgf/cm², como no modelo de hoje. */
