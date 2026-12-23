@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>TapRH 36 · Recursos Humanos</title>
+<title>TapRH 37 · Recursos Humanos</title>
 <meta name="theme-color" content="#1B6FA9">
 <!-- o ícone da aba: o "E" da Engetap dentro do arquivo (SVG), aparece em qualquer pasta; o app instalado usa os PNG de field/icons/ -->
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 512 512%22%3E%3Crect width=%22512%22 height=%22512%22 rx=%22104%22 fill=%22%231B6FA9%22/%3E%3Cg transform=%22translate(0,512) scale(1,-1) translate(256,256.5) scale(1.3) translate(-256,-256.5)%22 fill=%22%23fff%22 stroke=%22%23fff%22 stroke-width=%2222%22 stroke-linejoin=%22round%22 stroke-linecap=%22round%22%3E%3Cpath d=%22M117 414 l-1 0 0 -121 0 -120 19 0 19 0 0 -37 0 -38 121 0 121 0 -45 45 -44 45 -69 0 -69 0 0 12 0 11 90 0 89 0 0 1 0 1 -44 44 -45 44 -45 0 -45 0 0 12 0 11 99 0 99 0 0 1 0 0 -45 45 -44 45 -81 0 -80 0 0 -1z m184 -44 l30 -29 0 -1 0 -1 -88 0 -89 0 0 -75 0 -76 -11 0 -12 0 0 105 0 106 1 0 0 1 70 0 69 0 30 -30z m-19 -113 l30 -29 0 -1 0 -1 -67 0 -67 0 0 30 0 30 1 0 0 1 37 0 36 0 30 -30z m47 -114 l30 -29 0 -1 0 0 -95 0 -95 0 0 30 0 30 65 0 66 0 29 -30z%22/%3E%3C/g%3E%3C/svg%3E">
@@ -1165,7 +1165,8 @@ const _CFG = window.TF_CONFIG || {};
 const SUPABASE_URL      = _CFG.SUPABASE_URL || '';
 const SUPABASE_ANON_KEY = _CFG.SUPABASE_ANON_KEY || '';
 const DEMO = !SUPABASE_URL || !SUPABASE_ANON_KEY;
-const APP_VERSION = 'RH36';   // TapRH 36 (S320): issue 396 (a batida sem internet diz que vale a hora do toque: legenda da tela, do PDF do espelho e o detalhe do dia, com a hora da chegada ao servidor marcada "não conta")
+const APP_VERSION = 'RH37';   // TapRH 37 (S357): issues 465 (o fechamento do ponto sem prazo de assinatura: "liberado · falta assinar" até a pessoa assinar; 122) e 466 (o banco negativo na planilha do contador)
+// const APP_VERSION = 'RH36';   // TapRH 36 (S320): issue 396 (a batida sem internet diz que vale a hora do toque: legenda da tela, do PDF do espelho e o detalhe do dia, com a hora da chegada ao servidor marcada "não conta")
 // const APP_VERSION = 'RH35';   // TapRH 35 (S308): issue 367 (o aviso de devolução e as notas falam da "Minha área" (S298) e da digital ou PIN; o link abre field/#minha)
 // const APP_VERSION = 'RH34';   // TapRH 34 (S306): issue 352 (Ausências › "+ Folga para vários": a mesma folga, o dia inteiro ou parte do dia, para várias pessoas de uma vez; diz quem entrou e quem foi recusado)
 // const APP_VERSION = 'RH33';   // TapRH 33 (S300): issue 354 (a folga "por conta da empresa" nas Ausências: não desconta do banco; o espelho escreve "folga (por conta da empresa)" e "folga (compensatória)")
@@ -5687,11 +5688,12 @@ function ptGovConferir(p, tipo, s){
 // ════════════════════════════════════════════════════════════════════════════
 // RH5 · FECHAMENTO DO MÊS (Ponto Etapa 2B, 607) — P4 com o limite do IR, P5, P25, P32, P35
 // 1) o funcionário diz a intenção até o 2º dia útil; 2) o resumo vai ao contador; 3) o escritório lança
-// as horas pagas e libera até o 4º dia útil (o mês congela e trava); 4) o funcionário assina até o 5º dia útil
+// as horas pagas e libera até o 4º dia útil (o mês congela e trava); 4) o funcionário assina, sem prazo (122, issue 465)
 // (ou "Discordo"); o Fernando assina pela empresa. O PDF assinado é montado aqui sem as rubricas; elas entram no servidor (carimbar, R22).
 // ════════════════════════════════════════════════════════════════════════════
 const PT_FST = { em_andamento: ['mês em andamento', ''], aberto: ['aguardando o lançamento', 'aviso'], para_assinar: ['liberado · falta assinar', 'aviso'],
-  assinado: ['assinado', 'ok'], fechado_sem_assinatura: ['fechou sem a assinatura', 'crit'], contestado: ['fechou contestado', 'crit'] };
+  assinado: ['assinado', 'ok'], fechado_sem_assinatura: ['liberado · falta assinar', 'aviso'], contestado: ['contestado · falta assinar', 'crit'] };   // 'fechado_sem_assinatura' só existe em linha antiga (antes da 122)
+const ptFaltaAssinar = p => ['para_assinar', 'fechado_sem_assinatura', 'contestado'].includes(p.situacao) && !p.assinado_em;
 const PT_INT = { banco: 'tudo no banco', limite_ir: 'em dinheiro até o limite do IR', horas: 'em dinheiro: ' };
 const ptDataBR = iso => iso ? String(iso).slice(8, 10) + '/' + String(iso).slice(5, 7) : '—';
 function ptMesesFech(inicio){
@@ -5705,7 +5707,7 @@ function ptMesesFech(inicio){
 function ptIntencaoEscritorio(p, Z, corpo){
   if (!p) return;
   const ini = p.intencao || 'banco', iniMin = p.intencao === 'horas' ? Number(p.intencao_min) || 0 : 0, nome1 = p.nome.split(' ')[0];
-  const liberado = p.situacao === 'para_assinar';
+  const liberado = ptFaltaAssinar(p);
   const op = (v, rot) => '<label class="ptCampo" style="display:block"><input type="radio" name="pfIeT" value="' + v + '"' + (ini === v ? ' checked' : '') + '> ' + esc(rot) + '</label>';
   abrirModal('Escolha combinada · ' + p.nome,
     '<p>O que você combinou com ' + esc(nome1) + ' sobre as horas a mais de ' + esc(ptMesRot(PT.fmes)) + '? Fica registrado que foi lançado pelo escritório.</p>'
@@ -5739,8 +5741,8 @@ async function ptFechamento(corpo){
   const meses = ptMesesFech(PAR.calculo_inicio);
   if (!meses.length){
     corpo.innerHTML = '<div class="vazio2"><b>O primeiro fechamento é o de novembro de 2026</b><p>A partir de 1º de dezembro, aqui aparecem a intenção de cada um, '
-      + 'o resumo para o contador, as horas pagas, as assinaturas e o “Discordo”. Prazos de novembro: intenção até 02/12, horas pagas até 04/12, '
-      + 'assinatura até 08/12 (07/12 é a Imaculada Conceição).</p></div><div id="ptFolgasEsc"></div>';
+      + 'o resumo para o contador, as horas pagas, as assinaturas e o “Discordo”. Prazos de novembro: intenção até 02/12, horas pagas até 04/12; '
+      + 'a assinatura não tem prazo.</p></div><div id="ptFolgasEsc"></div>';
     return ptFolgasEsc(document.getElementById('ptFolgasEsc'));
   }
   if (!PT.fmes || !meses.includes(PT.fmes)) PT.fmes = meses[0];
@@ -5761,8 +5763,8 @@ async function ptFechamento(corpo){
     + (abertos ? '<button class="btn" type="button" id="pfTodos">Liberar os ' + abertos + ' que faltam (vale a intenção)</button>' : '')
     + (L.signatario && semEmpresa.length ? '<button class="btn pri" type="button" id="pfEmp">Assinar pela empresa (' + semEmpresa.length + ')</button>' : '') + '</div>'
     + '<p class="nota">Prazos: intenção do funcionário até <b>' + ptDataBR(Z.intencao_ate) + '</b> · resumo para o contador no 2º dia útil (' + ptDataBR(Z.resumo_em) + ') · '
-    + 'horas pagas lançadas até <b>' + ptDataBR(Z.pagas_ate) + '</b> (sem lançamento, vale a intenção e o mês libera sozinho, menos “até o limite do IR”, que espera o número do contador) · assinatura até <b>' + ptDataBR(Z.assinar_ate)
-    + '</b> (5º dia útil). Liberar congela o mês: as batidas e os ajustes dele travam até alguém reabrir. Quem assina pela empresa: <b>' + esc(L.signatario_nome || '—') + '</b>. '
+    + 'horas pagas lançadas até <b>' + ptDataBR(Z.pagas_ate) + '</b> (sem lançamento, vale a intenção e o mês libera sozinho, menos “até o limite do IR”, que espera o número do contador) · a assinatura não tem prazo. '
+    + 'Liberar congela o mês: as batidas e os ajustes dele travam até alguém reabrir. Quem assina pela empresa: <b>' + esc(L.signatario_nome || '—') + '</b>. '
     + 'O sistema não guarda salário nem calcula IR: quantas horas pagar é do contador. Lote vencido é pago com 50% mesmo acima do limite.</p>'
     + '<div class="rhfdWrap"><table class="tbl ptTab ptFech"><thead><tr><th>Pessoa</th><th>Situação</th><th class="num">Banco no fim do mês</th><th>Intenção</th>'
     + '<th>Horas pagas do banco</th><th>Assinaturas</th><th></th></tr></thead><tbody>';
@@ -5770,7 +5772,7 @@ async function ptFechamento(corpo){
     const st = PT_FST[p.situacao] || [p.situacao, ''], C = p.calculo || {}, M = p.mes || {};
     const intTxt = !p.acordo ? '<span class="ptSem">sem acordo</span>' : p.intencao ? esc(PT_INT[p.intencao] + (p.intencao === 'horas' ? ptHm(p.intencao_min) : ''))
       : '<span class="ptSem">' + (hoje <= Z.intencao_ate ? 'ainda não escolheu' : 'não escolheu: banco') + '</span>';
-    const ieQ = p.intencao && IE[p.usuario_id], podeIE = p.acordo && (p.situacao === 'aberto' || (p.situacao === 'para_assinar' && !p.assinado_em));
+    const ieQ = p.intencao && IE[p.usuario_id], podeIE = p.acordo && (p.situacao === 'aberto' || ptFaltaAssinar(p));
     const intCel = intTxt + (ieQ ? '<br><small>combinado com o escritório · ' + esc(ieQ.por) + '</small>' : '')
       + (podeIE ? '<br><button class="btn mini" type="button" data-ie="' + esc(p.usuario_id) + '">Lançar a escolha combinada</button>' : '');
     // RH15 · issue 139: quantidade de horas (sem o teto de 23:59 do campo de hora); vazio nunca vira 0
@@ -5792,11 +5794,11 @@ async function ptFechamento(corpo){
       Number(p.extra100_anteriores_min) ? 'inclui 100% de mês anterior: ' + ptHm(p.extra100_anteriores_min) + ' (folga não tirada depois de liberar)' : '',
       Number(p.dias_impares) ? p.dias_impares + (Number(p.dias_impares) === 1 ? ' dia' : ' dias') + ' com batida faltando' : ''].filter(Boolean).join(' · ');
     const ass = ['aberto', 'em_andamento'].includes(p.situacao) ? '—'
-      : (p.assinado_em ? '✓ funcionário ' + ptDataBR(String(p.assinado_em).slice(0, 10)) + ' (' + (p.assinado_metodo === 'digital' ? 'digital' : 'PIN') + (p.assinado_tarde ? ', depois do prazo' : '') + ')' : '<span class="ptSem">funcionário não assinou</span>')
+      : (p.assinado_em ? '✓ funcionário ' + ptDataBR(String(p.assinado_em).slice(0, 10)) + ' (' + (p.assinado_metodo === 'digital' ? 'digital' : 'PIN') + ')' : '<span class="ptSem">funcionário não assinou</span>')
         + '<br>' + (p.empresa_em ? '✓ empresa ' + ptDataBR(String(p.empresa_em).slice(0, 10)) : '<span class="ptSem">empresa não assinou</span>');
     const acoes = [];
     if (p.situacao === 'aberto' && hoje <= Z.intencao_ate && p.acordo && !p.intencao) acoes.push('<button class="btn mini" type="button" data-cob="' + esc(p.usuario_id) + '" data-t="intencao">Cobrar pelo WhatsApp</button>');
-    if (['para_assinar', 'fechado_sem_assinatura', 'contestado'].includes(p.situacao) && !p.assinado_em) acoes.push('<button class="btn mini" type="button" data-cob="' + esc(p.usuario_id) + '" data-t="assinatura">Cobrar pelo WhatsApp' + (p.cobrancas ? ' (' + p.cobrancas + ')' : '') + '</button>');
+    if (ptFaltaAssinar(p)) acoes.push('<button class="btn mini" type="button" data-cob="' + esc(p.usuario_id) + '" data-t="assinatura">Cobrar pelo WhatsApp' + (p.cobrancas ? ' (' + p.cobrancas + ')' : '') + '</button>');
     if (!['aberto', 'em_andamento'].includes(p.situacao)) acoes.push('<button class="btn mini" type="button" data-pdfa="' + esc(p.usuario_id) + '">PDF assinado</button>', '<button class="btn mini" type="button" data-reab="' + esc(p.usuario_id) + '">Reabrir</button>');
     h += '<tr><td><b>' + esc(p.nome) + '</b>' + (p.funcao ? '<br><small>' + esc(p.funcao) + '</small>' : '') + '</td>'
       + '<td><span class="ptSit ' + st[1] + '">' + esc(st[0]) + '</span></td>'
@@ -5839,7 +5841,7 @@ async function ptFechamento(corpo){
     abrirModal((escolha ? 'Valer a escolha · ' : zero ? 'Liberar · ' : 'Lançar e liberar · ') + p.nome, '<p>'
       + (iH && !escolha ? 'Pagar <b>' + ptHm(min) + '</b> de <b>' + ptHm(dispo) + '</b> do banco (o que o contador pagou). Saem dos lotes mais antigos. ' : '')
       + (escolha ? 'Vale a escolha de ' + esc(p.nome.split(' ')[0]) + ': <b>' + esc(intTxt) + '</b>' + (p.intencao === 'horas' ? ' (até o que houver no banco)' : '') + '. ' : '')
-      + 'Depois de liberar, o mês congela: ' + esc(p.nome.split(' ')[0]) + ' confere e assina no celular até ' + ptDataBR(Z.assinar_ate) + ', e os ajustes do mês travam.</p>'
+      + 'Depois de liberar, o mês congela: ' + esc(p.nome.split(' ')[0]) + ' confere e assina no celular, e os ajustes do mês travam.</p>'
       + (imp ? '<p class="ptMenos"><b>' + imp + (imp === 1 ? ' dia está' : ' dias estão') + ' com batida faltando.</b> Enquanto o ajuste não é aprovado, cada um entra no banco com a carga do dia a menos. Liberar mesmo assim?</p>' : ''),
       [{ label: 'Cancelar', onClick: fecharModal }, { label: escolha ? 'Valer a escolha e liberar' : zero ? 'Liberar' : 'Lançar e liberar', pri: true, onClick: async () => {
         try{
@@ -5963,7 +5965,8 @@ async function ptResumoContador(tipo){
   const mes = PT.fmes.slice(0, 7), nome = 'Resumo do ponto para o contador ' + mes;
   if (tipo === 'csv'){
     const linhas = [PT_RES_COL.map(c => c[1])].concat((R.pessoas || []).map(p => PT_RES_COL.map(c => val(p, c[0]))));
-    const csv = '﻿' + linhas.map(l => l.map(v => '"' + String(v).replace(/"/g, '""') + '"').join(';')).join('\r\n');
+    // RH37 (issue 466): "-162:27" o Excel lê como conta (#VALOR! ou 0); com o sinal "−" (U+2212) fica texto, igual à tela
+    const csv = '﻿' + linhas.map(l => l.map(v => '"' + String(v).replace(/^-(?=\d+:\d\d$)/, '−').replace(/"/g, '""') + '"').join(';')).join('\r\n');
     const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' })); a.download = nome + '.csv';
     document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 4000); return;
   }
@@ -6034,7 +6037,7 @@ async function ptFechPdf(p){
         fontSize: 8, lineHeight: 1.3 } ]
       .concat((D.contestacoes || []).length ? [{ text: 'DISCORDO', bold: true, fontSize: 8.5, color: '#B42318', margin: [0, 10, 0, 2] }]
         .concat(D.contestacoes.map(c => ({ text: '“' + c.texto + '” (' + dataBR(String(c.em).slice(0, 10)) + ')' + (c.resposta ? '\nResposta' + (c.por ? ' de ' + c.por : '') + ': “' + c.resposta + '”' : '\nSem resposta.'), fontSize: 7.5, margin: [0, 0, 0, 4] }))) : [])
-      .concat([{ columns: [assin('TFCARIMBOFUNC', !!D.assinado_em, P0.nome_completo || p.nome, 'Funcionário', D.assinado_em && D.assinado_tarde ? 'depois do prazo' : ''),
+      .concat([{ columns: [assin('TFCARIMBOFUNC', !!D.assinado_em, P0.nome_completo || p.nome, 'Funcionário'),
           assin('TFCARIMBOEMP', !!D.empresa_em, cfgE.empresa_nome || 'Engetap', 'Empresa' + (D.empresa_nome ? ' · ' + D.empresa_nome : ''), '')],
           columnGap: 50, margin: [0, 26, 0, 0], unbreakable: true },
         { text: 'Código de conferência do mês congelado (SHA-256): ' + (D.codigo || ''), fontSize: 6, color: '#6B7780', margin: [0, 12, 0, 0] },
@@ -6109,7 +6112,7 @@ async function ptSaude(corpo){
     + '<th>Mais de 10h (sem motivo)</th><th>Espelho de ' + esc(ptMesRot(ant).split(' ')[0].toLowerCase()) + '</th><th>Regra do almoço</th><th></th></tr></thead><tbody>'
     + (L.length ? L.map(p => { const s = p.saude, a = s.almoco, e = s.esquecidas, m = s.mais10h, E = s.espelho || {}, D = s.degrau || {}, et = PT_ETAPA[D.etapa] || [D.etapa, ''];
         const cor = k => PT_CORS[k] || PT_CORS.verde, pct = Math.min(100, Math.round(100 * (a.n || 0) / Math.max(1, p.dias_uteis || 1)));
-        const ESP = { assinado: 'assinado', para_assinar: 'falta assinar', aberto: 'em fechamento', fechado_sem_assinatura: 'sem assinatura', contestado: 'contestado', sem: '—' };
+        const ESP = { assinado: 'assinado', para_assinar: 'falta assinar', aberto: 'em fechamento', fechado_sem_assinatura: 'falta assinar', contestado: 'contestado', sem: '—' };
         const acoes = [];
         if (D.advertencia && D.advertencia.situacao === 'sugerida') acoes.push('<button class="btn mini pri" type="button" data-termo="' + esc(D.advertencia.id) + '">Decidir advertência</button>');
         else if (D.advertencia) acoes.push('<button class="btn mini" type="button" data-termo="' + esc(D.advertencia.id) + '">Ver advertência</button>');
@@ -6138,7 +6141,7 @@ async function ptSaude(corpo){
     + '<p><b>Almoço menor que 1h</b> (jornada acima de 6h): até ' + (S0.almoco || [2, 4])[0] + ' em dia · até ' + (S0.almoco || [2, 4])[1] + ' atenção · acima, fora da regra. De 55 a 59 min é “quase”: aparece, mas não conta (TST Tema 14). Justificativa aceita tira o dia; aguardando, não conta até a decisão; recusada, conta.</p>'
     + '<p><b>Esqueceu de bater</b>: até ' + (S0.esquecidas || [2, 5])[0] + ' em dia · até ' + (S0.esquecidas || [2, 5])[1] + ' atenção. Conta o pedido “esqueci” e o dia com batida faltando sem pedido.</p>'
     + '<p><b>Mais de 10h no dia</b>: até ' + (S0.mais10h || [1, 2])[0] + ' em dia · até ' + (S0.mais10h || [1, 2])[1] + ' atenção. Só os sem motivo de serviço inadiável (art. 61); o celular pede o motivo. Acima de 12h vira aviso vermelho.</p>'
-    + '<p><b>A cor da pessoa</b> é a pior das três; espelho do mês anterior sem assinatura depois do 5º dia útil deixa em atenção. Os limites ficam em Parâmetros.</p>'
+    + '<p><b>A cor da pessoa</b> é a pior das três. Os limites ficam em Parâmetros.</p>'
     + '<p><b>Regra do almoço</b>: 3ª vez = aviso; 5ª vez = termo de ciência automático no celular (só com a orientação escrita assinada); se repetir no mês seguinte, o sistema prepara a advertência e você decide. Suspensão e justa causa nunca são automáticas.</p></div>';
   corpo.innerHTML = h;
   document.getElementById('psMes').addEventListener('change', ev => { PT.smes = ev.target.value; ptSaude(corpo); });
