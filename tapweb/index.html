@@ -13,7 +13,8 @@
      "Acessos do cliente" (pessoas, unidades, setores, prazo, link do primeiro acesso, ver como o cliente).
      O que está pronto vem do banco do TapHub (tf_portal_tela). Tudo o que mexe no portal passa pela Edge Function
      "tapweb": o portal tem banco próprio e a chave dele nunca chega aqui. Abre para quem tem o TapDoc.
-     #os=<id> mostra só uma OS (o botão do TapDoc) · #empresa=<id> abre os acessos dela. -->
+     "TapWeb antigo" (S356): o cliente e os vasos de cá ligados aos que a importação pôs no portal.
+     #os=<id> mostra só uma OS (o botão do TapDoc) · #empresa=<id> abre os acessos dela · #aba=antigo&cliente=<id> confere um cliente e os vasos dele. -->
 <link rel="stylesheet" href="../nucleo/nucleo.css?v=N18">
 <script src="../nucleo/config.js?v=N18"></script>
 <script src="../nucleo/nucleo.js?v=N18"></script>
@@ -104,6 +105,7 @@ input[type=checkbox],input[type=radio]{width:18px;height:18px;accent-color:var(-
       <button type="button" role="tab" data-aba="recomendacoes">Recomendações</button>
       <button type="button" role="tab" data-aba="acompanhamento">Acompanhamento</button>
       <button type="button" role="tab" data-aba="localizacao">Localização</button>
+      <button type="button" role="tab" data-aba="antigo">TapWeb antigo</button>
     </div>
     <div id="avisoPortal" class="aviso lembra" hidden></div>
     <section id="corpo" aria-live="polite"><p class="suave">Carregando…</p></section>
@@ -111,7 +113,8 @@ input[type=checkbox],input[type=radio]{width:18px;height:18px;accent-color:var(-
 </main>
 <script>
 'use strict';
-const APP_VERSION = 'W5';   // W5 (S354, issue 437 parte 7): as abas Acompanhamento (as OS vão sozinhas ao portal, esconder, certificados, serviço fora de OS) e Localização (locais, mapa, planta e vasos), e os dois em "O que vê" (bancos 225 e portal 008).
+const APP_VERSION = 'W6';   // W6 (S356, issue 437): a aba "TapWeb antigo" liga os clientes e os vasos aos que vieram da importação (o certo o sistema liga sozinho; a dúvida é da equipe) e "Pôr este cliente no portal" passa pela ponte, que não deixa criar outro igual (banco 224, portal 009)
+//W5 (S354, issue 437 parte 7): as abas Acompanhamento (as OS vão sozinhas ao portal, esconder, certificados, serviço fora de OS) e Localização (locais, mapa, planta e vasos), e os dois em "O que vê" (bancos 225 e portal 008).
 //W4 (S353, issue 437 parte 6): as recomendações do laudo vão ao publicar (com o tipo confirmado pelo PLH, banco 223) e a aba Recomendações: o que o cliente fez, a história, a foto da baixa e a recomendação avulsa (banco do portal 007). W3 (S351, issue 437 parte 4): aba Documentação (pastas, documentos avulsos e ART, situação do vaso no portal; banco do portal 006). W2 (S345): o portal tem endereço, o link do primeiro acesso sai. W1 (S342, issue 437 parte 3): publicar, retirar, acessos do cliente, link do primeiro acesso e ver como o cliente (banco 221, Edge Function tapweb)
 const _CFG = window.TF_CONFIG || {};
 const SUPABASE_URL = _CFG.SUPABASE_URL || '', SUPABASE_ANON_KEY = _CFG.SUPABASE_ANON_KEY || '';
@@ -209,7 +212,7 @@ async function telaPublicar(minha){
     b.textContent = m.length ? 'Publicar ' + plural(m.length, 'vaso', 'vasos') + ' (' + plural(p, 'PDF', 'PDFs') + ')' : 'Escolha os vasos'; b.disabled = !m.length || E.desligado; };
   $('corpo').querySelectorAll('.grupo').forEach(cx => { rotulo(cx); cx.addEventListener('change', () => rotulo(cx)); });
   $('corpo').querySelectorAll('[data-pubg]').forEach(b => b.addEventListener('click', () => { const cx = b.closest('.grupo'); return publicar(b, marcados(cx), cx.querySelector('[data-anda]')); }));
-  $('corpo').querySelectorAll('[data-ligar]').forEach(b => b.addEventListener('click', () => janelaLigar(doGrupo(b.dataset.ligar)[0])));
+  $('corpo').querySelectorAll('[data-ligar]').forEach(b => b.addEventListener('click', () => _semDuploEnvio_(b, () => porNoPortal(doGrupo(b.dataset.ligar)[0]))));
   // quantas pessoas vão ver (também é aqui que se descobre se o portal já está ligado)
   for (const emp of [...new Set(vs.filter(v => v.ligado).map(v => v.empresa_id))].slice(0, 4)){
     let a; try{ a = await ponte({ acao:'acessos', empresa:emp }); }catch(e){ if (E.desligado){ $('corpo').querySelectorAll('.grupo').forEach(rotulo); } break; }
@@ -258,17 +261,32 @@ async function retirar(btn, v){
     await pintar();
   });
 }
-/** O admin põe o cliente no portal: o nome que ele vai ler e se é filial de uma empresa que já está lá. */
-function janelaLigar(v){
+/** Antes de pôr: o cliente já pode ter vindo do TapWeb antigo. O certo se usa sozinho; a dúvida vai para a aba "TapWeb antigo". */
+async function porNoPortal(v){
+  let l; try{ l = await ponte({ acao:'ligacao', cliente:v.cliente_id }); }catch(e){ toast(erroDe(e), 'err'); return; }
+  const certa = l.ligada || l.candidatas.find(x => x.nivel === 'certa');
+  if (certa || l.nova || !l.candidatas.some(x => x.nivel !== 'outro')){ janelaLigar(v, certa || null); return; }
+  if (await Nucleo.janela.confirmar('Este cliente pode já estar no portal', '<p>O TapWeb antigo tem unidade parecida com <b>' + esc(v.cliente) + '</b>. Confira antes, para não criar o cliente duas vezes nem misturar com outro.</p>', 'Conferir agora'))
+    location.hash = 'aba=antigo&cliente=' + v.cliente_id;
+}
+/** O admin põe o cliente no portal: o nome que ele vai ler e se é filial de uma empresa que já está lá. antiga: a unidade que veio do TapWeb antigo. */
+function janelaLigar(v, antiga){
   const emps = E.tela.empresas.filter(e => !(e.id === v.cliente_id)), propria = !v.ligado || v.empresa_id === v.cliente_id;
-  Nucleo.janela.abrir((v.ligado ? 'Nomes no portal' : 'Pôr no portal') + ': ' + v.cliente, '<div class="form"><p style="margin:0" class="suave">' + (v.ligado ? '' : 'Nada é publicado agora: o cliente só vê o que você publicar depois. ') + 'Confira os nomes: é o que o cliente vai ler.</p>'
-    + '<label class="c" for="lgEmp">Empresa</label><select id="lgEmp"><option value="">' + (propria && v.ligado ? 'Ela mesma' : 'Empresa nova no portal') + '</option>'
-    + emps.map(e => '<option value="' + esc(e.id) + '"' + (v.empresa_id === e.id ? ' selected' : '') + '>Filial de ' + esc(e.nome) + '</option>').join('') + '</select>'
-    + '<div id="lgNomeCx"><label class="c" for="lgNome">Nome da empresa</label><input type="text" id="lgNome" maxlength="120" value="' + esc(v.empresa_nome || v.cliente) + '"></div>'
-    + '<label class="c" for="lgUni">Nome desta unidade</label><input type="text" id="lgUni" maxlength="80" value="' + esc(v.unidade_nome || 'Matriz') + '"></div>',
+  const daEmpresa = antiga && antiga.empresa_hub && antiga.empresa_hub !== v.cliente_id ? antiga.empresa_hub : null;   // a empresa já tem outro cliente nosso: este é filial
+  Nucleo.janela.abrir((v.ligado ? 'Nomes no portal' : 'Pôr no portal') + ': ' + v.cliente, '<div class="form"><p style="margin:0" class="suave">' + (v.ligado ? '' : 'Nada é publicado agora: o cliente só vê o que você publicar depois. ') + 'Estes são os nomes que o cliente lê.</p>'
+    + (antiga ? '<p class="aviso" id="lgAntiga" style="margin:10px 0 0">Já veio do TapWeb antigo: <b>' + esc(antiga.empresa) + '</b> · ' + esc(antiga.nome) + '. O cliente continua com os documentos e os acessos que tem lá.</p>' : '')
+    + '<div' + (antiga ? ' hidden' : '') + '><label class="c" for="lgEmp">Empresa</label><select id="lgEmp"><option value="">' + (propria && v.ligado ? 'Ela mesma' : 'Empresa nova no portal') + '</option>'
+    + emps.map(e => '<option value="' + esc(e.id) + '"' + ((daEmpresa || v.empresa_id) === e.id ? ' selected' : '') + '>Filial de ' + esc(e.nome) + '</option>').join('') + '</select></div>'
+    + '<div id="lgNomeCx"><label class="c" for="lgNome">Nome da empresa</label><input type="text" id="lgNome" maxlength="120" value="' + esc(v.empresa_nome || (antiga && antiga.empresa) || v.cliente) + '"></div>'
+    + '<label class="c" for="lgUni">Nome desta unidade</label><input type="text" id="lgUni" maxlength="80" value="' + esc(v.unidade_nome || (antiga && antiga.nome) || 'Matriz') + '"></div>',
     [{ label:'Cancelar', onClick:() => Nucleo.janela.fechar() }, { label:'Salvar', pri:true, onClick: async () => {
-      try{ await rpc('tf_portal_cliente_ligar', { p_cliente:v.cliente_id, p_empresa:$('lgEmp').value || null, p_empresa_nome:$('lgNome').value, p_unidade:$('lgUni').value }); }
-      catch(e){ Nucleo.janela.erro(erroDe(e)); return; }
+      try{
+        if (v.ligado) await rpc('tf_portal_cliente_ligar', { p_cliente:v.cliente_id, p_empresa:$('lgEmp').value || null, p_empresa_nome:$('lgNome').value, p_unidade:$('lgUni').value });
+        else {
+          const r = await ponte({ acao:'por_no_portal', cliente:v.cliente_id, empresa:$('lgEmp').value || null, empresa_nome:$('lgNome').value, unidade_nome:$('lgUni').value });
+          if (r.conferir){ Nucleo.janela.fechar(); location.hash = 'aba=antigo&cliente=' + v.cliente_id; return; }
+        }
+      }catch(e){ Nucleo.janela.erro(erroDe(e)); return; }
       Nucleo.janela.fechar(); toast(v.ligado ? 'Nomes salvos. O portal acompanha na próxima publicação ou ao abrir os acessos.' : 'Cliente no portal. Agora é só publicar.', 'ok'); await pintar();
     } }]);
   const troca = () => { $('lgNomeCx').hidden = !!$('lgEmp').value; }; troca(); $('lgEmp').addEventListener('change', troca);
@@ -738,18 +756,169 @@ function janelaLocal(l){
   vasos(); $('loUni').addEventListener('change', vasos);
 }
 
+/* ── TapWeb antigo (S356): ligar os clientes e os vasos daqui aos que a importação pôs no portal ──
+   Ligar errado mostraria documento de um cliente a outro. As regras moram no portal: o 100% certo o sistema liga sozinho ao abrir;
+   aqui fica a dúvida, sempre com o motivo escrito. CNPJ diferente nunca liga: corrige-se o cadastro errado. */
+const AN = { cliente:null, filtro:'conferir', busca:'', dados:null };
+const soNum = s => String(s || '').replace(/\D/g, '');
+const cnpjBR = s => { const n = soNum(s); return n.length === 14 ? n.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, '$1.$2.$3/$4-$5') : s ? String(s) : 'sem CNPJ'; };
+const semAcento = x => String(x || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+const lugarDe = x => [cnpjBR(x.cnpj), [x.cidade, x.uf].filter(Boolean).join('/')].filter(Boolean).join(' · ');
+const agoraTxt = a => a && (a.clientes || a.vasos) ? '<div class="aviso" id="anAgora">O sistema acabou de ligar sozinho, por ser certo: ' + [a.clientes && plural(a.clientes, 'cliente', 'clientes'), a.vasos && plural(a.vasos, 'vaso', 'vasos')].filter(Boolean).join(' e ') + '.</div>' : '';
+const campoMotivo = '<label class="c" for="anMot">Como você conferiu? (fica no histórico)</label><input type="text" id="anMot" maxlength="300" placeholder="Ex.: liguei para o cliente, vi a plaqueta">';
+const clienteDe = id => AN.dados.clientes.find(c => c.hub_id === id);
+const parecidas = u => u.sugestoes.filter(s => s.nivel !== 'outro');
+const cnpjMudou = u => { const c = u.hub_id && clienteDe(u.hub_id); return !!(u.hub_id && (!c || (soNum(u.cnpj) && soNum(u.cnpj) !== soNum(c.cnpj)))); };
+const FILTROS_AN = { conferir:['Para conferir', u => cnpjMudou(u) || (!u.hub_id && parecidas(u).length > 0)], vasos:['Ligadas, com vasos sem ligação', u => u.hub_id && u.vasos_ligados < u.vasos],
+  sem:['Sem cliente parecido', u => !u.hub_id && !parecidas(u).length], ligadas:['Ligadas', u => !!u.hub_id], todas:['Todas', () => true] };
+
+async function telaAntigo(minha){
+  if (AN.cliente) return telaAntigoCliente(minha);
+  $('corpo').innerHTML = '<h1>TapWeb antigo</h1><p class="vazio">Comparando os clientes…</p>';
+  const r = await ponte({ acao:'ligacoes' }); if (minha !== vez) return;
+  AN.dados = r;
+  const semCnpj = r.unidades.length && !r.unidades.some(u => u.cnpj);
+  $('corpo').innerHTML = '<h1>TapWeb antigo</h1><p class="suave" style="margin:0 0 14px">Cada unidade que veio do TapWeb antigo precisa saber qual é o cliente dela aqui, para o próximo laudo entrar no lugar certo. '
+    + 'Quando o CNPJ e o nome são iguais, o sistema liga sozinho; a dúvida fica para vocês. Ligar não muda nada para o cliente.</p>' + agoraTxt(r.agora)
+    + (semCnpj ? '<div class="aviso lembra" id="anSemCnpj">O CNPJ das unidades ainda não veio do TapWeb antigo. Falta importar de novo; até lá não dá para ligar.</div>' : '')
+    + (r.admin ? '' : '<div class="aviso">Só o administrador liga um cliente. Os vasos de um cliente já ligado, qualquer pessoa com o TapDoc confere.</div>')
+    + (!r.unidades.length ? '<div class="grupo"><p class="vazio">Nada foi importado do TapWeb antigo.</p></div>'
+      : '<div class="grupo"><div class="cab"><label for="anFil" class="suave">Mostrar</label><select id="anFil">' + Object.keys(FILTROS_AN).map(k => '<option value="' + k + '"' + (k === AN.filtro ? ' selected' : '') + '>' + FILTROS_AN[k][0] + ' (' + r.unidades.filter(FILTROS_AN[k][1]).length + ')</option>').join('') + '</select>'
+        + '<input type="search" id="anBusca" placeholder="Nome, CNPJ ou cidade" aria-label="Buscar" value="' + esc(AN.busca) + '"></div><div id="anLista"></div></div>');
+  if (!r.unidades.length) return;
+  $('anFil').addEventListener('change', () => { AN.filtro = $('anFil').value; listarAntigas(); });
+  $('anBusca').addEventListener('input', () => { AN.busca = $('anBusca').value; listarAntigas(); });
+  listarAntigas();
+}
+function listarAntigas(){
+  const q = semAcento(AN.busca).trim(), qn = soNum(q), r = AN.dados;
+  const L = r.unidades.filter(FILTROS_AN[AN.filtro][1]).filter(u => { const c = u.hub_id && clienteDe(u.hub_id) || {};
+    return !q || semAcento([u.nome, u.empresa, u.cidade, c.nome, c.razao].join(' ')).indexOf(q) >= 0 || (qn.length > 3 && (soNum(u.cnpj) + ' ' + soNum(c.cnpj)).indexOf(qn) >= 0); });
+  $('anLista').innerHTML = !L.length ? '<p class="vazio">' + (AN.filtro === 'conferir' && !q ? 'Nada para conferir.' : 'Nenhuma unidade aqui.') + '</p>'
+    : '<table><thead><tr><th scope="col">No TapWeb antigo</th><th scope="col">No TapHub</th><th scope="col">Vasos ligados</th><th scope="col">Ação</th></tr></thead><tbody>' + L.map(u => {
+      const c = u.hub_id && clienteDe(u.hub_id), ps = parecidas(u), b = (k, txt) => '<button type="button" class="btn" data-' + k + '="' + esc(u.id) + '">' + txt + '</button>';
+      return '<tr data-uni="' + esc(u.id) + '"><th scope="row">' + esc(u.empresa) + '<div class="peq suave">' + esc(u.nome) + '<br>' + esc(lugarDe(u)) + '</div></th><td>'
+        + (u.hub_id ? (cnpjMudou(u) ? '<span class="selo vermelho">' + (c ? 'O CNPJ mudou' : 'Cliente saiu do cadastro') + '</span> ' : '<span class="selo verde">Ligada</span> ') + (c ? esc(c.nome) + '<div class="peq suave">' + esc(lugarDe(c)) + '</div>' : '')
+            + (cnpjMudou(u) ? '<div class="peq suave">Enquanto isso, nada novo é publicado para ele. Corrija o cadastro ou desfaça a ligação.</div>' : '')
+          : ps.length ? '<span class="selo amarelo">Conferir</span> ' + ps.map(s => esc((clienteDe(s.hub_id) || {}).nome) + ' <span class="peq suave">(' + esc(s.motivo) + ')</span>').join('<br>')
+          : '<span class="selo">Sem parecido</span>' + (u.sugestoes.length ? '<div class="peq suave">' + u.sugestoes.map(s => esc((clienteDe(s.hub_id) || {}).nome) + ': ' + esc(s.motivo)).join('<br>') + '</div>' : ''))
+        + '</td><td data-r="Vasos ligados">' + (u.hub_id ? u.vasos_ligados + ' de ' + u.vasos : u.vasos ? '<span class="suave">0 de ' + u.vasos + '</span>' : '—') + '</td><td><div class="acoes">'
+        + (u.hub_id ? (c ? '<a class="btn" style="text-decoration:none" href="#aba=antigo&amp;cliente=' + esc(u.hub_id) + '">Vasos</a>' : '') + (r.admin ? b('adesf', 'Desfazer') : '')
+          : r.admin ? b('alig', ps.length ? 'Conferir' : 'Escolher o cliente') : '') + '</div></td></tr>'; }).join('') + '</tbody></table>';
+  const de = id => r.unidades.find(u => u.id === id);
+  $('anLista').querySelectorAll('[data-alig]').forEach(b => b.addEventListener('click', () => janelaUnidade(de(b.dataset.alig))));
+  $('anLista').querySelectorAll('[data-adesf]').forEach(b => b.addEventListener('click', () => { const u = de(b.dataset.adesf); desfazerCliente(b, u.hub_id, u.empresa + ' · ' + u.nome); }));
+}
+/** Uma unidade do TapWeb antigo: qual é o cliente dela aqui? As sugestões primeiro; a busca acha qualquer outro. */
+function janelaUnidade(u){
+  const livres = AN.dados.clientes.filter(c => !AN.dados.unidades.some(x => x.hub_id === c.hub_id)), mot = {}; u.sugestoes.forEach(s => { mot[s.hub_id] = s; });
+  Nucleo.janela.abrir('Qual é este cliente no TapHub?', '<div class="form"><p style="margin:0"><b>' + esc(u.empresa) + '</b> · ' + esc(u.nome) + '<br><span class="suave">' + esc(lugarDe(u)) + ' · ' + plural(u.vasos, 'vaso', 'vasos') + '</span></p>'
+    + '<label class="c" for="anProc">Procurar outro cliente (nome ou CNPJ)</label><input type="text" id="anProc" autocomplete="off"><div id="anOps" role="radiogroup" aria-label="Cliente"></div>'
+    + campoMotivo + '<p class="peq suave">Ligar o cliente errado mostraria documento de uma empresa para outra. Na dúvida, não ligue.</p></div>',
+    [{ label:'Cancelar', onClick:() => Nucleo.janela.fechar() }, { label:'É este: ligar', pri:true, onClick: async () => {
+      const e = document.querySelector('#anOps input:checked'); if (!e){ Nucleo.janela.erro('Escolha o cliente.'); return; }
+      try{ await ponte({ acao:'ligar_cliente', cliente:e.value, unidade:u.id, unidade_nome:u.nome, motivo:$('anMot').value.trim() }); }catch(x){ Nucleo.janela.erro(erroDe(x)); return; }
+      Nucleo.janela.fechar(); toast('Cliente ligado. Agora confira os vasos dele.', 'ok'); location.hash = 'aba=antigo&cliente=' + e.value;
+    } }]);
+  const opcoes = () => { const q = semAcento($('anProc').value).trim(), qn = soNum(q);
+    const L = q.length > 1 ? livres.filter(c => semAcento(c.nome + ' ' + c.razao).indexOf(q) >= 0 || (qn.length > 3 && soNum(c.cnpj).indexOf(qn) >= 0)).slice(0, 8) : u.sugestoes.map(s => clienteDe(s.hub_id)).filter(Boolean);
+    $('anOps').innerHTML = L.map(c => { const outro = soNum(u.cnpj) && soNum(c.cnpj) && soNum(u.cnpj) !== soNum(c.cnpj);
+      return '<label class="op"><input type="radio" name="anCli" value="' + esc(c.hub_id) + '"' + (outro ? ' disabled' : '') + '><span>' + esc(c.nome) + '<span class="peq suave"><br>' + esc(lugarDe(c)) + (mot[c.hub_id] ? '<br>' + esc(mot[c.hub_id].motivo) : '')
+        + (outro ? '<br><b>CNPJ diferente: não dá para ligar.</b> Se é o mesmo cliente, corrija antes o CNPJ no cadastro errado.' : '') + '</span></span></label>'; }).join('') || '<p class="peq suave">' + (q.length > 1 ? 'Nenhum cliente com esse nome ou CNPJ.' : 'Nenhuma sugestão: procure acima.') + '</p>'; };
+  opcoes(); $('anProc').addEventListener('input', opcoes);
+}
+async function desfazerCliente(btn, cliente, nome){
+  if (!(await Nucleo.janela.confirmar('Desfazer a ligação?', '<p>' + esc(nome) + ' volta a ficar sem cliente do TapHub, e os vasos dela também. O que o cliente vê no portal não muda.</p>', 'Desfazer', true))) return;
+  await _semDuploEnvio_(btn, async () => {
+    try{ await ponte({ acao:'desligar_cliente', cliente }); toast('Ligação desfeita.', 'ok'); }catch(e){ toast('Não desfez: ' + erroDe(e), 'err'); return; }
+    if (AN.cliente) location.hash = 'aba=antigo'; else await pintar();
+  });
+}
+
+/** Um cliente do TapHub: ainda sem ligação, as unidades parecidas; já ligado, os vasos dele. */
+async function telaAntigoCliente(minha){
+  const id = AN.cliente, volta = '<p style="margin:0 0 8px"><a href="#aba=antigo">‹ Todas as unidades</a></p>';
+  $('corpo').innerHTML = volta + '<p class="vazio">Carregando…</p>';
+  const l = await ponte({ acao:'ligacao', cliente:id }); if (minha !== vez) return;
+  const c = l.cliente, titulo = volta + '<h1>' + esc(c.nome) + '</h1><p class="suave" style="margin:0 0 14px">' + esc(lugarDe(c)) + '</p>';
+  if (l.ligada) return telaAntigoVasos(minha, titulo, l);
+  const cs = l.candidatas;
+  $('corpo').innerHTML = titulo + (l.nova ? '<div class="aviso" id="anNova">Conferido: este cliente não estava no TapWeb antigo. <button type="button" class="btn" id="anDesNova">Desfazer</button></div>'
+    : '<div class="grupo"><div class="cab"><h2>Este cliente é algum destes do TapWeb antigo?</h2></div>' + (cs.length ? '<table><thead><tr><th scope="col">No TapWeb antigo</th><th scope="col">Por que parece</th><th scope="col">Ação</th></tr></thead><tbody>'
+      + cs.map((x, i) => '<tr><th scope="row">' + esc(x.empresa) + '<div class="peq suave">' + esc(x.nome) + '<br>' + esc(lugarDe(x)) + '</div></th><td>' + esc(x.motivo) + '</td><td>'
+        + (x.nivel === 'outro' ? '<span class="peq suave">CNPJ diferente: não dá para ligar. Se é o mesmo, corrija antes o cadastro errado.</span>' : '<button type="button" class="btn" data-eeste="' + i + '">É este</button>') + '</td></tr>').join('') + '</tbody></table>' : '<p class="vazio">Nenhuma unidade parecida.</p>')
+      + '<div class="pe"><button type="button" class="btn" id="anNao">Não é nenhum: é cliente novo no portal</button></div></div>');
+  const decidir = (x) => { const duvida = x ? x.nivel !== 'certa' : cs.some(y => y.nivel !== 'outro');
+    Nucleo.janela.abrir(x ? 'É o mesmo cliente?' : 'Não estava no TapWeb antigo?', '<div class="form"><p style="margin:0">' + (x ? '<b>' + esc(c.nome) + '</b> (' + esc(cnpjBR(c.cnpj)) + ')<br>é o mesmo que<br><b>' + esc(x.empresa) + '</b> · ' + esc(x.nome) + ' (' + esc(cnpjBR(x.cnpj)) + ')'
+        : '<b>' + esc(c.nome) + '</b> não é nenhuma das unidades do TapWeb antigo e pode entrar no portal como cliente novo.') + '</p>' + (duvida ? campoMotivo : '') + '</div>',
+      [{ label:'Cancelar', onClick:() => Nucleo.janela.fechar() }, { label:x ? 'É o mesmo: ligar' : 'É cliente novo', pri:true, onClick: async () => {
+        const motivo = duvida ? $('anMot').value.trim() : ''; if (duvida && motivo.length < 5){ Nucleo.janela.erro('Escreva como você conferiu.'); return; }
+        try{ await ponte({ acao:'ligar_cliente', cliente:id, unidade:x ? x.id : null, unidade_nome:x ? x.nome : null, motivo }); }catch(e){ Nucleo.janela.erro(erroDe(e)); return; }
+        Nucleo.janela.fechar(); toast(x ? 'Cliente ligado.' : 'Anotado: cliente novo no portal.', 'ok'); await pintar();
+      } }]); };
+  $('corpo').querySelectorAll('[data-eeste]').forEach(b => b.addEventListener('click', () => decidir(cs[+b.dataset.eeste])));
+  if ($('anNao')) $('anNao').addEventListener('click', () => decidir(null));
+  if ($('anDesNova')) $('anDesNova').addEventListener('click', () => desfazerCliente($('anDesNova'), id, c.nome));
+}
+const numsVaso = x => [x.numero_tap && 'TAP ' + x.numero_tap, x.numero_serie && 'série ' + x.numero_serie].filter(Boolean).join(' · ') || 'sem TAP nem série';
+async function telaAntigoVasos(minha, titulo, l){
+  const r = await ponte({ acao:'ligacao_vasos', cliente:AN.cliente }); if (minha !== vez) return;
+  const velho = id => r.antigos.find(a => a.id === id);
+  const L = r.vasos.map(v => { const lig = r.antigos.find(a => a.hub_id === v.hub_id), sug = r.sugestoes.filter(s => s.hub_id === v.hub_id), prov = sug.filter(s => s.nivel !== 'conferir');
+    return { v, lig, sug, novo:r.novos.indexOf(v.hub_id) >= 0, prov:prov.length === 1 && sug.length === 1 ? prov[0] : null }; });
+  L.forEach(x => { x.ordem = x.lig || x.novo ? 3 : x.prov ? 1 : x.sug.length ? 0 : 2; });
+  L.sort((a, b) => a.ordem - b.ordem || String(a.v.tag).localeCompare(String(b.v.tag), 'pt-BR', { numeric:true }));
+  const n = k => L.filter(x => x.ordem === k), livres = r.antigos.filter(a => !a.hub_id && a.aqui), provs = n(1), sem = n(2);
+  const S = [['Conferir', 'amarelo'], ['Provável', 'azul'], ['Sem parecido', ''], ['Ligado', 'verde']];
+  $('corpo').innerHTML = titulo + agoraTxt(r.agora) + '<div class="grupo"><div class="cab"><div>Ligado a <b>' + esc(l.ligada.empresa) + '</b> · ' + esc(l.ligada.nome) + '<div class="peq suave">' + n(3).length + ' de ' + plural(L.length, 'vaso conferido', 'vasos conferidos') + (n(0).length ? ' · ' + n(0).length + ' com dúvida' : '') + '</div></div><div class="dir">'
+    + (provs.length ? '<button type="button" class="btn pri" id="anProv">Confirmar ' + plural(provs.length, 'provável', 'prováveis') + '</button>' : '')
+    + (sem.length && livres.length ? '<button type="button" class="btn" id="anSem">' + plural(sem.length, 'sem parecido não estava lá', 'sem parecido não estavam lá') + '</button>' : '') + '</div></div>'
+    + (!L.length ? '<p class="vazio">Este cliente não tem vaso cadastrado no TapHub.</p>' : '<table><thead><tr><th scope="col">Vaso no TapHub</th><th scope="col">No TapWeb antigo</th><th scope="col">Situação</th><th scope="col">Ação</th></tr></thead><tbody>'
+      + L.map(x => { const v = x.v, s = S[x.ordem], a = x.lig || (x.prov && velho(x.prov.id));
+        return '<tr data-vlig="' + esc(v.hub_id) + '"><th scope="row">' + esc(v.tag) + '<div class="peq suave">' + esc([v.nome, numsVaso(v)].filter(Boolean).join(' · ')) + '</div></th><td data-r="No TapWeb antigo">'
+          + (a ? esc(a.tag) + '<div class="peq suave">' + esc([a.nome, numsVaso(a), a.setor].filter(Boolean).join(' · ')) + '</div>' : x.novo ? '<span class="suave">não estava lá</span>'
+            : x.sug.length ? x.sug.map(y => { const o = velho(y.id) || {}; return esc(o.tag) + ' <span class="peq suave">(' + esc(y.motivo) + ')</span>'; }).join('<br>') : '<span class="suave">—</span>') + '</td>'
+          + '<td><span class="selo ' + (x.novo ? '' : s[1]) + '">' + (x.novo ? 'Vaso novo' : s[0]) + '</span>' + (x.prov ? '<div class="peq suave">' + esc(x.prov.motivo) + '</div>' : '') + '</td><td><div class="acoes">'
+          + (x.ordem === 3 ? '<button type="button" class="btn" data-vdes="' + esc(v.hub_id) + '">Desfazer</button>' : '<button type="button" class="btn" data-vcon="' + esc(v.hub_id) + '">Conferir</button>') + '</div></td></tr>'; }).join('') + '</tbody></table>') + '</div>'
+    + (livres.length ? '<div class="grupo" id="anLivres"><div class="cab"><h2>' + plural(livres.length, 'vaso do TapWeb antigo ainda sem ligação', 'vasos do TapWeb antigo ainda sem ligação') + '</h2><span class="peq suave">O cliente continua vendo normalmente. Se ainda não está cadastrado aqui, liga quando for cadastrado.</span></div><p style="padding:12px 16px;margin:0" class="peq">'
+        + livres.slice(0, 200).map(a => esc(a.tag) + ' <span class="suave">(' + esc(numsVaso(a)) + ')</span>').join(' · ') + '</p></div>' : '');
+  const de = id => L.find(x => x.v.hub_id === id);
+  const gravar = async pares => { await ponte({ acao:'ligar_vasos', cliente:AN.cliente, pares }); toast(plural(pares.length, 'vaso conferido', 'vasos conferidos') + '.', 'ok'); await pintar(); };
+  const lote = async (b, xs, tit, txt) => { if (!(await Nucleo.janela.confirmar(tit, txt + '<ul style="max-height:260px;overflow:auto">' + xs.map(x => '<li>' + esc(x.v.tag) + ' (' + esc(numsVaso(x.v)) + ')' + (x.prov ? ' = ' + esc(velho(x.prov.id).tag) + ' (' + esc(numsVaso(velho(x.prov.id))) + ')' : '') + '</li>').join('') + '</ul>', 'Confirmar'))) return;
+    await _semDuploEnvio_(b, async () => { try{ await gravar(xs.map(x => ({ vaso:x.v.hub_id, id:x.prov ? x.prov.id : null }))); }catch(e){ toast('Nada foi gravado: ' + erroDe(e), 'err'); } }); };
+  if ($('anProv')) $('anProv').addEventListener('click', () => lote($('anProv'), provs, 'São os mesmos vasos?', '<p>A TAG é igual, e o TAP ou o número de série também. Confira a lista:</p>'));
+  if ($('anSem')) $('anSem').addEventListener('click', () => lote($('anSem'), sem, 'Não estavam no TapWeb antigo?', '<p>Nenhum tem TAG, TAP ou número de série parecido lá. Ao publicar, cada um entra como vaso novo:</p>'));
+  $('corpo').querySelectorAll('[data-vcon]').forEach(b => b.addEventListener('click', () => janelaVasoAntigo(de(b.dataset.vcon), r, gravar)));
+  $('corpo').querySelectorAll('[data-vdes]').forEach(b => b.addEventListener('click', async () => { const v = de(b.dataset.vdes).v;
+    if (!(await Nucleo.janela.confirmar('Desfazer a ligação de ' + v.tag + '?', '<p>O vaso volta para a conferência. O que o cliente vê não muda.</p>', 'Desfazer', true))) return;
+    await _semDuploEnvio_(b, async () => { try{ await ponte({ acao:'desligar_vaso', cliente:AN.cliente, vaso:v.hub_id }); toast('Ligação desfeita.', 'ok'); }catch(e){ toast('Não desfez: ' + erroDe(e), 'err'); return; } await pintar(); });
+  }));
+}
+function janelaVasoAntigo(x, r, gravar){
+  const livres = r.antigos.filter(a => !a.hub_id), mot = {}; x.sug.forEach(s => { mot[s.id] = s; });
+  const ops = livres.filter(a => mot[a.id]).concat(livres.filter(a => !mot[a.id]));
+  Nucleo.janela.abrir('Conferir ' + x.v.tag, '<div class="form"><p style="margin:0"><b>' + esc(x.v.tag) + '</b> · ' + esc([x.v.nome, numsVaso(x.v)].filter(Boolean).join(' · ')) + '</p>'
+    + '<label class="c" for="anVaso">Qual é ele no TapWeb antigo?</label><select id="anVaso"><option value="">Escolha…</option><option value="nao">Não estava no TapWeb antigo</option>'
+    + ops.map(a => '<option value="' + esc(a.id) + '">' + esc(a.tag + ' · ' + numsVaso(a) + (a.aqui ? '' : ' · ' + a.unidade) + (mot[a.id] ? ' (' + mot[a.id].motivo + ')' : '')) + '</option>').join('') + '</select>' + campoMotivo + '</div>',
+    [{ label:'Cancelar', onClick:() => Nucleo.janela.fechar() }, { label:'Salvar', pri:true, onClick: async () => {
+      const e = $('anVaso').value; if (!e){ Nucleo.janela.erro('Escolha o vaso ou "Não estava no TapWeb antigo".'); return; }
+      try{ await gravar([{ vaso:x.v.hub_id, id:e === 'nao' ? null : e, motivo:$('anMot').value.trim() }]); }catch(err){ Nucleo.janela.erro(erroDe(err)); return; }
+      Nucleo.janela.fechar();
+    } }]);
+}
+
 /* ── caminho e início ────────────────────────────────────────────────────── */
 async function pintar(){
   const minha = ++vez;
   document.querySelectorAll('.abas button').forEach(b => b.setAttribute('aria-selected', String(b.dataset.aba === E.aba)));
   mostrarDesligado();
-  try{ await { publicar:telaPublicar, portal:telaPortal, acessos:telaAcessos, documentacao:telaDocumentacao, recomendacoes:telaRecomendacoes, acompanhamento:telaAcompanhamento, localizacao:telaLocalizacao }[E.aba](minha); }
+  try{ await { publicar:telaPublicar, portal:telaPortal, acessos:telaAcessos, documentacao:telaDocumentacao, recomendacoes:telaRecomendacoes, acompanhamento:telaAcompanhamento, localizacao:telaLocalizacao, antigo:telaAntigo }[E.aba](minha); }
   catch(e){ if (minha === vez) $('corpo').innerHTML = '<div class="aviso erro">' + esc(erroDe(e)) + ' <button type="button" class="btn" id="btDeNovo">Tentar de novo</button></div>', $('btDeNovo').addEventListener('click', pintar); }
 }
 function lerEndereco(){
   const h = new URLSearchParams(location.hash.slice(1)), id = k => /^[0-9a-f-]{36}$/i.test(h.get(k) || '') ? h.get(k) : null;
-  E.os = id('os'); if (id('empresa')){ E.empresa = id('empresa'); E.aba = 'acessos'; }
-  else E.aba = ['portal', 'acessos', 'documentacao', 'recomendacoes', 'acompanhamento', 'localizacao'].indexOf(h.get('aba')) >= 0 ? h.get('aba') : 'publicar';
+  E.os = id('os'); AN.cliente = id('cliente'); if (id('empresa')){ E.empresa = id('empresa'); E.aba = 'acessos'; }
+  else E.aba = ['portal', 'acessos', 'documentacao', 'recomendacoes', 'acompanhamento', 'localizacao', 'antigo'].indexOf(h.get('aba')) >= 0 ? h.get('aba') : 'publicar';
 }
 document.querySelectorAll('.abas button').forEach(b => b.addEventListener('click', () => {
   const novo = b.dataset.aba === 'publicar' ? '' : 'aba=' + b.dataset.aba;
