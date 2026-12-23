@@ -85,6 +85,7 @@ function camposCaldeira(v, ctx){
     vapor: num(v.producao_vapor_kgh, 0).replace(/\B(?=(\d{3})+$)/g, '.'), area: num(v.area_troca_m2, 1), volume: num(v.volume_m3, 3), fluido: limpo(v.fluido),
     cliente: limpo(ctx.cliente).toUpperCase(), qr: limpo(v.tapweb_link),
     emissora: { linhas: (em.linhas || []).map(limpo).filter(Boolean).slice(0, 2), cnpj: limpo(em.cnpj), site: limpo(em.site) },
+    rotuloTeste: 'PRESSÃO DE TESTE:',   // Bruno, 23/12: serve para o teste de acumulação e para o hidrostático
     pressoes: [{ rotulo: '', pmta: kgf(v.pmta_mpa), pth: kgf(v.pth_mpa) }] };
   if (!c.fabricante){ c.fabricante = 'Não identificado'; avisos.push('Sem fabricante na ficha: sai "Não identificado".'); }
   [['serie', 'o número de série'], ['ano', 'o ano de fabricação'], ['vapor', 'a produção de vapor'], ['area', 'a superfície de aquecimento']].forEach(k => { if (!c[k[0]]){ c[k[0]] = '—'; nr.push(k[1]); } });
@@ -335,7 +336,7 @@ function conteudo(C, L, qr){
     yCat = H - 60.5 * MM;
   } else {
     y = H - 42 * MM; rot(5 * MM, y + 1.3 * MM, 'PRESSÃO MÁXIMA DE TRABALHO\nADMISSÍVEL (PMTA):'); caixa(54 * MM, y, 15 * MM, C.pressoes[0].pmta); un(70 * MM, y, 'kgf/cm²');
-    y = H - 51 * MM; rot(5 * MM, y + 1.3 * MM, 'PRESSÃO DE TESTE HIDROSTÁTICO DE\nFABRICAÇÃO (PTH):'); caixa(54 * MM, y, 15 * MM, C.pressoes[0].pth); un(70 * MM, y, 'kgf/cm²');
+    y = H - 51 * MM; if (C.rotuloTeste) rot(5 * MM, y, C.rotuloTeste); else rot(5 * MM, y + 1.3 * MM, 'PRESSÃO DE TESTE HIDROSTÁTICO DE\nFABRICAÇÃO (PTH):'); caixa(54 * MM, y, 15 * MM, C.pressoes[0].pth); un(70 * MM, y, 'kgf/cm²');
   }
   if (C.modelo === 'caldeira'){                            // P5: daqui para baixo, a largura toda (o QR code acaba em 45 mm)
     y = yCat; rot(5 * MM, y, 'CATEGORIA'); caixa(22 * MM, y, 10 * MM, C.categoria);
