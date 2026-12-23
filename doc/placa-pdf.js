@@ -1,4 +1,4 @@
-/* placa-pdf.js · P3 (S277 · issue 273) — a arte da PLACA DE IDENTIFICAÇÃO do vaso e a da PLACA DE DESENQUADRAMENTO, para a gráfica.
+/* placa-pdf.js · P5 (S352 · issue 276) — a arte da PLACA DE IDENTIFICAÇÃO do vaso e a da PLACA DE DESENQUADRAMENTO, para a gráfica.
    (P1, S155 · issue 8: a placa de identificação; P3: o modelo 'desenquadramento', 140 × 90 mm, amarelo e preto — gerarDesenq.)
    Puro: dados do vaso + contornos das letras (vendor/placa-letras.js) + biblioteca de QR code (vendor/qrcode.js)
    → os bytes de um PDF de 120 × 100 mm.
@@ -12,12 +12,14 @@
    Modelos (os dois primeiros da issue 8):
      · 'vaso'  — uma câmara, uma PMTA;
      · '2pmta' — duas PMTA: vácuo (interna e externa) ou duas câmaras (casco e tubo).
-   Tanque/tubulação e caldeira ficam para depois: modelo() devolve o motivo.
+     · 'caldeira' — P5 (S352 · issue 276, CA10): os campos da NR-13 13.4.1.3 e os da placa de caldeira que a Engetap já usava.
+   Tanque/tubulação ficam para depois: modelo() devolve o motivo.
 
    As pressões chegam em MPa (regra 4 do TapDoc) e saem na placa em kgf/cm², como no modelo de hoje. */
 (function (raiz) {
 'use strict';
-const VERSAO = 'P4';   // P4 (S294 · VD6): sem o nome de nenhuma empresa no código (o aviso do cabeçalho diz "da empresa"); o logo em vetor segue em vendor/placa-letras.js
+const VERSAO = 'P5';   // P5 (S352 · issue 276, CA10): o modelo 'caldeira'
+// const VERSAO = 'P4';   // P4 (S294 · VD6): sem o nome de nenhuma empresa no código (o aviso do cabeçalho diz "da empresa"); o logo em vetor segue em vendor/placa-letras.js
 // const VERSAO = 'P3';   // P3 (S277 · issue 273, PL1–PL6): o modelo 'desenquadramento' (gerarDesenq, faltasDesenq, camposDesenq), 140 × 90 mm, amarelo e preto, com a frase e a transcrição do item aprovadas pelo PLH (placa_desenq), a portaria pelo nr13_portaria e a faixa com a identificação, o tipo, o nº R e a data
 // const VERSAO = 'P2';   // P2 (S210 · issue 215): o QR code pela imagem baixada do TapWeb (lerQR guarda os módulos; a placa os desenha em vetor); sem ela, pelo link, como no P1
 const MM = 72 / 25.4, W = 120 * MM, H = 100 * MM;
@@ -38,7 +40,8 @@ const limpo = (s) => String(s == null ? '' : s).replace(/\s+/g, ' ').trim();
 function camarasDe(v){ return (v.camaras || []).filter(Boolean); }
 function modelo(v){
   const tipo = v.nr13_tipo || 'vaso', cs = camarasDe(v);
-  if (tipo !== 'vaso') return { modelo: null, motivo: 'A placa de ' + (tipo === 'caldeira' ? 'caldeira' : tipo === 'tubulacao' ? 'tubulação' : tipo) + ' ainda não é gerada pelo sistema (só vaso e vaso com 2 PMTA).' };
+  if (tipo === 'caldeira') return { modelo: 'caldeira' };
+  if (tipo !== 'vaso') return { modelo: null, motivo: 'A placa de ' + (tipo === 'tubulacao' ? 'tubulação' : tipo) + ' ainda não é gerada pelo sistema (só vaso, vaso com 2 PMTA e caldeira).' };
   if (!cs.length) return { modelo: null, motivo: 'O vaso não tem câmara no resultado.' };
   const ext = cs.filter(c => c.pmta_externa_mpa != null);
   if (cs.length === 1) return { modelo: ext.length ? '2pmta' : 'vaso' };
@@ -47,19 +50,21 @@ function modelo(v){
 }
 /** O que impede a placa de sair (lista vazia = pode gerar). */
 function faltas(v){
-  const f = [], m = modelo(v);
+  const f = [], m = modelo(v), cald = m.modelo === 'caldeira', do_ = cald ? 'da caldeira' : 'do vaso';
   if (!m.modelo) f.push(m.motivo);
-  if (!limpo(v.tag)) f.push('Falta a TAG do vaso.');
-  if (!limpo(v.tapweb_link) && !qrDeTexto(v.tapweb_qr)) f.push('Falta o QR code do vaso no TapWeb (a imagem baixada do TapWeb ou o link da ficha).');   // P2 · issue 215
-  if (!limpo(v.numero_tap)) f.push('Falta o Nº TAP do vaso.');
+  if (!limpo(v.tag)) f.push('Falta a TAG ' + do_ + '.');
+  if (!limpo(v.tapweb_link) && !qrDeTexto(v.tapweb_qr)) f.push('Falta o QR code ' + do_ + ' no TapWeb (a imagem baixada do TapWeb ou o link da ficha).');   // P2 · issue 215
+  if (!limpo(v.numero_tap)) f.push('Falta o Nº TAP ' + do_ + '.');
   if (!limpo(v.categoria)) f.push('Falta a categoria (resultado liberado).');
-  if (m.modelo && camarasDe(v).some(c => c.pmta_mpa == null)) f.push('Falta a PMTA no resultado.');
+  if (cald && v.pmta_mpa == null) f.push('Falta a PMTA aprovada pelo PLH.');
+  if (m.modelo && !cald && camarasDe(v).some(c => c.pmta_mpa == null)) f.push('Falta a PMTA no resultado.');
   return f;
 }
 function codigoDe(v){
   if (v.sem_codigo_construcao) return 'Sem código de construção';
   const c = limpo(v.codigo_construcao), e = limpo(v.codigo_edicao);
   if (c) return c + (e ? ' / ' + e : '');
+  if (v.nr13_tipo === 'caldeira') return 'ASME Seção I - Adotado';   // P5: a caldeira é calculada pela ASME I
   return 'ASME Seção VIII Divisão 1 - Adotado';          // sem código na placa nem no prontuário: o adotado para o cálculo (texto do laudo)
 }
 function fluidoDe(v){
@@ -71,8 +76,29 @@ function rotuloCamara(c, i, cs){
   const t = c.tipo === 'casco' ? 'CASCO' : c.tipo === 'tubo' ? 'TUBO' : c.tipo === 'camisa' ? 'CAMISA' : '';
   return t || limpo(c.nome).toUpperCase() || ('CÂMARA ' + (i + 1));
 }
+const TIPO_CALD = { flamotubular: 'Flamotubular', aquatubular: 'Aquatubular', mista: 'Mista' };
+/** P5: os campos da placa da caldeira. Os que a NR-13 (13.4.1.3) exige e o cadastro não tem saem com um traço e um aviso. */
+function camposCaldeira(v, ctx){
+  const em = ctx.emissora || {}, avisos = [], nr = [];
+  const c = { modelo: 'caldeira', tag: limpo(v.tag), fabricante: limpo(v.fabricante), serie: limpo(v.numero_serie), ano: v.ano_fabricacao ? String(v.ano_fabricacao) : '',
+    categoria: limpo(v.categoria), tap: limpo(v.numero_tap), codigo: codigoDe(v), tipo: TIPO_CALD[v.tipo_caldeira] || '',
+    vapor: num(v.producao_vapor_kgh, 0).replace(/\B(?=(\d{3})+$)/g, '.'), area: num(v.area_troca_m2, 1), volume: num(v.volume_m3, 3), fluido: limpo(v.fluido),
+    cliente: limpo(ctx.cliente).toUpperCase(), qr: limpo(v.tapweb_link),
+    emissora: { linhas: (em.linhas || []).map(limpo).filter(Boolean).slice(0, 2), cnpj: limpo(em.cnpj), site: limpo(em.site) },
+    pressoes: [{ rotulo: '', pmta: kgf(v.pmta_mpa), pth: kgf(v.pth_mpa) }] };
+  if (!c.fabricante){ c.fabricante = 'Não identificado'; avisos.push('Sem fabricante na ficha: sai "Não identificado".'); }
+  [['serie', 'o número de série'], ['ano', 'o ano de fabricação'], ['vapor', 'a produção de vapor'], ['area', 'a superfície de aquecimento']].forEach(k => { if (!c[k[0]]){ c[k[0]] = '—'; nr.push(k[1]); } });
+  if (nr.length) avisos.push('A NR-13 (13.4.1.3) pede na placa ' + nr.join(', ') + ': sem isso na Ficha da caldeira, sai um traço.');
+  if (!c.pressoes[0].pth){ c.pressoes[0].pth = '—'; avisos.push('Sem a pressão de teste na ficha: sai um traço.'); }
+  [['tipo', 'o tipo da caldeira'], ['volume', 'o volume'], ['fluido', 'o fluido']].forEach(k => { if (!c[k[0]]){ c[k[0]] = '—'; avisos.push('Sem ' + k[1] + ': sai um traço.'); } });
+  if (Number(v.volume_m3) >= 100) avisos.push('Volume de ' + c.volume + ' m³: confira se não foi digitado em litros.');
+  if (!v.sem_codigo_construcao && !limpo(v.codigo_construcao)) avisos.push('Sem código de construção na ficha: sai "ASME Seção I - Adotado".');
+  if (!c.emissora.linhas.length || !c.emissora.cnpj) avisos.push('Faltam os dados da empresa no cabeçalho da placa.');
+  return { campos: c, avisos };
+}
 /** Os textos como saem na placa (a tela mostra e os testes conferem) e os avisos do que saiu em branco. */
 function campos(v, ctx){
+  if (modelo(v).modelo === 'caldeira') return camposCaldeira(v, ctx || {});
   ctx = ctx || {}; const cs = camarasDe(v), m = modelo(v).modelo, avisos = [];
   const em = ctx.emissora || {};
   const c = {
@@ -311,12 +337,22 @@ function conteudo(C, L, qr){
     y = H - 42 * MM; rot(5 * MM, y + 1.3 * MM, 'PRESSÃO MÁXIMA DE TRABALHO\nADMISSÍVEL (PMTA):'); caixa(54 * MM, y, 15 * MM, C.pressoes[0].pmta); un(70 * MM, y, 'kgf/cm²');
     y = H - 51 * MM; rot(5 * MM, y + 1.3 * MM, 'PRESSÃO DE TESTE HIDROSTÁTICO DE\nFABRICAÇÃO (PTH):'); caixa(54 * MM, y, 15 * MM, C.pressoes[0].pth); un(70 * MM, y, 'kgf/cm²');
   }
+  if (C.modelo === 'caldeira'){                            // P5: daqui para baixo, a largura toda (o QR code acaba em 45 mm)
+    y = yCat; rot(5 * MM, y, 'CATEGORIA'); caixa(22 * MM, y, 10 * MM, C.categoria);
+    rot(36 * MM, y, 'Nº DE SÉRIE'); caixa(52 * MM, y, 28 * MM, C.serie); rot(84 * MM, y, 'Nº TAP'); caixa(95 * MM, y, 20 * MM, C.tap);
+    y = H - 69 * MM; rot(5 * MM, y + 1.3 * MM, 'CÓDIGO DE PROJETO /\nANO DE EDIÇÃO:'); caixa(36 * MM, y, 79 * MM, C.codigo, 8.5);
+    y = H - 78 * MM; rot(5 * MM, y + 1.3 * MM, 'PRODUÇÃO\nDE VAPOR'); caixa(22 * MM, y, 22 * MM, C.vapor); un(45 * MM, y, 'kg/h');
+    rot(58 * MM, y + 1.3 * MM, 'SUPERFÍCIE DE\nAQUECIMENTO'); caixa(80 * MM, y, 22 * MM, C.area); un(103 * MM, y, 'm²');
+    y = H - 87 * MM; rot(5 * MM, y, 'VOLUME'); caixa(18 * MM, y, 15 * MM, C.volume); un(34 * MM, y, 'm³');
+    rot(41 * MM, y, 'FLUIDO:'); caixa(52 * MM, y, 28 * MM, C.fluido); rot(83 * MM, y, 'TIPO:'); caixa(91 * MM, y, 24 * MM, C.tipo);
+  } else {
   y = yCat; rot(5 * MM, y, 'CATEGORIA'); caixa(22 * MM, y, 10 * MM, C.categoria);
   rot(36 * MM, y + 1.3 * MM, 'CLASSE\nDO FLUIDO:'); caixa(52 * MM, y, 10 * MM, C.classe);
   rot(66 * MM, y, 'Nº TAP'); caixa(77 * MM, y, 15 * MM, C.tap);
   y = H - 70 * MM; rot(5 * MM, y + 1.3 * MM, 'CÓDIGO DE PROJETO /\nANO DE EDIÇÃO:'); caixa(36 * MM, y, 56 * MM, C.codigo, 8.5);
   y = H - 80 * MM; rot(5 * MM, y, 'VOLUME'); caixa(18 * MM, y, 15 * MM, C.volume); un(34 * MM, y, 'm³');
   rot(43 * MM, y, 'FLUIDO:'); caixa(56 * MM, y, 36 * MM, C.fluido);
+  }
   if (C.cliente) texto('[' + C.cliente + ']', 5 * MM, 5 * MM, { negrito: true, tam: 5.5, max: 108 * MM, min: 4 });
   return { ops: o.join('\n') + '\n', trocas, apertos };
 }
@@ -495,7 +531,7 @@ function gerar(v, ctx, libs){
   libs = libs || {}; const L = libs.letras || raiz.PlacaLetras, Q = libs.qrcode || raiz.qrcode;
   if (!L || !L.n || !L.logo) throw new Error('Faltam os contornos das letras (vendor/placa-letras.js).');
   if (typeof Q !== 'function') throw new Error('Falta a biblioteca do QR code (vendor/qrcode.js).');
-  const f = faltas(v); if (f.length) throw new Error('A placa do ' + (limpo(v.tag) || 'vaso') + ' não pode ser gerada: ' + f.join(' '));
+  const f = faltas(v); if (f.length) throw new Error('A placa do ' + (limpo(v.tag) || 'equipamento') + ' não pode ser gerada: ' + f.join(' '));
   const cc = campos(v, ctx), C = cc.campos, avisos = cc.avisos.slice();
   const d = conteudo(C, L, qrDeTexto(v.tapweb_qr) || qrModulos(Q, C.qr));   // P2 · issue 215: a imagem do TapWeb manda
   if (d.trocas.length) avisos.push('Letra(s) que a placa não tem e foram trocadas: ' + Array.from(new Set(d.trocas)).join(' ') + '.');
