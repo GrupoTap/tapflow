@@ -144,7 +144,8 @@ input[type=checkbox],input[type=radio]{width:18px;height:18px;accent-color:var(-
 </div>
 <script>
 'use strict';
-const APP_VERSION = 'W8';   // W8 (S361, issue 474): a tela ganhou a cara do TapWeb antigo (menu azul na lateral com a logo redonda, barra azul, laranja no item aberto, tabelas com cabeçalho azul) e passou a ser por cliente: a lista "Clientes" abre um cliente e ele vale para Acessos, Documentação, Recomendações, Registro, Acompanhamento e Localização. Só tela.
+const APP_VERSION = 'W9';   // W9 (S369, issues 490 e 491): na aba TapWeb antigo, as pessoas que a importação trouxe e esperam o sim do administrador (pessoa nova, senha trocada, acesso a mais)
+//W8 (S361, issue 474): a tela ganhou a cara do TapWeb antigo (menu azul na lateral com a logo redonda, barra azul, laranja no item aberto, tabelas com cabeçalho azul) e passou a ser por cliente: a lista "Clientes" abre um cliente e ele vale para Acessos, Documentação, Recomendações, Registro, Acompanhamento e Localização. Só tela.
 //W7 (S359, issue 437 parte 6): a aba Registro de Segurança (o livro de cada vaso, o que espera o aprovador do cliente, a folha avulsa) e "Aprovador" no acesso da pessoa (banco 226, portal 010)
 //W6 (S356, issue 437): a aba "TapWeb antigo" liga os clientes e os vasos aos que vieram da importação (o certo o sistema liga sozinho; a dúvida é da equipe) e "Pôr este cliente no portal" passa pela ponte, que não deixa criar outro igual (banco 224, portal 009)
 //W5 (S354, issue 437 parte 7): as abas Acompanhamento (as OS vão sozinhas ao portal, esconder, certificados, serviço fora de OS) e Localização (locais, mapa, planta e vasos), e os dois em "O que vê" (bancos 225 e portal 008).
@@ -905,13 +906,37 @@ async function telaAntigo(minha){
     + 'Quando o CNPJ e o nome são iguais, o sistema liga sozinho; a dúvida fica para vocês. Ligar não muda nada para o cliente.</p>' + agoraTxt(r.agora)
     + (semCnpj ? '<div class="aviso lembra" id="anSemCnpj">O CNPJ das unidades ainda não veio do TapWeb antigo. Falta importar de novo; até lá não dá para ligar.</div>' : '')
     + (r.admin ? '' : '<div class="aviso">Só o administrador liga um cliente. Os vasos de um cliente já ligado, qualquer pessoa com o TapDoc confere.</div>')
+    + '<div id="anPessoas"></div>'
     + (!r.unidades.length ? '<div class="grupo"><p class="vazio">Nada foi importado do TapWeb antigo.</p></div>'
       : '<div class="grupo"><div class="cab"><label for="anFil" class="suave">Mostrar</label><select id="anFil">' + Object.keys(FILTROS_AN).map(k => '<option value="' + k + '"' + (k === AN.filtro ? ' selected' : '') + '>' + FILTROS_AN[k][0] + ' (' + r.unidades.filter(FILTROS_AN[k][1]).length + ')</option>').join('') + '</select>'
         + '<input type="search" id="anBusca" placeholder="Nome, CNPJ ou cidade" aria-label="Buscar" value="' + esc(AN.busca) + '"></div><div id="anLista"></div></div>');
+  pessoasEsperando(minha);
   if (!r.unidades.length) return;
   $('anFil').addEventListener('change', () => { AN.filtro = $('anFil').value; listarAntigas(); });
   $('anBusca').addEventListener('input', () => { AN.busca = $('anBusca').value; listarAntigas(); });
   listarAntigas();
+}
+/* Quem a importação trouxe e abre acesso (S369): só vale depois do "sim" do administrador. As regras moram no portal (016). */
+const MOD_AN = { documentacao:'Documentação', agenda:'Agenda', acompanhamento:'Acompanhamento', localizacao:'Localização' };
+const veAn = q => [q.empresa, q.unidades.map(u => u.nome + (u.todos ? '' : ' (só ' + (u.setores.join(', ') || 'nenhum setor') + ')')).join(', ') || 'nenhuma unidade',
+  q.modulos.map(m => MOD_AN[m] || m).join(', ') || 'nenhum módulo', q.acesso_ate ? 'até ' + dataBR(q.acesso_ate) : 'sem data limite', q.aprovador && 'aprova o Registro', q.ativa ? '' : 'desligada'].filter(Boolean).join(' · ');
+async function pessoasEsperando(minha){
+  let r; try{ r = await ponte({ acao:'importados' }); }catch(e){ if (minha === vez) $('anPessoas').innerHTML = '<div class="aviso lembra">Não deu para ver as pessoas que esperam o sim: ' + esc(erroDe(e)) + '</div>'; return; }
+  if (minha !== vez) return;
+  if (!r.admin){ $('anPessoas').innerHTML = r.esperando ? '<div class="aviso">' + plural(r.esperando, 'pessoa do TapWeb antigo espera', 'pessoas do TapWeb antigo esperam') + ' o sim do administrador.</div>' : ''; return; }
+  if (!r.pessoas.length){ $('anPessoas').innerHTML = r.recusados ? '<p class="peq suave">' + plural(r.recusados, 'pedido de acesso não aceito', 'pedidos de acesso não aceitos') + '. Para dar o acesso mesmo assim, use "Acessos do cliente".</p>' : ''; return; }
+  $('anPessoas').innerHTML = '<div class="grupo"><div class="cab"><div><h2>' + plural(r.pessoas.length, 'pessoa espera', 'pessoas esperam') + ' o seu sim</h2><div class="peq suave">O acesso delas mudou no TapWeb antigo. Confirme com o cliente antes de aceitar; até lá, nada muda aqui.</div></div></div>'
+    + '<table><thead><tr><th scope="col">Pessoa</th><th scope="col">O que mudou lá</th><th scope="col">Ação</th></tr></thead><tbody>' + r.pessoas.map((p, i) => '<tr data-pes="' + esc(p.id) + '"><th scope="row">' + esc(p.nome) + '<div class="peq suave">' + esc(p.email) + '</div></th><td>'
+      + (p.nova ? '<span class="selo amarelo">Pessoa nova</span><div class="peq">Vai ver: ' + esc(veAn(p.quer)) + '</div><div class="peq suave">' + (p.senha ? 'Entra com a senha criada lá.' : 'Sem senha: entra pelo link do primeiro acesso.') + '</div>'
+        : (p.acesso ? '<span class="selo amarelo">Acesso a mais</span><div class="peq suave">Hoje: ' + esc(veAn(p.tem)) + '</div><div class="peq">Passa a ver: ' + esc(veAn(p.quer)) + '</div>' : '') + (p.senha ? '<span class="selo amarelo">Senha trocada</span><div class="peq suave">Se aceitar, passa a valer aqui a senha de lá.</div>' : ''))
+      + '</td><td><div class="acoes"><button type="button" class="btn pri" data-pesim="' + i + '">Aceitar</button><button type="button" class="btn" data-penao="' + i + '">Não aceitar</button></div></td></tr>').join('') + '</tbody></table></div>';
+  const decidir = async (b, p, sim) => {
+    if (!(await Nucleo.janela.confirmar((sim ? 'Aceitar ' : 'Não aceitar ') + p.nome + '?', sim ? '<p>Confirme antes com o cliente que foi ele quem pediu. ' + (p.nova ? 'A pessoa passa a entrar no portal.' : 'Vale na hora.') + '</p>'
+      : '<p>Nada muda no portal, e este pedido não aparece de novo.</p>', sim ? 'Aceitar' : 'Não aceitar', !sim))) return;
+    await _semDuploEnvio_(b, async () => { try{ await ponte({ acao:'importado_decidir', id:p.id, marca:p.marca, sim }); toast(sim ? 'Aceito.' : 'Não aceito: nada mudou.', 'ok'); }catch(e){ toast('Nada mudou: ' + erroDe(e), 'err'); } await pessoasEsperando(minha); });
+  };
+  $('anPessoas').querySelectorAll('[data-pesim]').forEach(b => b.addEventListener('click', () => decidir(b, r.pessoas[+b.dataset.pesim], true)));
+  $('anPessoas').querySelectorAll('[data-penao]').forEach(b => b.addEventListener('click', () => decidir(b, r.pessoas[+b.dataset.penao], false)));
 }
 function listarAntigas(){
   const q = semAcento(AN.busca).trim(), qn = soNum(q), r = AN.dados;
