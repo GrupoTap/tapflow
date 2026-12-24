@@ -103,6 +103,7 @@ input[type=checkbox],input[type=radio]{width:18px;height:18px;accent-color:var(-
       <button type="button" role="tab" data-aba="acessos">Acessos do cliente</button>
       <button type="button" role="tab" data-aba="documentacao">Documentação</button>
       <button type="button" role="tab" data-aba="recomendacoes">Recomendações</button>
+      <button type="button" role="tab" data-aba="registro">Registro de Segurança</button>
       <button type="button" role="tab" data-aba="acompanhamento">Acompanhamento</button>
       <button type="button" role="tab" data-aba="localizacao">Localização</button>
       <button type="button" role="tab" data-aba="antigo">TapWeb antigo</button>
@@ -113,7 +114,8 @@ input[type=checkbox],input[type=radio]{width:18px;height:18px;accent-color:var(-
 </main>
 <script>
 'use strict';
-const APP_VERSION = 'W6';   // W6 (S356, issue 437): a aba "TapWeb antigo" liga os clientes e os vasos aos que vieram da importação (o certo o sistema liga sozinho; a dúvida é da equipe) e "Pôr este cliente no portal" passa pela ponte, que não deixa criar outro igual (banco 224, portal 009)
+const APP_VERSION = 'W7';   // W7 (S359, issue 437 parte 6): a aba Registro de Segurança (o livro de cada vaso, o que espera o aprovador do cliente, a folha avulsa) e "Aprovador" no acesso da pessoa (banco 226, portal 010)
+//W6 (S356, issue 437): a aba "TapWeb antigo" liga os clientes e os vasos aos que vieram da importação (o certo o sistema liga sozinho; a dúvida é da equipe) e "Pôr este cliente no portal" passa pela ponte, que não deixa criar outro igual (banco 224, portal 009)
 //W5 (S354, issue 437 parte 7): as abas Acompanhamento (as OS vão sozinhas ao portal, esconder, certificados, serviço fora de OS) e Localização (locais, mapa, planta e vasos), e os dois em "O que vê" (bancos 225 e portal 008).
 //W4 (S353, issue 437 parte 6): as recomendações do laudo vão ao publicar (com o tipo confirmado pelo PLH, banco 223) e a aba Recomendações: o que o cliente fez, a história, a foto da baixa e a recomendação avulsa (banco do portal 007). W3 (S351, issue 437 parte 4): aba Documentação (pastas, documentos avulsos e ART, situação do vaso no portal; banco do portal 006). W2 (S345): o portal tem endereço, o link do primeiro acesso sai. W1 (S342, issue 437 parte 3): publicar, retirar, acessos do cliente, link do primeiro acesso e ver como o cliente (banco 221, Edge Function tapweb)
 const _CFG = window.TF_CONFIG || {};
@@ -298,7 +300,7 @@ const MODULOS = { documentacao:'Documentação', agenda:'Agenda (vencimentos)', 
 function veTxt(p, a){
   return p.unidades.map(u => { const x = a.unidades.find(y => y.id === u.id) || { nome:'?', setores:[] };
     return esc(x.nome) + ': ' + (u.todos ? 'todos os setores' : 'só ' + esc(x.setores.filter(s => u.setores.indexOf(s.id) >= 0).map(s => s.nome).join(', '))); }).join('<br>')
-    + '<div class="peq suave">' + esc(p.modulos.map(m => MODULOS[m] || m).join(', ')) + '</div>';
+    + '<div class="peq suave">' + esc(p.modulos.map(m => MODULOS[m] || m).join(', ')) + '</div>' + (p.aprovador ? '<div><span class="selo azul">Aprovador</span></div>' : '');
 }
 async function telaAcessos(minha){
   const t = await rpc('tf_portal_tela', { p_os:null }); if (minha !== vez) return;
@@ -338,13 +340,14 @@ function janelaPessoa(a, p){
     + '<label class="c" for="pEmail">E-mail (é com ele que a pessoa entra)</label><input type="email" id="pEmail" maxlength="200" value="' + esc(p ? p.email : '') + '"' + (p ? ' disabled' : '') + '>'
     + '<label class="c" for="pAte">Vale até (vazio = sem limite)</label><input type="date" id="pAte" value="' + esc(p && p.acesso_ate || '') + '">'
     + '<fieldset><legend>O que vê</legend>' + Object.keys(MODULOS).map(m => '<label class="op"><input type="checkbox" data-mod="' + m + '"' + (!p || p.modulos.indexOf(m) >= 0 ? ' checked' : '') + '>' + MODULOS[m] + '</label>').join('') + '<p class="peq suave" style="margin:4px 0">Acompanhamento e Localização são da unidade inteira: quem vê só alguns setores não os vê.</p></fieldset>'
+    + '<fieldset><legend>Registro de Segurança</legend><label class="op"><input type="checkbox" id="pApr"' + (p && p.aprovador ? ' checked' : '') + '>Aprovador</label><p class="peq suave" style="margin:4px 0">O que os colegas escrevem no livro só entra depois que o aprovador aceita. Sem nenhum aprovador para o vaso, entra direto. As nossas folhas assinadas entram sempre.</p></fieldset>'
     + '<fieldset><legend>Unidades e setores</legend>' + a.unidades.map((u, k) => { const x = uDe(u.id), marc = p ? !!x : a.unidades.length === 1, todos = !x || x.todos;
         return '<div data-uni="' + esc(u.id) + '"><label class="op"><input type="checkbox" data-u' + (marc ? ' checked' : '') + '><b>' + esc(u.nome) + '</b></label><div class="setores"' + (marc ? '' : ' hidden') + '>'
           + '<label class="op"><input type="radio" name="u' + k + '" value="todos"' + (todos ? ' checked' : '') + '>Todos os setores (e os vasos sem setor)</label>'
           + (u.setores.length ? '<label class="op"><input type="radio" name="u' + k + '" value="so"' + (todos ? '' : ' checked') + '>Só estes setores:</label><div class="setores" data-lista' + (todos ? ' hidden' : '') + '>'
              + u.setores.map(s => '<label class="op"><input type="checkbox" data-set="' + esc(s.id) + '"' + (x && x.setores.indexOf(s.id) >= 0 ? ' checked' : '') + '>' + esc(s.nome) + '</label>').join('') + '</div>' : '') + '</div></div>'; }).join('') + '</fieldset></div>',
     [{ label:'Cancelar', onClick:() => Nucleo.janela.fechar() }, { label:'Salvar', pri:true, onClick: async () => {
-      const m = $('mBody'), dados = { nome:$('pNome').value.trim(), acesso_ate:$('pAte').value || null, modulos:[...m.querySelectorAll('[data-mod]:checked')].map(i => i.dataset.mod),
+      const m = $('mBody'), dados = { nome:$('pNome').value.trim(), acesso_ate:$('pAte').value || null, modulos:[...m.querySelectorAll('[data-mod]:checked')].map(i => i.dataset.mod), aprovador:$('pApr').checked,
         unidades:[...m.querySelectorAll('[data-uni]')].filter(d => d.querySelector('[data-u]').checked).map(d => { const so = d.querySelector('input[value=so]:checked');
           return { id:d.dataset.uni, todos:!so, setores: so ? [...d.querySelectorAll('[data-set]:checked')].map(i => i.dataset.set) : [] }; }) };
       const falta = !dados.nome ? 'Preencha o nome.' : !p && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test($('pEmail').value.trim()) ? 'Confira o e-mail.' : !dados.modulos.length ? 'Marque pelo menos um item em "O que vê".'
@@ -609,11 +612,100 @@ async function historiaRec(r){
   Nucleo.janela.abrir('História · ' + r.tag, '<p style="margin-top:0">' + esc(r.texto) + '</p><table><thead><tr><th scope="col">Quando</th><th scope="col">O que aconteceu</th></tr></thead><tbody>'
     + h.eventos.map(e => '<tr><td>' + diaDe(e.em) + '</td><td><b>' + esc(FEZ_REC[e.acao] || e.acao) + '</b>' + (e.quem ? ' · ' + esc(e.quem) : '') + '<div class="peq suave">' + det(e) + '</div>'
       + (e.dados && e.dados.anexo ? '<button type="button" class="btn" data-anexo="' + esc(e.dados.anexo) + '">Abrir ' + esc(e.dados.arquivo || 'o comprovante') + '</button>' : '') + '</td></tr>').join('') + '</tbody></table>', [{ label:'Fechar', pri:true, onClick:() => Nucleo.janela.fechar() }]);
-  $('mBody').querySelectorAll('[data-anexo]').forEach(b => b.addEventListener('click', () => _semDuploEnvio_(b, async () => {
-    const w = window.open('about:blank', '_blank');   // aberta já no clique: depois da resposta o navegador bloquearia
-    try{ const a = await ponte({ acao:'rec_arquivo', empresa:RC.empresa, anexo:b.dataset.anexo }); if (w){ w.opener = null; w.location.href = a.url; } else toast('O navegador bloqueou a janela. Libere e tente de novo.', 'err'); }
-    catch(e){ if (w) w.close(); toast(erroDe(e), 'err'); }
-  })));
+  $('mBody').querySelectorAll('[data-anexo]').forEach(b => b.addEventListener('click', () => _semDuploEnvio_(b, () => abrirArquivo({ acao:'rec_arquivo', empresa:RC.empresa, anexo:b.dataset.anexo }))));
+}
+async function abrirArquivo(pedido){
+  const w = window.open('about:blank', '_blank');   // aberta já no clique: depois da resposta o navegador bloquearia
+  try{ const a = await ponte(pedido); if (w){ w.opener = null; w.location.href = a.url; } else toast('O navegador bloqueou a janela. Libere e tente de novo.', 'err'); }
+  catch(e){ if (w) w.close(); toast(erroDe(e), 'err'); }
+}
+
+/* ── Registro de Segurança (S359 · parte 6, RS5 a RS8): o livro de cada vaso. A folha do TapDoc entra ao publicar; aqui se vê o que o cliente escreveu e se põe a folha avulsa ── */
+const RG = { empresa:null, filtro:'todas', vaso:'', busca:'', dados:null };
+const TIPO_RG = { inspecao:'Inspeção', calibracao:'Calibração', troca:'Troca de acessório', ocorrencia:'Ocorrência', recomendacao:'Recomendação', outro:'Outro' };
+const ORIG_RG = { escritorio:'Nossa folha', cliente:'Do cliente', antigo:'TapWeb antigo' };
+const FILTROS_RG = { todas:['No livro', a => a.situacao === 'no_livro'], esperando:['Esperando o aprovador', a => a.situacao === 'esperando'], cliente:['Do cliente', a => a.origem === 'cliente'], reprovadas:['Reprovadas', a => a.situacao === 'reprovada'] };
+async function telaRegistro(minha){
+  const t = await rpc('tf_portal_tela', { p_os:null }); if (minha !== vez) return;
+  E.tela = t;
+  if (!t.empresas.length){ $('corpo').innerHTML = semEmpresa('Registro de Segurança no portal'); return; }
+  if (!t.empresas.some(e => e.id === RG.empresa)) Object.assign(RG, { empresa:t.empresas[0].id, filtro:'todas', vaso:'', busca:'' });
+  $('corpo').innerHTML = '<h1>Registro de Segurança no portal</h1><p class="suave" style="margin:0 0 14px">Cada vaso tem o seu livro. A folha assinada entra quando você publica o vaso; o cliente escreve as ocorrências dele. Nada se apaga: corrige-se com outra anotação.</p>'
+    + '<div id="gAviso"></div><div class="grupo"><div class="cab"><label for="gEmp" class="suave">Empresa</label><select id="gEmp">' + opcoesEmpresa(t, RG.empresa) + '</select>'
+    + '<label for="gVaso" class="suave">Vaso</label><select id="gVaso" disabled></select><label for="gFil" class="suave">Mostrar</label><select id="gFil" disabled></select>'
+    + '<input type="search" id="gBusca" placeholder="TAG, título, texto ou nome" aria-label="Buscar" value="' + esc(RG.busca) + '">'
+    + '<div class="dir"><button type="button" class="btn pri" id="btFolha" disabled>+ Folha avulsa</button></div></div><div id="gLista"><p class="vazio">Carregando…</p></div></div>';
+  $('gEmp').addEventListener('change', () => { Object.assign(RG, { empresa:$('gEmp').value, filtro:'todas', vaso:'', busca:'' }); pintar(); });
+  let r; try{ r = await ponte({ acao:'livros', empresa:RG.empresa }); }catch(e){ if (minha === vez) $('gLista').innerHTML = '<p class="vazio">' + esc(erroDe(e)) + '</p>'; return; }
+  if (minha !== vez) return;
+  RG.dados = r;
+  if (!r.vasos.some(v => v.id === RG.vaso)) RG.vaso = '';
+  $('gVaso').innerHTML = '<option value="">Todos</option>' + r.vasos.map(v => '<option value="' + esc(v.id) + '"' + (v.id === RG.vaso ? ' selected' : '') + '>' + esc(v.tag + ' · ' + v.unidade) + '</option>').join('');
+  $('gVaso').disabled = $('gFil').disabled = false;
+  $('gVaso').addEventListener('change', () => { RG.vaso = $('gVaso').value; listarRegistro(); });
+  $('gFil').addEventListener('change', () => { RG.filtro = $('gFil').value; listarRegistro(); });
+  $('gBusca').addEventListener('input', () => { RG.busca = $('gBusca').value; listarRegistro(); });
+  $('btFolha').disabled = !r.vasos.length; $('btFolha').addEventListener('click', () => janelaFolha(null));
+  // esperando sem ninguém para aprovar: tiraram o aprovador depois que o cliente escreveu
+  const sem = new Set(r.vasos.filter(v => !v.tem_aprovador).map(v => v.id)), parados = r.anotacoes.filter(a => a.situacao === 'esperando' && sem.has(a.vaso)).length;
+  $('gAviso').innerHTML = parados ? '<div class="aviso lembra" id="semApr">' + plural(parados, 'anotação espera', 'anotações esperam') + ' aprovação e ninguém do cliente é aprovador desses vasos. Marque "Aprovador" em <a href="#empresa=' + esc(RG.empresa) + '">Acessos do cliente</a>.</div>' : '';
+  listarRegistro();
+}
+function listarRegistro(){
+  const r = RG.dados, vd = id => r.vasos.find(v => v.id === id) || { tag:'?', unidade:'' }, so = x => String(x || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase(), q = so(RG.busca).trim(), MAX = 200;
+  const doVaso = r.anotacoes.filter(a => !RG.vaso || a.vaso === RG.vaso);
+  $('gFil').innerHTML = Object.keys(FILTROS_RG).map(k => '<option value="' + k + '"' + (k === RG.filtro ? ' selected' : '') + '>' + FILTROS_RG[k][0] + ' (' + doVaso.filter(FILTROS_RG[k][1]).length + ')</option>').join('');
+  const L = doVaso.filter(FILTROS_RG[RG.filtro][1]).filter(a => !q || so([vd(a.vaso).tag, a.titulo, a.texto, a.quem].join(' ')).indexOf(q) >= 0)
+    .sort((a, b) => vd(a.vaso).tag.localeCompare(vd(b.vaso).tag, 'pt-BR') || (b.numero || 1e9) - (a.numero || 1e9));
+  $('gLista').innerHTML = !L.length ? '<p class="vazio">' + (r.anotacoes.length ? 'Nenhuma anotação aqui.' : 'Nenhuma anotação ainda. A primeira entra quando um vaso com a folha do Registro assinada for publicado.') + '</p>'
+    : '<table><thead><tr><th scope="col">Vaso e nº</th><th scope="col">Anotação</th><th scope="col">Quem</th><th scope="col">Situação</th><th scope="col">Ação</th></tr></thead><tbody>'
+    + L.slice(0, MAX).map(a => { const v = vd(a.vaso), f = a.folha, arq = (f && a.origem !== 'cliente') || a.anexo;
+      return '<tr data-anot="' + esc(a.id) + '"><th scope="row">' + esc(v.tag) + '<div class="peq suave">' + (a.numero ? 'nº ' + a.numero : 'sem número') + ' · ' + esc(v.unidade) + '</div></th>'
+        + '<td><span class="selo">' + esc(TIPO_RG[a.tipo] || a.tipo) + '</span> <b>' + esc(a.titulo) + '</b> <span class="peq suave">' + dataBR(a.data) + '</span><div style="margin-top:4px;white-space:pre-line">' + esc(a.texto) + '</div>'
+        + (a.corrige ? '<div class="peq suave">Corrige a nº ' + a.corrige + '</div>' : '') + (a.corrigida_por.length ? '<div class="peq suave">Corrigida pela nº ' + a.corrigida_por.join(', ') + '</div>' : '') + '</td>'
+        + '<td data-r="Quem">' + esc(ORIG_RG[a.origem] || a.origem) + '<div class="peq suave">' + esc(a.quem || (f && f.assinado_por) || '') + '</div></td>'
+        + '<td>' + (a.sem_efeito_em ? '<span class="selo vermelho">Sem efeito</span><div class="peq suave">' + esc(a.motivo || '') + '</div>'
+          : a.situacao === 'esperando' ? '<span class="selo amarelo">Esperando</span>'
+          : a.situacao === 'reprovada' ? '<span class="selo vermelho">Reprovada</span><div class="peq suave">' + esc([a.decidida_por, a.motivo].filter(Boolean).join(': ')) + '</div>'
+          : '<span class="selo verde">No livro</span><div class="peq suave">desde ' + diaDe(a.entrou_em) + (a.decidida_por ? ', aprovada por ' + esc(a.decidida_por) : '') + '</div>') + '</td>'
+        + '<td><div class="acoes">' + (arq ? btAcao('garq', a.id, a.origem === 'cliente' ? 'Abrir o anexo' : 'Abrir a folha') : '')
+        + (a.situacao === 'no_livro' && a.origem !== 'cliente' && !a.sem_efeito_em ? btAcao('gcor', a.id, 'Corrigir') : '') + (a.avulsa && !a.sem_efeito_em ? btAcao('gret', a.id, 'Deixar sem efeito') : '') + '</div></td></tr>'; }).join('') + '</tbody></table>'
+      + (L.length > MAX ? '<p class="vazio">Mostrando ' + MAX + ' de ' + L.length + '. Escolha o vaso ou use a busca para achar as outras.</p>' : '');
+  const de = id => r.anotacoes.find(a => a.id === id), liga = (k, fn) => $('gLista').querySelectorAll('[data-' + k + ']').forEach(b => b.addEventListener('click', () => fn(b, de(b.dataset[k]))));
+  liga('garq', (b, a) => _semDuploEnvio_(b, () => abrirArquivo({ acao:'livro_arquivo', empresa:RG.empresa, id:a.id })));
+  liga('gcor', (b, a) => janelaFolha(a));
+  liga('gret', retirarFolha);
+}
+/** A folha assinada que não nasceu de um laudo do TapDoc. a: a anotação que esta corrige. */
+function janelaFolha(a){
+  const r = RG.dados, vaso = a ? a.vaso : RG.vaso, CX = 'style="width:100%;border:1px solid #B9C4CB;border-radius:5px;padding:8px 10px;font:inherit"';
+  Nucleo.janela.abrir(a ? 'Corrigir a nº ' + a.numero + ' com outra folha' : 'Folha avulsa do Registro', '<div class="form">'
+    + '<p class="suave" style="margin:0">' + (a ? 'A nº ' + a.numero + ' continua no livro, com o aviso de que esta a corrige.' : 'Só para folha assinada fora do TapDoc. A folha do laudo e a da calibração entram sozinhas ao publicar.') + '</p>'
+    + '<label class="c" for="foVaso">Vaso</label><select id="foVaso"' + (a ? ' disabled' : '') + '><option value="">Escolha…</option>' + r.vasos.map(v => '<option value="' + esc(v.id) + '"' + (v.id === vaso ? ' selected' : '') + '>' + esc(v.tag + (v.nome ? ' · ' + v.nome : '') + ' · ' + v.unidade) + '</option>').join('') + '</select>'
+    + '<label class="c" for="foArq">Folha assinada em PDF (até 10 MB)</label><input type="file" id="foArq" accept="application/pdf,.pdf">'
+    + '<label class="c" for="foData">Data</label><input type="date" id="foData" max="' + hojeISO() + '" value="' + hojeISO() + '">'
+    + '<label class="c" for="foTit">Título (é o que o cliente lê)</label><input type="text" id="foTit" maxlength="160" value="' + esc(a ? 'Correção da nº ' + a.numero : '') + '">'
+    + '<label class="c" for="foTxt">Resumo do que a folha diz</label><textarea id="foTxt" rows="4" maxlength="9000" ' + CX + '></textarea>'
+    + '<label class="c" for="foPor">Quem assinou (opcional)</label><input type="text" id="foPor" maxlength="160">'
+    + '<p class="peq suave" style="margin:8px 0 0">Entra no livro na hora e não dá para apagar depois, só deixar sem efeito.</p></div>',
+    [{ label:'Cancelar', onClick:() => Nucleo.janela.fechar() }, { label:'Pôr no livro', pri:true, onClick: async () => {
+      const arq = $('foArq').files[0], v = r.vasos.find(x => x.id === $('foVaso').value);
+      const dados = { vaso:v && v.hub_id, data:$('foData').value, titulo:$('foTit').value.trim(), texto:$('foTxt').value.trim(), assinado_por:$('foPor').value.trim() || null, corrige:a ? a.id : null };
+      const falta = !v ? 'Escolha o vaso.' : !arq ? 'Escolha o PDF da folha assinada.' : arq.size > PDF_MAX ? 'O PDF passa de 10 MB. Diminua o arquivo e tente de novo.' : !dados.data || dados.data > hojeISO() ? 'Confira a data da folha.'
+        : dados.titulo.length < 3 ? 'Escreva o título da folha.' : dados.texto.length < 5 ? 'Escreva o resumo do que a folha diz.' : '';
+      if (falta){ Nucleo.janela.erro(falta); return; }
+      try{ await ponte({ acao:'livro_folha', empresa:RG.empresa, dados, pdf:await lerPdf(arq) }); }catch(e){ Nucleo.janela.erro(erroDe(e)); return; }
+      Nucleo.janela.fechar(); toast('Folha no livro de ' + v.tag + '. O cliente já a vê.', 'ok'); await pintar();
+    } }]);
+}
+async function retirarFolha(btn, a){
+  const c = await Nucleo.janela.confirmar('Deixar a nº ' + a.numero + ' sem efeito?', '<p>' + esc(a.titulo) + '</p><p>O PDF sai do portal. A anotação continua no livro, com o número dela e o aviso "sem efeito", porque o livro não tem página arrancada.</p>'
+    + '<div class="form"><label class="c" for="motFol">Motivo (o cliente lê)</label><input type="text" id="motFol" maxlength="300"></div>', 'Deixar sem efeito', true, { campo:'motFol', obrigatorio:'Escreva o motivo.', minimo:5 });
+  if (!c) return;
+  await _semDuploEnvio_(btn, async () => {
+    try{ await ponte({ acao:'livro_retirar', empresa:RG.empresa, id:a.id, motivo:c.texto }); toast('A nº ' + a.numero + ' ficou sem efeito.', 'ok'); }catch(e){ toast('Não mudou: ' + erroDe(e), 'err'); }
+    await pintar();
+  });
 }
 
 /* ── Acompanhamento (S354 · parte 7, AL1 a AL6): as OS vão sozinhas ao portal; aqui se vê o que foi, se esconde uma OS e se lança o serviço feito fora de OS ── */
@@ -912,13 +1004,13 @@ async function pintar(){
   const minha = ++vez;
   document.querySelectorAll('.abas button').forEach(b => b.setAttribute('aria-selected', String(b.dataset.aba === E.aba)));
   mostrarDesligado();
-  try{ await { publicar:telaPublicar, portal:telaPortal, acessos:telaAcessos, documentacao:telaDocumentacao, recomendacoes:telaRecomendacoes, acompanhamento:telaAcompanhamento, localizacao:telaLocalizacao, antigo:telaAntigo }[E.aba](minha); }
+  try{ await { publicar:telaPublicar, portal:telaPortal, acessos:telaAcessos, documentacao:telaDocumentacao, recomendacoes:telaRecomendacoes, registro:telaRegistro, acompanhamento:telaAcompanhamento, localizacao:telaLocalizacao, antigo:telaAntigo }[E.aba](minha); }
   catch(e){ if (minha === vez) $('corpo').innerHTML = '<div class="aviso erro">' + esc(erroDe(e)) + ' <button type="button" class="btn" id="btDeNovo">Tentar de novo</button></div>', $('btDeNovo').addEventListener('click', pintar); }
 }
 function lerEndereco(){
   const h = new URLSearchParams(location.hash.slice(1)), id = k => /^[0-9a-f-]{36}$/i.test(h.get(k) || '') ? h.get(k) : null;
   E.os = id('os'); AN.cliente = id('cliente'); if (id('empresa')){ E.empresa = id('empresa'); E.aba = 'acessos'; }
-  else E.aba = ['portal', 'acessos', 'documentacao', 'recomendacoes', 'acompanhamento', 'localizacao', 'antigo'].indexOf(h.get('aba')) >= 0 ? h.get('aba') : 'publicar';
+  else E.aba = ['portal', 'acessos', 'documentacao', 'recomendacoes', 'registro', 'acompanhamento', 'localizacao', 'antigo'].indexOf(h.get('aba')) >= 0 ? h.get('aba') : 'publicar';
 }
 document.querySelectorAll('.abas button').forEach(b => b.addEventListener('click', () => {
   const novo = b.dataset.aba === 'publicar' ? '' : 'aba=' + b.dataset.aba;
