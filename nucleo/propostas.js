@@ -1,5 +1,5 @@
 /* ============================================================================
- * nucleo/propostas.js — PR3 · as PROPOSTAS, comuns ao Manager (aba Proposta da OS)
+ * nucleo/propostas.js — PR4 · as PROPOSTAS, comuns ao Manager (aba Proposta da OS)
  * e ao TapCRM (crm/, ficha do negócio)
  * ----------------------------------------------------------------------------
  * Decisão do Bruno (C2, 03/11/2026): as propostas ficam num arquivo só, para
@@ -31,7 +31,7 @@ function carregarJSZip(){
   _jszip = new Promise((ok, err) => {
     if (window.JSZip) return ok(window.JSZip);
     const s2 = document.createElement('script');
-    s2.src = 'https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js';
+    s2.src = '../nucleo/vendor/jszip.min.js?v=3.10.1';
     s2.onload  = () => window.JSZip ? ok(window.JSZip)
       : err(new Error('A biblioteca de .docx carregou, mas não inicializou.'));
     s2.onerror = () => err(new Error('Não consegui baixar a biblioteca de .docx. Sem internet?'));

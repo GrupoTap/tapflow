@@ -22,7 +22,7 @@
 function EMP() { if (raiz.EmpresaDoc) return raiz.EmpresaDoc; try { if (typeof module !== 'undefined' && module.require) return module.require('./empresa.js'); } catch (e) {} return {}; }
 const MARCA = () => EMP().marca || EMP().nome || '';
 const logoEmp = opc => opc.logoEmpresa || EMP().logo || (raiz.LaudoPDF && raiz.LaudoPDF.logoEmpresa) || null;
-const VERSAO = 'D19-S349-2026-12-22';   // D19 (S349 · issues 449, 450, 452, 453 e 454): o Registro da calibração com os traços preenchidos (Para o TapWeb e Para imprimir) e as anotações avulsas do Registro (teste hidrostático, dispensa da inspeção inicial, desativação, mudança de empresa)
+const VERSAO = 'D20-S370-2026-12-24';   // D20 (S370 · issue 497): sem a data de emissão, vale o dia de Brasília. D19 (S349 · issues 449, 450, 452, 453 e 454): o Registro da calibração com os traços preenchidos (Para o TapWeb e Para imprimir) e as anotações avulsas do Registro (teste hidrostático, dispensa da inspeção inicial, desativação, mudança de empresa)
 // const VERSAO = 'D18-S336-2026-12-21';   // D18 (S336 · issue 425): no Registro de Segurança (livro, anotação, aferição, troca e caldeira), o desenho da assinatura eletrônica em cima da linha do PLH, com o "Aprovado eletronicamente…" embaixo; o rodapé só com o nome
 // const VERSAO = 'D17-S327-2026-12-20';   // D17 (S327 · issue 276, P4b das caldeiras): o Resumo, o Registro de Segurança (com o operador presente), o fichário e a lombada da caldeira
 // antes: 'D16-S299-2026-12-10';   // D16 (S299 · issue 353): o desenho da assinatura do PLH com 35 mm de largura nos rodapés (o carimbo em tamanho real); o rodapé cresce com ele
@@ -784,7 +784,7 @@ function notaTecnica(d, opc) {
   // o cabeçalho: o logo, o título com o tipo, o número, a ART, a data e o assunto
   C.push({ columns: [logoEmpD ? { image: logoEmpD, width: 110 } : { width: 110, text: MARCA(), bold: true, color: AZUL, fontSize: 16 },
     { width: '*', stack: [{ text: 'NOTA TÉCNICA Nº ' + numero, style: 'num' }, { text: 'ART: ' + ((d.art || {}).numero || '—'), style: 'cab' },
-      { text: 'Data: ' + (dataBR(opc.emitidoEm || D.emitido_em) || dataBR(new Date().toISOString().slice(0, 10))), style: 'cab' }], alignment: 'right' }] });
+      { text: 'Data: ' + (dataBR(opc.emitidoEm || D.emitido_em) || dataBR(new Date())), style: 'cab' }], alignment: 'right' }] });
   C.push({ text: maiusPal(txt(X.titulo || 'Nota Técnica', vars)).replace(/\s+/g, ' ').trim(), style: 'titulo', margin: [0, 16, 0, 6] });
   C.push({ text: [{ text: 'Assunto: ', bold: true }, { text: txt(X.assunto || '', vars) }], style: 'par' });
   C.push({ table: { widths: [110, '*'], body: [
