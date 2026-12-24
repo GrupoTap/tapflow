@@ -12,6 +12,8 @@
 //   7. CNPJ no código (item 28, S139): os exemplos do modo demonstração usam só CNPJ fictício, com a raiz
 //      começando por 000000 (ex.: 00.000.010/0001-00) ou a máscara 00.000.000/0000-00. Qualquer outro CNPJ
 //      escrito no código (com pontos, ou 14 dígitos num campo "cnpj") recusa.
+//   8. biblioteca buscada num site de fora (S370, issue 492): um arquivo .js de outro endereço rodaria com o login de
+//      quem está usando. A cópia mora em nucleo/vendor/ (ou no vendor/ do módulo).
 //
 // Uso:  node conferir_codigo.mjs <pasta PUBLICAR ou app>  [--aceitos conferir_codigo_aceitos.json] [--gravar-aceitos]
 //   Sai com código 0 quando não há achado NOVO; 1 quando há (a publicação não segue).
@@ -212,6 +214,21 @@ const cnpjs = [];
   }
 })(raiz);
 
+// 8. biblioteca de um site de fora (S370, issue 492). Também fora da catraca: guarda-se a cópia no vendor/.
+const deFora = [];
+(function varre(dir){
+  for (const e of fs.readdirSync(dir, { withFileTypes: true })){
+    if (/^(Versões anteriores|Vers.es anteriores|node_modules|vendor|\.git)$/.test(e.name)) continue;
+    const p = path.join(dir, e.name);
+    if (e.isDirectory()) varre(p);
+    else if (/\.(html|js|mjs)$/i.test(e.name) && !/^TF[A-Z]*_/.test(e.name)){
+      const nome = path.relative(raiz, p).split(path.sep).join('/'), txt = fs.readFileSync(p, 'utf8');
+      const re = /["'`]((?:https?:)?\/\/[^"'`\s]+?\.m?js(?:\?[^"'`\s]*)?)["'`]|<script\b[^>]*\bsrc\s*=\s*["']?((?:https?:)?\/\/[^"'\s>]+)/gi;
+      for (const m of txt.matchAll(re)) deFora.push({ arquivo: nome, linha: txt.slice(0, m.index).split('\n').length, url: m[1] || m[2] });
+    }
+  }
+})(raiz);
+
 // ── comparar com a catraca ──
 const reais = achados.filter(a => !a.controle);
 // a chave não leva o número da linha (muda a cada rodada): arquivo + regra + texto, contando repetições
@@ -238,7 +255,7 @@ if (novos.length){
 if (gravar){
   // só grava quando não há novo (a catraca só diminui); a 1ª vez (sem o arquivo) grava tudo o que já existia
   const so = (novos.length && fs.existsSync(arqAceitos)) ? null : agora;
-  if (so === null || emails.length || cnpjs.length){ console.log('\nNão gravei: há achado novo. Corrija no código.'); process.exit(1); }
+  if (so === null || emails.length || cnpjs.length || deFora.length){ console.log('\nNão gravei: há achado novo. Corrija no código.'); process.exit(1); }
   fs.writeFileSync(arqAceitos, JSON.stringify({ como_usar: 'Catraca da conferir_codigo.mjs: achados que já existiam. Não acrescentar à mão; achado novo se corrige no código.', aceitos: so }, null, 1) + '\n');
   console.log('\nCatraca gravada (' + Object.keys(so).length + ' linhas).');
   process.exit(0);
@@ -251,6 +268,10 @@ if (cnpjs.length){
   console.log('\nCNPJ NO CÓDIGO (item 28) — trocar por um fictício com a raiz 000000 (ex.: 00.000.010/0001-00):');
   for (const c of cnpjs) console.log('  ✗ ' + c.arquivo + ' (linha ' + c.linha + '): ' + c.num);
 }
-const falhas = novos.length + emails.length + cnpjs.length;
-console.log(falhas ? '\nRESULTADO: FALHOU (' + novos.length + ' novo(s), ' + emails.length + ' e-mail(s), ' + cnpjs.length + ' CNPJ).' : '\nRESULTADO: ok (nenhum achado novo, nenhum e-mail de verdade, nenhum CNPJ de verdade).');
+if (deFora.length){
+  console.log('\nBIBLIOTECA DE UM SITE DE FORA (issue 492) — guardar a cópia em nucleo/vendor/:');
+  for (const d of deFora) console.log('  ✗ ' + d.arquivo + ' (linha ' + d.linha + '): ' + d.url);
+}
+const falhas = novos.length + emails.length + cnpjs.length + deFora.length;
+console.log(falhas ? '\nRESULTADO: FALHOU (' + novos.length + ' novo(s), ' + emails.length + ' e-mail(s), ' + cnpjs.length + ' CNPJ, ' + deFora.length + ' biblioteca(s) de fora).' : '\nRESULTADO: ok (nenhum achado novo, nenhum e-mail de verdade, nenhum CNPJ de verdade).');
 process.exit(falhas ? 1 : 0);
