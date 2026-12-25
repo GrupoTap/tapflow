@@ -1,4 +1,4 @@
-/* placa-pdf.js · P5 (S352 · issue 276) — a arte da PLACA DE IDENTIFICAÇÃO do vaso e a da PLACA DE DESENQUADRAMENTO, para a gráfica.
+/* placa-pdf.js · P6 (S372 · issue 472: v.portal_link) · P5 (S352 · issue 276) — a arte da PLACA DE IDENTIFICAÇÃO do vaso e a da PLACA DE DESENQUADRAMENTO, para a gráfica.
    (P1, S155 · issue 8: a placa de identificação; P3: o modelo 'desenquadramento', 140 × 90 mm, amarelo e preto — gerarDesenq.)
    Puro: dados do vaso + contornos das letras (vendor/placa-letras.js) + biblioteca de QR code (vendor/qrcode.js)
    → os bytes de um PDF de 120 × 100 mm.
@@ -18,7 +18,8 @@
    As pressões chegam em MPa (regra 4 do TapDoc) e saem na placa em kgf/cm², como no modelo de hoje. */
 (function (raiz) {
 'use strict';
-const VERSAO = 'P5';   // P5 (S352 · issue 276, CA10): o modelo 'caldeira'
+const VERSAO = 'P6';   // P6 (S372 · issue 472): sem o link do TapWeb antigo, o QR da ficha no portal novo (v.portal_link)
+// const VERSAO = 'P5';   // P5 (S352 · issue 276, CA10): o modelo 'caldeira'
 // const VERSAO = 'P4';   // P4 (S294 · VD6): sem o nome de nenhuma empresa no código (o aviso do cabeçalho diz "da empresa"); o logo em vetor segue em vendor/placa-letras.js
 // const VERSAO = 'P3';   // P3 (S277 · issue 273, PL1–PL6): o modelo 'desenquadramento' (gerarDesenq, faltasDesenq, camposDesenq), 140 × 90 mm, amarelo e preto, com a frase e a transcrição do item aprovadas pelo PLH (placa_desenq), a portaria pelo nr13_portaria e a faixa com a identificação, o tipo, o nº R e a data
 // const VERSAO = 'P2';   // P2 (S210 · issue 215): o QR code pela imagem baixada do TapWeb (lerQR guarda os módulos; a placa os desenha em vetor); sem ela, pelo link, como no P1
@@ -37,6 +38,8 @@ const kgf = (mpa) => (mpa == null || mpa === '' || !isFinite(Number(mpa))) ? '' 
 const limpo = (s) => String(s == null ? '' : s).replace(/\s+/g, ' ').trim();
 
 // ── o modelo e o que falta ──────────────────────────────────────────────────
+// P6 · issue 472: o link do QR. O colado do TapWeb antigo manda; sem ele, o da ficha no portal novo (juntarQR, só cliente do portal).
+function linkDe(v){ return limpo(v.tapweb_link) || limpo(v.portal_link); }
 function camarasDe(v){ return (v.camaras || []).filter(Boolean); }
 function modelo(v){
   const tipo = v.nr13_tipo || 'vaso', cs = camarasDe(v);
@@ -53,7 +56,7 @@ function faltas(v){
   const f = [], m = modelo(v), cald = m.modelo === 'caldeira', do_ = cald ? 'da caldeira' : 'do vaso';
   if (!m.modelo) f.push(m.motivo);
   if (!limpo(v.tag)) f.push('Falta a TAG ' + do_ + '.');
-  if (!limpo(v.tapweb_link) && !qrDeTexto(v.tapweb_qr)) f.push('Falta o QR code ' + do_ + ' no TapWeb (a imagem baixada do TapWeb ou o link da ficha).');   // P2 · issue 215
+  if (!linkDe(v) && !qrDeTexto(v.tapweb_qr)) f.push('Falta o QR code ' + do_ + ' no TapWeb (a imagem baixada do TapWeb ou o link da ficha).');   // P2 · issue 215
   if (!limpo(v.numero_tap)) f.push('Falta o Nº TAP ' + do_ + '.');
   if (!limpo(v.categoria)) f.push('Falta a categoria (resultado liberado).');
   if (cald && v.pmta_mpa == null) f.push('Falta a PMTA aprovada pelo PLH.');
@@ -83,7 +86,7 @@ function camposCaldeira(v, ctx){
   const c = { modelo: 'caldeira', tag: limpo(v.tag), fabricante: limpo(v.fabricante), serie: limpo(v.numero_serie), ano: v.ano_fabricacao ? String(v.ano_fabricacao) : '',
     categoria: limpo(v.categoria), tap: limpo(v.numero_tap), codigo: codigoDe(v), tipo: TIPO_CALD[v.tipo_caldeira] || '',
     vapor: num(v.producao_vapor_kgh, 0).replace(/\B(?=(\d{3})+$)/g, '.'), area: num(v.area_troca_m2, 1), volume: num(v.volume_m3, 3), fluido: limpo(v.fluido),
-    cliente: limpo(ctx.cliente).toUpperCase(), qr: limpo(v.tapweb_link),
+    cliente: limpo(ctx.cliente).toUpperCase(), qr: linkDe(v),
     emissora: { linhas: (em.linhas || []).map(limpo).filter(Boolean).slice(0, 2), cnpj: limpo(em.cnpj), site: limpo(em.site) },
     rotuloTeste: 'PRESSÃO DE TESTE:',   // Bruno, 23/12: serve para o teste de acumulação e para o hidrostático
     pressoes: [{ rotulo: '', pmta: kgf(v.pmta_mpa), pth: kgf(v.pth_mpa) }] };
@@ -105,7 +108,7 @@ function campos(v, ctx){
   const c = {
     modelo: m, tag: limpo(v.tag), fabricante: limpo(v.fabricante), ano: v.ano_fabricacao ? String(v.ano_fabricacao) : '',
     categoria: limpo(v.categoria), classe: limpo(v.classe_fluido), tap: limpo(v.numero_tap), codigo: codigoDe(v),
-    volume: num(v.volume_m3, 3), fluido: fluidoDe(v), cliente: limpo(ctx.cliente).toUpperCase(), qr: limpo(v.tapweb_link),
+    volume: num(v.volume_m3, 3), fluido: fluidoDe(v), cliente: limpo(ctx.cliente).toUpperCase(), qr: linkDe(v),
     emissora: { linhas: (em.linhas || []).map(limpo).filter(Boolean).slice(0, 2), cnpj: limpo(em.cnpj), site: limpo(em.site) },
     pressoes: []
   };
@@ -386,7 +389,7 @@ function faltasDesenq(v, ctx){
   if (m === 'outro' && !(ctx.alineas || {})[String(v.alinea || '').toLowerCase()]) f.push('Falta o texto da alínea do 13.2.2 escolhida pelo PLH.');
   if (!limpo(v.identificacao || v.tag)) f.push('Falta a identificação do equipamento (TAG ou placa).');
   if (!limpo(v.numero)) f.push('Falta o número da Nota Técnica.');
-  if (!limpo(v.tapweb_link) && !qrDeTexto(v.tapweb_qr)) f.push('Falta o QR code da nota técnica no TapWeb (a imagem baixada do TapWeb ou o link do equipamento).');
+  if (!linkDe(v) && !qrDeTexto(v.tapweb_qr)) f.push('Falta o QR code da nota técnica no TapWeb (a imagem baixada do TapWeb ou o link do equipamento).');
   return f;
 }
 /** Os textos como saem na placa de desenquadramento (a tela mostra e os testes conferem). */
@@ -395,7 +398,7 @@ function camposDesenq(v, ctx){
   const vars = { alinea: al, alinea_texto: (ctx.alineas || {})[al] || '' };
   const c = { modelo: 'desenquadramento', identificacao: limpo(v.identificacao || v.tag), tipo: TIPO_DQ[v.tipo_equip] || 'Equipamento',
     numero: limpo(v.numero), data: dataDQ(v.data), frase: preencher(X['frase_' + m], vars), item: preencher(X['item_' + m], vars),
-    portaria: preencher(ctx.nr13 || PORTARIA_PADRAO, {}), titulo: TITULO_DQ.slice(), qr: limpo(v.tapweb_link) };
+    portaria: preencher(ctx.nr13 || PORTARIA_PADRAO, {}), titulo: TITULO_DQ.slice(), qr: linkDe(v) };
   if (!ctx.nr13) avisos.push('Sem o texto da portaria aprovado (nr13_portaria): sai a portaria em vigor escrita no sistema.');
   if (!c.data){ c.data = '—'; avisos.push('Sem a data da assinatura: sai um traço.'); }
   return { campos: c, avisos };
