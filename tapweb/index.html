@@ -144,7 +144,8 @@ input[type=checkbox],input[type=radio]{width:18px;height:18px;accent-color:var(-
 </div>
 <script>
 'use strict';
-const APP_VERSION = 'W10';   // W10 (S370, issue 495): o texto do acesso diz que quem vê só alguns setores vê a Localização dos vasos deles (Bruno, 24/12)
+const APP_VERSION = 'W11';   // W11 (S371, issue 437 parte 6, RS10): no acesso de cada pessoa, Recomendações, Registro e Relatório como itens de "O que vê", o nível (só ver, dar baixa e anotar, ou aprovar) e o histórico das mudanças
+// const APP_VERSION = 'W10';   // W10 (S370, issue 495): o texto do acesso diz que quem vê só alguns setores vê a Localização dos vasos deles (Bruno, 24/12)
 // const APP_VERSION = 'W9';   // W9 (S369, issues 490 e 491): na aba TapWeb antigo, as pessoas que a importação trouxe e esperam o sim do administrador (pessoa nova, senha trocada, acesso a mais)
 //W8 (S361, issue 474): a tela ganhou a cara do TapWeb antigo (menu azul na lateral com a logo redonda, barra azul, laranja no item aberto, tabelas com cabeçalho azul) e passou a ser por cliente: a lista "Clientes" abre um cliente e ele vale para Acessos, Documentação, Recomendações, Registro, Acompanhamento e Localização. Só tela.
 //W7 (S359, issue 437 parte 6): a aba Registro de Segurança (o livro de cada vaso, o que espera o aprovador do cliente, a folha avulsa) e "Aprovador" no acesso da pessoa (banco 226, portal 010)
@@ -329,11 +330,16 @@ function janelaLigar(v, antiga){
 
 /* ── Acessos do cliente ──────────────────────────────────────────────────── */
 const SIT_PES = { ativa:['Ativa', 'verde'], convidada:['Convite enviado', 'amarelo'], convite_vencido:['Convite venceu', 'vermelho'], sem_convite:['Falta o link', 'amarelo'], vencida:['Prazo venceu', ''], desligada:['Desligada', ''] };
-const MODULOS = { documentacao:'Documentação', agenda:'Agenda (vencimentos)', acompanhamento:'Acompanhamento dos serviços', localizacao:'Localização (mapas e plantas)' };
+const MODULOS = { documentacao:'Documentação', agenda:'Agenda (vencimentos)', acompanhamento:'Acompanhamento dos serviços', localizacao:'Localização (mapas e plantas)',
+  recomendacoes:'Recomendações', registro:'Registro de Segurança', relatorio:'Relatório (planilha de vasos)' };
+// RS10 (S371): o que a pessoa pode fazer nas Recomendações e no Registro. Aprovar inclui dar baixa e anotar.
+const NIVEIS = { ver:['Só ver', 'Vê tudo o que está marcado, mas não dá baixa nem anota.'], anotar:['Dar baixa e anotar', 'Define prazo e responsável, dá baixa nas recomendações e anota no Registro.'],
+  aprovar:['Aprovar', 'Também aprova o que os colegas anotam no Registro. Sem nenhum aprovador para o vaso, a anotação entra direto. As nossas folhas assinadas entram sempre.'] };
+const nivelDe = p => !p ? 'anotar' : p.aprovador ? 'aprovar' : p.pode_anotar === false ? 'ver' : 'anotar';
 function veTxt(p, a){
   return p.unidades.map(u => { const x = a.unidades.find(y => y.id === u.id) || { nome:'?', setores:[] };
     return esc(x.nome) + ': ' + (u.todos ? 'todos os setores' : 'só ' + esc(x.setores.filter(s => u.setores.indexOf(s.id) >= 0).map(s => s.nome).join(', '))); }).join('<br>')
-    + '<div class="peq suave">' + esc(p.modulos.map(m => MODULOS[m] || m).join(', ')) + '</div>' + (p.aprovador ? '<div><span class="selo azul">Aprovador</span></div>' : '');
+    + '<div class="peq suave">' + esc(p.modulos.map(m => MODULOS[m] || m).join(', ')) + '</div>' + (p.aprovador ? '<div><span class="selo azul">Aprovador</span></div>' : p.pode_anotar === false ? '<div><span class="selo">Só vê</span></div>' : '');
 }
 async function telaAcessos(minha){
   const t = await rpc('tf_portal_tela', { p_os:null }); if (minha !== vez) return;
@@ -353,10 +359,11 @@ async function telaAcessos(minha){
     + a.pessoas.map(p => { const s = SIT_PES[p.situacao] || [p.situacao, ''], b = (k, txt) => '<button type="button" class="btn" data-' + k + '="' + esc(p.id) + '">' + txt + '</button>';
       return '<tr data-pes="' + esc(p.id) + '"><th scope="row">' + esc(p.nome) + '<div class="peq suave">' + esc(p.email) + '</div></th><td>' + veTxt(p, a) + '</td><td data-r="Vale até">' + (p.acesso_ate ? dataBR(p.acesso_ate) : 'Sem limite') + '</td>'
         + '<td><span class="selo ' + s[1] + '">' + s[0] + '</span><div class="peq suave">' + (p.entrou_em ? 'Entrou em ' + diaDe(p.entrou_em) : p.situacao === 'convidada' && p.convite_vence ? 'Vence em ' + diaDe(p.convite_vence) : '') + '</div></td>'
-        + '<td><div class="acoes">' + b('edi', 'Editar') + (p.situacao === 'desligada' ? b('lig', 'Religar')
+        + '<td><div class="acoes">' + b('edi', 'Editar') + ((p.historico || []).length ? b('his', 'Histórico') : '') + (p.situacao === 'desligada' ? b('lig', 'Religar')
           : (p.situacao === 'vencida' ? '' : (SITE ? b('conv', p.situacao === 'sem_convite' ? 'Criar link' : p.situacao === 'ativa' ? 'Senha nova' : 'Novo link') : '') + b('ver', 'Ver como')) + b('des', 'Desligar')) + '</div></td></tr>'; }).join('') + '</tbody></table>';
   const de = id => a.pessoas.find(p => p.id === id), liga = (k, fn) => $('listaPes').querySelectorAll('[data-' + k + ']').forEach(b => b.addEventListener('click', () => fn(b, de(b.dataset[k]))));
   liga('edi', (b, p) => janelaPessoa(a, p));
+  liga('his', (b, p) => janelaHistorico(p));
   liga('conv', (b, p) => _semDuploEnvio_(b, () => criarLink(p)));
   liga('ver', (b, p) => _semDuploEnvio_(b, () => verComo(p)));
   liga('lig', (b, p) => _semDuploEnvio_(b, () => ligarPessoa(p, true)));
@@ -373,17 +380,19 @@ function janelaPessoa(a, p){
     + '<label class="c" for="pEmail">E-mail (é com ele que a pessoa entra)</label><input type="email" id="pEmail" maxlength="200" value="' + esc(p ? p.email : '') + '"' + (p ? ' disabled' : '') + '>'
     + '<label class="c" for="pAte">Vale até (vazio = sem limite)</label><input type="date" id="pAte" value="' + esc(p && p.acesso_ate || '') + '">'
     + '<fieldset><legend>O que vê</legend>' + Object.keys(MODULOS).map(m => '<label class="op"><input type="checkbox" data-mod="' + m + '"' + (!p || p.modulos.indexOf(m) >= 0 ? ' checked' : '') + '>' + MODULOS[m] + '</label>').join('') + '<p class="peq suave" style="margin:4px 0">O Acompanhamento é da unidade inteira: quem vê só alguns setores não o vê. Na Localização, essa pessoa vê os locais que têm vaso do setor dela, com a planta.</p></fieldset>'
-    + '<fieldset><legend>Registro de Segurança</legend><label class="op"><input type="checkbox" id="pApr"' + (p && p.aprovador ? ' checked' : '') + '>Aprovador</label><p class="peq suave" style="margin:4px 0">O que os colegas escrevem no livro só entra depois que o aprovador aceita. Sem nenhum aprovador para o vaso, entra direto. As nossas folhas assinadas entram sempre.</p></fieldset>'
+    + '<fieldset><legend>O que pode fazer nas Recomendações e no Registro</legend>' + Object.keys(NIVEIS).map(k => '<label class="op"><input type="radio" name="pNivel" value="' + k + '"' + (nivelDe(p) === k ? ' checked' : '') + '><span><b>' + NIVEIS[k][0] + '</b><br><span class="peq suave">' + NIVEIS[k][1] + '</span></span></label>').join('') + '</fieldset>'
     + '<fieldset><legend>Unidades e setores</legend>' + a.unidades.map((u, k) => { const x = uDe(u.id), marc = p ? !!x : a.unidades.length === 1, todos = !x || x.todos;
         return '<div data-uni="' + esc(u.id) + '"><label class="op"><input type="checkbox" data-u' + (marc ? ' checked' : '') + '><b>' + esc(u.nome) + '</b></label><div class="setores"' + (marc ? '' : ' hidden') + '>'
           + '<label class="op"><input type="radio" name="u' + k + '" value="todos"' + (todos ? ' checked' : '') + '>Todos os setores (e os vasos sem setor)</label>'
           + (u.setores.length ? '<label class="op"><input type="radio" name="u' + k + '" value="so"' + (todos ? '' : ' checked') + '>Só estes setores:</label><div class="setores" data-lista' + (todos ? ' hidden' : '') + '>'
              + u.setores.map(s => '<label class="op"><input type="checkbox" data-set="' + esc(s.id) + '"' + (x && x.setores.indexOf(s.id) >= 0 ? ' checked' : '') + '>' + esc(s.nome) + '</label>').join('') + '</div>' : '') + '</div></div>'; }).join('') + '</fieldset></div>',
     [{ label:'Cancelar', onClick:() => Nucleo.janela.fechar() }, { label:'Salvar', pri:true, onClick: async () => {
-      const m = $('mBody'), dados = { nome:$('pNome').value.trim(), acesso_ate:$('pAte').value || null, modulos:[...m.querySelectorAll('[data-mod]:checked')].map(i => i.dataset.mod), aprovador:$('pApr').checked,
+      const m = $('mBody'), dados = { nome:$('pNome').value.trim(), acesso_ate:$('pAte').value || null, modulos:[...m.querySelectorAll('[data-mod]:checked')].map(i => i.dataset.mod),
+        aprovador:m.querySelector('[name=pNivel]:checked').value === 'aprovar', pode_anotar:m.querySelector('[name=pNivel]:checked').value !== 'ver',
         unidades:[...m.querySelectorAll('[data-uni]')].filter(d => d.querySelector('[data-u]').checked).map(d => { const so = d.querySelector('input[value=so]:checked');
           return { id:d.dataset.uni, todos:!so, setores: so ? [...d.querySelectorAll('[data-set]:checked')].map(i => i.dataset.set) : [] }; }) };
       const falta = !dados.nome ? 'Preencha o nome.' : !p && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test($('pEmail').value.trim()) ? 'Confira o e-mail.' : !dados.modulos.length ? 'Marque pelo menos um item em "O que vê".'
+        : dados.aprovador && dados.modulos.indexOf('registro') < 0 ? 'Para aprovar, marque também "Registro de Segurança" em "O que vê".'
         : !dados.unidades.length ? 'Marque pelo menos uma unidade.' : dados.unidades.some(u => !u.todos && !u.setores.length) ? 'Marque os setores ou escolha "Todos os setores".' : '';
       if (falta){ Nucleo.janela.erro(falta); return; }
       let r; try{ r = await ponte({ acao:'pessoa', empresa:E.empresa, id:p ? p.id : null, email:p ? null : $('pEmail').value, dados }); }catch(e){ Nucleo.janela.erro(erroDe(e)); return; }
@@ -394,6 +403,27 @@ function janelaPessoa(a, p){
   $('mBody').onchange = ev => { const d = ev.target.closest('[data-uni]'); if (!d) return;
     if (ev.target.matches('[data-u]')) d.querySelector('.setores').hidden = !ev.target.checked;
     if (ev.target.type === 'radio') { const l = d.querySelector('[data-lista]'); if (l) l.hidden = ev.target.value !== 'so'; } };
+}
+/** RS10 (S371): toda mudança de acesso da pessoa, a mais nova em cima. Quem do escritório mudou fica no registro do TapHub. */
+const ORIGEM_H = { escritorio:'Escritório (TapHub)', importacao:'Importação do TapWeb antigo', aceito:'Aceito do TapWeb antigo' };
+function difAcesso(a, d){
+  if (!a) return ['Passou a ter acesso: ' + veAn(d)];
+  const nomes = l => (l || []).map(m => MODULOS[m] || m), u = x => (x.unidades || []).map(y => y.nome + (y.todos ? '' : ' (só ' + (y.setores.join(', ') || 'nenhum setor') + ')')).join(', ') || 'nenhuma';
+  const nv = x => x.aprovador ? 'Aprovar' : x.pode_anotar === false ? 'Só ver' : 'Dar baixa e anotar', l = [];
+  if (a.ativa !== d.ativa) l.push(d.ativa ? 'Religada' : 'Desligada');
+  const mais = nomes((d.modulos || []).filter(m => (a.modulos || []).indexOf(m) < 0)), menos = nomes((a.modulos || []).filter(m => (d.modulos || []).indexOf(m) < 0));
+  if (mais.length) l.push('Passou a ver: ' + mais.join(', ')); if (menos.length) l.push('Deixou de ver: ' + menos.join(', '));
+  if (nv(a) !== nv(d)) l.push('Pode fazer: ' + nv(a) + ' → ' + nv(d));
+  if ((a.acesso_ate || '') !== (d.acesso_ate || '')) l.push('Vale até: ' + (a.acesso_ate ? dataBR(a.acesso_ate) : 'sem limite') + ' → ' + (d.acesso_ate ? dataBR(d.acesso_ate) : 'sem limite'));
+  if (u(a) !== u(d)) l.push('Unidades e setores: ' + u(a) + ' → ' + u(d));
+  if (a.empresa !== d.empresa) l.push('Empresa: ' + a.empresa + ' → ' + d.empresa);
+  return l.length ? l : ['Sem mudança no que vê'];
+}
+function janelaHistorico(p){
+  Nucleo.janela.abrir('Histórico do acesso · ' + p.nome, '<p class="peq suave" style="margin:0 0 10px">As últimas ' + p.historico.length + ' mudanças, a mais nova em cima.</p>'
+    + p.historico.map(h => '<div style="border-top:1px solid var(--rule);padding:8px 0"><b>' + esc(new Date(h.em).toLocaleString('pt-BR', { timeZone:'America/Sao_Paulo', dateStyle:'short', timeStyle:'short' })) + '</b> · ' + esc(ORIGEM_H[h.origem] || h.origem)
+      + '<ul style="margin:4px 0 0 18px">' + difAcesso(h.antes, h.depois).map(t => '<li>' + esc(t) + '</li>').join('') + '</ul></div>').join(''),
+    [{ label:'Fechar', pri:true, onClick:() => Nucleo.janela.fechar() }]);
 }
 /** O link aparece uma vez só (o banco guarda só o resumo dele) e cancela o anterior. */
 async function criarLink(p){
@@ -918,9 +948,9 @@ async function telaAntigo(minha){
   listarAntigas();
 }
 /* Quem a importação trouxe e abre acesso (S369): só vale depois do "sim" do administrador. As regras moram no portal (016). */
-const MOD_AN = { documentacao:'Documentação', agenda:'Agenda', acompanhamento:'Acompanhamento', localizacao:'Localização' };
+const MOD_AN = { documentacao:'Documentação', agenda:'Agenda', acompanhamento:'Acompanhamento', localizacao:'Localização', recomendacoes:'Recomendações', registro:'Registro de Segurança', relatorio:'Relatório' };
 const veAn = q => [q.empresa, q.unidades.map(u => u.nome + (u.todos ? '' : ' (só ' + (u.setores.join(', ') || 'nenhum setor') + ')')).join(', ') || 'nenhuma unidade',
-  q.modulos.map(m => MOD_AN[m] || m).join(', ') || 'nenhum módulo', q.acesso_ate ? 'até ' + dataBR(q.acesso_ate) : 'sem data limite', q.aprovador && 'aprova o Registro', q.ativa ? '' : 'desligada'].filter(Boolean).join(' · ');
+  q.modulos.map(m => MOD_AN[m] || m).join(', ') || 'nenhum módulo', q.acesso_ate ? 'até ' + dataBR(q.acesso_ate) : 'sem data limite', q.aprovador ? 'aprova o Registro' : q.pode_anotar === false && 'só vê', q.ativa ? '' : 'desligada'].filter(Boolean).join(' · ');
 async function pessoasEsperando(minha){
   let r; try{ r = await ponte({ acao:'importados' }); }catch(e){ if (minha === vez) $('anPessoas').innerHTML = '<div class="aviso lembra">Não deu para ver as pessoas que esperam o sim: ' + esc(erroDe(e)) + '</div>'; return; }
   if (minha !== vez) return;
