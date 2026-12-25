@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1">
 <meta name="theme-color" content="#1B6FA9">
-<title>TapField · S87</title>
+<title>TapField · S88</title>
 
 <!-- ── app instalável (PWA) ──────────────────────────────────────────────────
      Instalado, o app abre sem a barra do navegador, sobrevive a fechar a aba e
@@ -237,6 +237,7 @@ main{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:12px 12px 2
 /* S76 · issue 280: a faixa da lista/OS guardada no celular (sem sinal) */
 .offFaixa{margin:10px 0 4px;padding:9px 12px;border-radius:10px;background:#FFF4E0;border:1px solid #F0C27A;
   color:#7A4A00;font-size:13px;line-height:1.4}
+.offFaixa.atu{background:#EAF2FB;border-color:#A9C6E8;color:#1F4E7A}   /* S88 · issue 392: a guardada enquanto a nova chega */
 .vazio b{display:block;font-size:17px;color:var(--ink-2);margin-bottom:6px}
 .vazio p{font-size:14px;margin:0;line-height:1.5}
 
@@ -720,7 +721,8 @@ main{padding-bottom:28px}   /* S36: sem o botão flutuante */
 const SUPABASE_URL      = 'https://ewthwgkgwzgutvxkwqfd.supabase.co';
 const SUPABASE_ANON_KEY = 'sb_publishable_W987XKBK3Oo2aQ7FJyq9_w_qWrSg_E4';   // a "Publishable key" (sb_publishable_...)
 
-const APP_VERSION = 'S87';   // S87 (S370 · issue 492): as bibliotecas de PDF saem do nosso próprio site (nucleo/vendor), não mais de um site de fora
+const APP_VERSION = 'S88';   // S88 (S373 · issue 392): abre mais rápido — a lista guardada no celular aparece na hora ("atualizando…") e a nova entra assim que a lista de OS e o roteiro chegam; ponto, férias, documentos e avisos preenchem depois
+// const APP_VERSION = 'S87';   // S87 (S370 · issue 492): as bibliotecas de PDF saem do nosso próprio site (nucleo/vendor), não mais de um site de fora
 // const APP_VERSION = 'S86';   // S86 (S357 · issue 465): o fechamento do ponto sem prazo de assinatura (saem as datas limite; o mês antigo que falta assinar volta a aparecer)
 // const APP_VERSION = 'S85';   // S85 (S344 · issue 409): a vistoria semestral de EPI na Minha área (janeiro e julho, do dia 1 ao 15): cada EPI OK ou Trocar (motivo e foto), confirmada com a digital ou o PIN; o Trocar vira pedido de troca
 // const APP_VERSION = 'S84';   // S84 (S343 · issue 439): o aviso "Confirmar participação nas inspeções" diz que a confirmação fica registrada no sistema (os nomes da equipe saíram do relatório)
@@ -797,6 +799,7 @@ const K_OFF = 'tff_off_';          // + id da pessoa → { em, lista, dia, atr, 
 const OFF_OS_MAX = 15;             // as 15 OS abertas mais recentes
 let ESPERA_F = {};   // S78 (issue 319, D4): as OS em espera pela revisão da proposta (tf_os_esperas), guardadas para abrir sem sinal
 let OFF_EM = null;                 // a hora da lista guardada que está na tela (null = a lista veio do servidor)
+let OFF_ATU = false;               // S88 (S373 · issue 392, A): a lista guardada está na tela só enquanto a nova não chega ("atualizando")
 function offChave(){ const id = meuId(); return id ? K_OFF + id : null; }
 function offLer(){ const k = offChave(); return k ? LS.get(k, null) : null; }
 function offGravar(f){
@@ -819,6 +822,11 @@ const offHora = em => { const d = new Date(em), p = n => String(n).padStart(2, '
   return p(d.getHours()) + ':' + p(d.getMinutes()) + (hoje ? '' : ' de ' + p(d.getDate()) + '/' + p(d.getMonth() + 1)); };
 function offFaixa(em, o){
   const f = document.createElement('div'); f.className = 'offFaixa'; f.id = o ? 'offFaixaOS' : 'offFaixa';
+  if (!o && OFF_ATU){   // S88 · A: com sinal, a lista guardada só até a nova chegar
+    f.className = 'offFaixa atu';
+    f.textContent = 'Lista guardada às ' + offHora(em) + ' · atualizando…';
+    return f;
+  }
   f.textContent = 'Sem sinal · ' + (o ? 'OS guardada às ' : 'lista de ') + offHora(em) + ', pode estar desatualizada.'
     + (o ? ' O que precisa do servidor espera o sinal.' : '');
   return f;
@@ -851,7 +859,7 @@ function painelInspecoesGuardadas(){
   });
   return w;
 }
-const offSemSinal = () => !!OFF_EM || navigator.onLine === false || !!falhaCarga;
+const offSemSinal = () => (!!OFF_EM && !OFF_ATU) || navigator.onLine === false || !!falhaCarga;
 
 const uid = () => (crypto.randomUUID ? crypto.randomUUID()
   : 'u' + Date.now().toString(36) + Math.random().toString(36).slice(2,10));
@@ -1529,6 +1537,18 @@ async function carregar(silencioso){
   if (DEMO){ listaOS = demoLista(); MEU_DIA = demoMeuDia(); MINHAS_AUS = demoMinhasAus(); FER = demoFer(); EQUIPE_AUS = demoEquipeAus(); setConn('ok','demo');
              if(tela==='lista') pintarLista(); else if(tela==='eu') pintarEu(); return; }
   if (!silencioso) setConn('sync','carregando…');
+  // S88 (S373 · issue 392, A): ao abrir, a lista guardada no celular aparece na hora, com "atualizando…",
+  // e é trocada quando a nova chega (a mesma guardada do "sem sinal", da mesma pessoa).
+  if (!silencioso && !listaOS.length && !OFF_EM && tela === 'lista' && !soMinhaArea()){
+    const g = offLer();
+    if (g && g.lista && g.lista.length){
+      listaOS = g.lista; MEU_DIA = g.dia || []; ATRASADAS = g.atr || []; APOIO_ATR = g.apo || []; ESPERA_F = g.espera || {};
+      if (g.nomes && !Object.keys(NOMES).length) Object.assign(NOMES, g.nomes);
+      OFF_EM = g.em || Date.now(); OFF_ATU = navigator.onLine !== false;   // o celular já sabe que está sem sinal: a faixa de sempre
+      if (OFF_ATU) setConn('sync', 'atualizando…'); else setConn('off', 'sem sinal');
+      try{ pintarLista(); }catch(e){ console.error('[guardada]', e); }
+    }
+  }
   try{
     // As duas juntas: a lista de OS do campo e o ROTEIRO de hoje desta pessoa.
     // O roteiro não substitui a lista — ele diz por onde começar.
@@ -1545,9 +1565,12 @@ async function carregar(silencioso){
       carregarEscaladas(),
       rpc('tf_os_esperas', {}).then(x => { const mm = {}; (x || []).forEach(o => { mm[o.os_id] = o; }); ESPERA_F = mm; }).catch(() => {})   // S78 · issue 319 (sem a 325, nada muda)
     ]).then(x => ({ x }), e => ({ e }));   // S15 · ela trata o próprio erro
-    const [lst, dia, atr, reag, seg, apo, vis] = await Promise.all([
+    // S88 (S373 · issue 392, B): a lista aparece quando a lista de OS e o roteiro chegam; o resto preenche depois
+    const pLista = Promise.all([
       get('v_os_campo?select=*&order=coluna_ordem,numero'),
-      get('v_meu_dia?select=*').catch(() => []),   // sem roteiro, o app segue igual
+      get('v_meu_dia?select=*').catch(() => [])   // sem roteiro, o app segue igual
+    ]);
+    const pResto = Promise.all([
       // S15 · item 7 do S41 — sem o 61 no banco, as duas voltam vazias e o
       // app segue como no S14 (sem aviso e sem marca), sem erro na tela
       rpc('tf_minhas_atrasadas', {}).catch(() => []),
@@ -1558,7 +1581,16 @@ async function carregar(silencioso){
       rpc('tf_atrasadas_como_apoio', {}).catch(() => []),
       // S85 · S344 (issue 409): a vistoria semestral de EPI; sem a 630 volta nula e nada aparece
       rpc('tf_rh_minha_vistoria', {}).catch(() => null)
-    ]);
+    ]).then(x => ({ x }), e => ({ e }));
+    const [lst, dia] = await pLista;
+    listaOS = lst || [];
+    MEU_DIA = dia || [];
+    falhaCarga = null;
+    OFF_EM = null; OFF_ATU = false;   // a lista na tela já é a do servidor
+    if (!silencioso && tela === 'lista' && !soMinhaArea()) pintarLista();
+    const rr = await pResto;
+    if (rr.e) throw rr.e;
+    const [atr, reag, seg, apo, vis] = rr.x;
     // S20 · documentos para assinar e as diárias de hoje. Sem o 104 no banco,
     // as duas voltam nulas e o app segue como no S19 (sem as abas novas).
     const ro = await pOutros;
@@ -1572,14 +1604,11 @@ async function carregar(silencioso){
     SEG = seg || null;
     VIST = vis || null;
     APOIO_ATR = apo || [];
-    listaOS = lst || [];
-    MEU_DIA = dia || [];
     ATRASADAS = atr || [];
     await carregarAtrParalelas();   // S21 · item 4 do S50 (usa as atrasadas)
     REAG = new Map((reag || []).map(x => [chaveReag(x.os_id, x.tarefa_id, x.compromisso_id), x]));
     falhaCarga = null;
     // S76 · OF1: a lista que acabou de chegar fica guardada no aparelho (por pessoa) para abrir sem sinal
-    OFF_EM = null;
     offGravar(g => { g.em = Date.now(); g.lista = listaOS; g.dia = MEU_DIA; g.atr = ATRASADAS; g.apo = APOIO_ATR; g.espera = ESPERA_F; });
     setTimeout(() => { offPreBaixar().catch(e => console.error('[preBaixar]', e)); }, 1500);   // S77 · OF5
     pararRecon(); setConn('ok','conectado');
@@ -1591,6 +1620,9 @@ async function carregar(silencioso){
     // guarda O MOTIVO da falha: lista vazia por erro não pode ser desenhada
     // como "nada para fazer hoje" — foi assim que o "JWT expired" virou susto
     falhaCarga = e.message || 'não deu para carregar';
+    // S88 · A: a guardada que entrou só para "atualizar" passa a ser a do "sem sinal" (sem sinal) ou sai (recusa do servidor)
+    if (OFF_ATU){ OFF_ATU = false;
+      if (e.negocio && !e.sessaoMorta){ listaOS = []; MEU_DIA = []; ATRASADAS = []; APOIO_ATR = []; ESPERA_F = {}; OFF_EM = null; } }
     if (e.negocio && !e.sessaoMorta){ setConn('off','erro'); toast(e.message,'err'); }
     // S76 · OF1: sem sinal (não recusa do servidor), a última lista guardada desta pessoa entra no lugar, com a faixa.
     // Só quando a tela ainda não tem a lista do servidor: uma reconexão que falha não troca o que já está na tela.
@@ -1849,6 +1881,7 @@ async function offPreBaixar(){
 }
 /** S76 · sem sinal, no topo do Trabalho: a faixa da lista guardada (OF1) e as coletas guardadas no celular (OF3). */
 function offTopo(m){
+  if (!DEMO && OFF_ATU && OFF_EM){ m.insertBefore(offFaixa(OFF_EM, false), m.firstChild); return; }   // S88 · A
   if (DEMO || !offSemSinal()) return;
   try{ const p = painelInspecoesGuardadas(); if (p) m.insertBefore(p, m.firstChild); }catch(e){ console.error('[offInsp]', e); }
   if (OFF_EM) m.insertBefore(offFaixa(OFF_EM, false), m.firstChild);
@@ -9251,7 +9284,9 @@ function iniciar(){
   medLimparAssinaturas();   // S67 (207): a assinatura do encarregado cujo fechamento já subiu
   // S71 (S215, issue 231): a lista não espera os parâmetros do Drive (só a fila e o canhoto precisam deles)
   const pParam = carregarParametros().catch(() => {});
-  const pLista = carregar().then(pintarLista).catch(()=>pintarLista());
+  // S88 (S373 · issue 392): a lista já aparece antes de a carga terminar; quem tocou numa OS nesse meio tempo não é devolvido à lista
+  const pintarSeLista = () => { if (tela === 'lista' || tela === 'eu') pintarLista(); };
+  const pLista = carregar().then(pintarSeLista).catch(pintarSeLista);
   pParam.then(() => {
     flushFila().catch(()=>{});
     // o catálogo vem por último: se falhar, o app funciona igual, só sem a lista
