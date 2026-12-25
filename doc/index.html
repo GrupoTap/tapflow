@@ -282,7 +282,8 @@ table.afLeit input{width:72px} table.afLeit td,table.afLeit th{padding:3px 6px;t
 
 <script>
 'use strict';
-const VERSAO = 'TapDoc E115';   // S370 · issues 492 (o leitor de PDF sai do nosso próprio site, nucleo/vendor) e 497 (documentos-pdf.js D20: a data que falta é a de Brasília)
+const VERSAO = 'TapDoc E116';   // S372 · issue 472: vaso de cliente do portal, sem o link do TapWeb antigo, sai com o QR da ficha no portal novo (placa-pdf.js P6, banco 229)
+// const VERSAO = 'TapDoc E115';   // S370 · issues 492 (o leitor de PDF sai do nosso próprio site, nucleo/vendor) e 497 (documentos-pdf.js D20: a data que falta é a de Brasília)
 // const VERSAO = 'TapDoc E114';   // S355 · issue 462: "Ver o rascunho do laudo" na revisão · issue 463: os pontos de trás na linha da borda (mapa-3d M5) · issue 461: as recomendações prontas de acessórios (R12 a R24) na revisão, em dois grupos (recomendacoes.js RC2, banco 498)
 // const VERSAO = 'TapDoc E113';   // S353 · issue 437, parte 6 (Bruno, 23/12): o PLH confirma o tipo de cada recomendação que vai para o portal do cliente (banco 497), na aprovação da revisão ou na aba Laudo
 // const VERSAO = 'TapDoc E112';   // S352 · issue 276 (CA10): a placa de identificação da caldeira (placa-pdf.js P5, banco 496)
@@ -2440,7 +2441,7 @@ function libsPlaca(){
   if (!LIBS_PLACA) LIBS_PLACA = (async () => {
     if (!window.PlacaLetras) await carregarScript('vendor/placa-letras.js?v=1');
     if (!window.qrcode) await carregarScript('vendor/qrcode.js?v=2.0.4');
-    if (!window.PlacaPDF) await carregarScript('placa-pdf.js?v=P5');
+    if (!window.PlacaPDF) await carregarScript('placa-pdf.js?v=P6');
     return true;
   })().catch(e => { LIBS_PLACA = null; throw e; });
   return LIBS_PLACA;
@@ -2453,8 +2454,16 @@ function baixarBytes(nome, blob){
  *  cada vaso; sem a função no banco (atualização faltando), segue sem: a placa e a lombada usam o link, como antes. */
 async function juntarQR(vasos){
   const ids = [...new Set((vasos || []).map(v => v.equipamento_id).filter(Boolean))]; if (!ids.length) return;
-  let Q = {}; try{ Q = (await rpc('tf_placa_qr_ver', { p_equips: ids })) || {}; }catch(e){ Q = {}; }
-  (vasos || []).forEach(v => { v.tapweb_qr = Q[v.equipamento_id] || null; });
+  const url = String(((window.EmpresaDoc || {}).portal || {}).url || '').replace(/\/+$/, '');
+  const [Q, P] = await Promise.all([rpc('tf_placa_qr_ver', { p_equips: ids }).then(r => r || {}, () => ({})),
+    url ? rpc('tf_placa_portal', { p_equips: ids }).then(r => r || [], () => []) : []]);   // E116 · issue 472
+  (vasos || []).forEach(v => {
+    v.tapweb_qr = Q[v.equipamento_id] || null;
+    // E116 · S372 · issue 472: vaso de cliente que está no portal, sem o link nem a imagem do TapWeb antigo, sai com o QR da ficha
+    // no portal novo (o código do vaso no TapHub; abre assim que o laudo chegar lá). O link colado do antigo continua valendo
+    // enquanto o antigo estiver no ar (Bruno, 25/12/2026).
+    v.portal_link = !String(v.tapweb_link || '').trim() && !v.tapweb_qr && P.indexOf(v.equipamento_id) >= 0 ? url + '/#/equipamento/' + v.equipamento_id : '';
+  });
 }
 // E58 · S222 · issue 239, parte 1 (453): a placa gerada fica gravada (a T15 da OS nova conclui quando todas foram geradas). Não trava o download.
 function placaGerada(ids){ rpc('tf_insp_placa_gerada', { p_insps: ids }).catch(() => {}); }
@@ -2499,7 +2508,7 @@ async function quadroPlacas(os){
         + (l.avisos.length ? '<div class="muted" style="color:var(--warn)">' + l.avisos.map(esc).join('<br>') + '</div>' : '') + '</td>'
       + '<td class="h-ins"><div class="linha" style="flex-wrap:nowrap"><input class="t" data-pllink="' + esc(v.equipamento_id) + '" style="margin:0;min-width:180px" placeholder="https://…" value="' + esc(v.tapweb_link || '') + '">'
         + '<button class="btn mini sec" data-plgrava="' + esc(v.equipamento_id) + '">Gravar</button></div>'
-        + (v.tapweb_qr ? '<div class="muted">Com a imagem do QR code do TapWeb (é ela que sai)</div>' : '') + '</td>'
+        + (v.tapweb_qr ? '<div class="muted">Com a imagem do QR code do TapWeb (é ela que sai)</div>' : v.portal_link ? '<div class="muted">Sem link: sai o QR da ficha no portal novo</div>' : '') + '</td>'
       + '<td class="acoes" style="text-align:right;white-space:nowrap">' + (l.pronta ? '<button class="btn mini" data-plbaixa="' + esc(v.inspecao_id) + '">Baixar a placa</button>' : '') + '</td></tr>';
     return '<tr data-pl="' + esc(v.equipamento_id) + '"><td><b>' + esc(v.tag) + '</b>' + (v.numero_tap ? '<div class="muted">Nº TAP ' + esc(v.numero_tap) + '</div>' : '') + '</td>'
       + '<td>' + (!v.liberada ? '<span class="chip s-fora">espera o resultado liberado</span>'
@@ -2509,7 +2518,7 @@ async function quadroPlacas(os){
         + (l.avisos.length ? '<div class="muted" style="color:var(--warn)">' + l.avisos.map(esc).join('<br>') + '</div>' : '') + '</td>'
       + '<td class="h-ins"><div class="linha" style="flex-wrap:nowrap"><input class="t" data-pllink="' + esc(v.equipamento_id) + '" style="margin:0;min-width:180px" placeholder="https://…" value="' + esc(v.tapweb_link || '') + '">'
         + '<button class="btn mini sec" data-plgrava="' + esc(v.equipamento_id) + '">Gravar</button></div>'
-        + (v.tapweb_qr ? '<div class="muted">Com a imagem do QR code do TapWeb (é ela que sai)</div>' : '') + '</td>'   // E54 · issue 215
+        + (v.tapweb_qr ? '<div class="muted">Com a imagem do QR code do TapWeb (é ela que sai)</div>' : v.portal_link ? '<div class="muted">Sem link: sai o QR da ficha no portal novo</div>' : '') + '</td>'   // E54 · issue 215
       + '<td class="acoes" style="text-align:right;white-space:nowrap">' + (l.pronta ? '<button class="btn mini" data-plbaixa="' + esc(v.inspecao_id) + '">Baixar a placa</button>' : '') + '</td></tr>';
   }).join('') + '</table>';
   cx.innerHTML = h;
@@ -2729,7 +2738,7 @@ async function gerarLombadas(D, vasos, larguras){
   const itens = [];
   await juntarQR(vasos);   // E54 · issue 215
   for (const v of vasos){ const d = await fotografiaDoLaudo(v.laudo);
-    itens.push(DocumentosPDF.lombadaDe(d, { foto: await fotoCapaDe(d), link: v.tapweb_link, qr: v.tapweb_qr, largura: (larguras || {})[v.inspecao_id] || 40 })); }
+    itens.push(DocumentosPDF.lombadaDe(d, { foto: await fotoCapaDe(d), link: v.tapweb_link || v.portal_link, qr: v.tapweb_qr, largura: (larguras || {})[v.inspecao_id] || 40 })); }
   const def = DocumentosPDF.lombadas(itens, { os:(D.os || {}).numero, cliente:D.cliente });
   if (!def) throw new Error('Nenhum vaso com laudo emitido para a lombada.');
   const avisos = itens.map(x => { const a = DocumentosPDF.avisosLombada(x); return a.length ? x.tag + ' ' + a.join(', ') : null; }).filter(Boolean);
@@ -2982,7 +2991,7 @@ async function pastaVer(insp){ try{ return await rpc('tf_insp_pasta_ver', { p_in
 async function qrVer(insp){
   try{ const D = await rpc('tf_insp_documentos', { p_os: null, p_insp: insp }), v = (D.vasos || [])[0];
     if (v) await juntarQR([v]);   // E54 · issue 215
-    return v ? { equip: v.equipamento_id, tag: v.tag, link: v.tapweb_link || '', qr: v.tapweb_qr || null, imprime: D.imprime_pasta !== false } : null; }catch(e){ return null; }
+    return v ? { equip: v.equipamento_id, tag: v.tag, link: v.tapweb_link || '', qr: v.tapweb_qr || null, portal: v.portal_link || '', imprime: D.imprime_pasta !== false } : null; }catch(e){ return null; }
 }
 /** E54 · issue 215: o QR code guardado ("0" e "1", n × n) desenhado num canvas pequeno, para conferir. */
 function qrPrevia(t, px){
@@ -3016,7 +3025,8 @@ function cartaoQR(Q){
         : '<p class="muted" style="margin:0 0 6px">Anexe a imagem do QR code baixada do TapWeb (aba "QR Code" › Download): a ' + onde + ' usam essa imagem.</p>')
     + '<button class="btn mini sec" id="qrImg">' + (Q.qr ? 'Trocar a imagem do QR code' : 'Anexar a imagem do QR code') + '</button>'
     + (Q.qr ? ' <button class="btn mini" id="qrImgTirar">Tirar a imagem</button>' : '') + '<input type="file" id="qrArq" accept="image/png,image/jpeg" hidden></div></div>'
-    + (Q.link || Q.qr ? (Q.link ? '<p class="muted" style="margin:6px 0">' + (Q.qr ? 'Link gravado (vale quando não há a imagem)' : 'Gravado: o QR de ' + onde + ' abre este link') + '. Confira se é a ficha deste vaso (' + esc(Q.tag || '') + ').</p>' : '')
+    + (!Q.link && !Q.qr && Q.portal ? '<p class="muted" style="margin:6px 0"><b>Sem link do TapWeb antigo: o QR de ' + onde + ' abre a ficha deste vaso no portal novo</b> (o cliente está no portal). Se colar o link do antigo, vale o link colado.</p>'
+      : Q.link || Q.qr ? (Q.link ? '<p class="muted" style="margin:6px 0">' + (Q.qr ? 'Link gravado (vale quando não há a imagem)' : 'Gravado: o QR de ' + onde + ' abre este link') + '. Confira se é a ficha deste vaso (' + esc(Q.tag || '') + ').</p>' : '')
       : '<p class="alerta falta" style="margin:8px 0">Falta o QR code deste vaso no TapWeb. Sem ele, <b>a placa de identificação não sai</b>' + (Q.imprime ? ' e <b>a lombada sai sem o QR code</b>' : '')
         + '. Anexe a imagem do QR code baixada do TapWeb ou cole o link da ficha.</p>')
     + '<div class="linha" style="flex-wrap:nowrap"><input class="t" id="qrLink" style="margin:0;min-width:220px" placeholder="https://…" value="' + esc(Q.link) + '">'
