@@ -1,5 +1,5 @@
 /* ============================================================================
- * nucleo/propostas.js — PR4 · as PROPOSTAS, comuns ao Manager (aba Proposta da OS)
+ * nucleo/propostas.js — PR5 · as PROPOSTAS, comuns ao Manager (aba Proposta da OS)
  * e ao TapCRM (crm/, ficha do negócio)
  * ----------------------------------------------------------------------------
  * Decisão do Bruno (C2, 03/11/2026): as propostas ficam num arquivo só, para
@@ -427,7 +427,8 @@ function htmlVasosCliente(a){
 const tituloVasos = a => 'Situação dos vasos (TapWeb' + (a && a.tapweb_em ? ', atualizado em ' + a.tapweb_em : '') + ')';
 
 /** A mesma conta do `tf_anexo_vasos`, para a proposta que ainda está sendo
- *  montada (sem registro, não há o que perguntar ao banco). */
+ *  montada (sem registro, não há o que perguntar ao banco).
+ *  PR5 (S380, issue 507): no cliente com mais de uma unidade, a unidade vai junto da TAG (a mesma conta da 231). */
 function anexoDosEquip(equip, ids){
   const hoje = isoHoje(), br = d => d ? dataBR(String(d).slice(0, 10)) : '';
   const set = new Set((ids || []).filter(Boolean));
@@ -443,7 +444,7 @@ function anexoDosEquip(equip, ids){
   const linhas = es.slice().sort((a, b) => String(a.tag || '').toUpperCase().localeCompare(String(b.tag || '').toUpperCase()))
     .map(e => { const v = { externa: vence(e, 'venc_insp_externa'), interna: vence(e, 'venc_insp_interna'),
                             manometro: vence(e, 'venc_calib_manometro'), valvula: vence(e, 'venc_calib_valvula') };
-      return { tag: e.tag, status: !tem(e) ? 'Sem dados do TapWeb' : e.tapweb_desativado_em ? 'Desativado'
+      return { tag: e.tag + (e.unidade ? ' (' + e.unidade + ')' : ''), status: !tem(e) ? 'Sem dados do TapWeb' : e.tapweb_desativado_em ? 'Desativado'
                : fora(e) ? 'Fora da NR-13'
                : (v.externa || v.interna || v.manometro || v.valvula) ? 'Vencido' : 'Em dia',
                desativado: br(e.tapweb_desativado_em), externa: br(e.venc_insp_externa), interna: br(e.venc_insp_interna),

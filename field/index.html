@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1">
 <meta name="theme-color" content="#1B6FA9">
-<title>TapField · S88</title>
+<title>TapField · S89</title>
 
 <!-- ── app instalável (PWA) ──────────────────────────────────────────────────
      Instalado, o app abre sem a barra do navegador, sobrevive a fechar a aba e
@@ -721,7 +721,7 @@ main{padding-bottom:28px}   /* S36: sem o botão flutuante */
 const SUPABASE_URL      = 'https://ewthwgkgwzgutvxkwqfd.supabase.co';
 const SUPABASE_ANON_KEY = 'sb_publishable_W987XKBK3Oo2aQ7FJyq9_w_qWrSg_E4';   // a "Publishable key" (sb_publishable_...)
 
-const APP_VERSION = 'S88';   // S88 (S373 · issue 392): abre mais rápido — a lista guardada no celular aparece na hora ("atualizando…") e a nova entra assim que a lista de OS e o roteiro chegam; ponto, férias, documentos e avisos preenchem depois
+const APP_VERSION = 'S89';   // S89 (S380 · issue 507): cliente com várias unidades mostra o nome da unidade ao lado da TAG. S88 (S373 · issue 392): abre mais rápido — a lista guardada no celular aparece na hora ("atualizando…") e a nova entra assim que a lista de OS e o roteiro chegam; ponto, férias, documentos e avisos preenchem depois
 // const APP_VERSION = 'S87';   // S87 (S370 · issue 492): as bibliotecas de PDF saem do nosso próprio site (nucleo/vendor), não mais de um site de fora
 // const APP_VERSION = 'S86';   // S86 (S357 · issue 465): o fechamento do ponto sem prazo de assinatura (saem as datas limite; o mês antigo que falta assinar volta a aparecer)
 // const APP_VERSION = 'S85';   // S85 (S344 · issue 409): a vistoria semestral de EPI na Minha área (janeiro e julho, do dia 1 ao 15): cada EPI OK ou Trocar (motivo e foto), confirmada com a digital ou o PIN; o Trocar vira pedido de troca
@@ -1523,6 +1523,11 @@ function painelFotosOrfas(orfas){
 let listaOS = [];
 let falhaCarga = null;   // motivo do último erro de carga, para a tela vazia não mentir
 let atual   = null;   // { os, tarefas, equipamentos }
+/** S89 (S380 · issue 507): a TAG com a unidade ao lado, só no cliente que tem mais de uma (a mesma TAG pode existir nas duas). */
+const tagUni = e => {
+  const u = e.unidade_nome || ((((atual || {}).equipamentos || []).find(x => x.id === e.id) || {}).unidade_nome);
+  return String(e.tag || '') + (u ? ' · ' + u : '');
+};
 // S53 · celular da empresa (210): só trabalho — sem ponto, EPI, diárias, férias e documentos (A2)
 const EMP_F = () => { try{ return (window.Nucleo && Nucleo.empresa && Nucleo.empresa.atual()) || null; }catch(e){ return null; } };
 let tela    = location.hash === '#ponto' && !EMP_F() ? 'eu' : 'lista';   // S45 · 2E: o toque no aviso do ponto abre o Eu
@@ -1861,7 +1866,7 @@ async function offPreBaixar(){
           const o = x.os;
           const [tarefas, equipamentos, coletas] = await Promise.all([
             get(OS_TAREFAS_SEL + '&os_id=eq.' + o.os_id + '&ativo=eq.SIM&order=camada,fase_ordem,ordem'),
-            get('equipamentos?select=id,tag,tipo,localizacao&cliente_id=eq.' + o.cliente_id + '&ativo=eq.true&order=tag'),
+            get('equipamentos?select=id,tag,tipo,localizacao,unidade_nome&cliente_id=eq.' + o.cliente_id + '&ativo=eq.true&order=tag'),
             get('v_os_coleta?select=inspetor,total_itens,enviado_em,fase&os_id=eq.' + o.os_id + '&order=enviado_em')
           ]);
           let extras = [];
@@ -2305,7 +2310,7 @@ async function abrirOS(o){
       ? [demoTarefas(o.os_id), demoEquip(), demoColeta(o.os_id)]
       : await Promise.all([
           get(OS_TAREFAS_SEL + '&os_id=eq.' + o.os_id + '&ativo=eq.SIM&order=camada,fase_ordem,ordem'),
-          get('equipamentos?select=id,tag,tipo,localizacao&cliente_id=eq.' + o.cliente_id + '&ativo=eq.true&order=tag'),
+          get('equipamentos?select=id,tag,tipo,localizacao,unidade_nome&cliente_id=eq.' + o.cliente_id + '&ativo=eq.true&order=tag'),
           get('v_os_coleta?select=inspetor,total_itens,enviado_em,fase&os_id=eq.' + o.os_id + '&order=enviado_em')
         ]);
     atual = { os:o, tarefas, equipamentos, coletas: coletas || [], extras: [] };
@@ -3570,7 +3575,7 @@ function formItem(idx, preenchido){
   const ext = coleta && coleta.modo === 'extra';
   const eqOpts = [ext ? '<option value="">— escolha o vaso —</option>'
                       : '<option value="">— sem equipamento —</option>'].concat(
-    atual.equipamentos.map(e => '<option value="'+e.id+'">'+ esc(e.tag) +
+    atual.equipamentos.map(e => '<option value="'+e.id+'">'+ esc(tagUni(e)) +
       (e.localizacao ? ' · ' + esc(e.localizacao) : '') + '</option>'))
     .concat(['<option value="__outro">Outro — digitar a TAG</option>']);   // S67 (178): também no levantamento
 
@@ -4596,7 +4601,7 @@ function medAdicionalForm(item){
   const desc = Number(med.v.desconto_pct) || 0;
   box.querySelector('.ds').textContent = medBRL(item.preco) + ' cada' + (desc ? ' − ' + medQtd(desc) + '% da proposta' : '');
   const sel = box.querySelector('#mdV');
-  (atual.equipamentos || []).forEach(e => { const o = document.createElement('option'); o.value = e.id; o.textContent = e.tag; sel.appendChild(o); });
+  (atual.equipamentos || []).forEach(e => { const o = document.createElement('option'); o.value = e.id; o.textContent = tagUni(e); sel.appendChild(o); });
   m.appendChild(box);
   let foto = null;
   document.getElementById('mdF').addEventListener('click', async () => {
@@ -4789,7 +4794,7 @@ function medOrcarForm(tipo, item){
   const unid = '<div class="campo"><label for="orU">Unidade das pressões</label><select id="orU">' + ORC_UNID.map(u => '<option>' + u + '</option>').join('') + '</select></div>';
   const precisaVaso = tipo === 'valvula' || tipo === 'manometro';
   let corpo = '<div class="campo"><label for="orV">Vaso' + (precisaVaso ? '' : ' (opcional)') + '</label><select id="orV"><option value="">—</option>'
-    + vasos.map(e => '<option value="' + esc(e.id) + '">' + esc(e.tag) + '</option>').join('') + '</select></div>';
+    + vasos.map(e => '<option value="' + esc(e.id) + '">' + esc(tagUni(e)) + '</option>').join('') + '</select></div>';
   if (tipo === 'valvula') corpo += campo('orCt', 'Conexão: tipo', 'placeholder="rosca NPT, flange…"') + campo('orCb', 'Conexão: bitola', 'placeholder="1/2&quot;, 1&quot;…"')
     + campo('orFl', 'Fluido') + unid + num('orPm', 'PMTA (do cadastro do vaso: confira)') + num('orPa', 'Pressão de abertura') + num('orPs', 'Pressão de assentamento')
     + foto('plaqueta', 'Foto da plaqueta') + foto('local', 'Foto do local');

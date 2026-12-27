@@ -222,7 +222,7 @@ input.t.suspeita{border-color:var(--crit);background:var(--crit-soft);color:var(
 
 <script>
 'use strict';
-const VERSAO = 'TapDoc 51';   // 51 (S370 · issue 497): "Certificado vencido" da caldeira pelo dia de Brasília. 50 (S355 · issue 461): as recomendações prontas em dois grupos, do vaso e dos acessórios (recomendacoes.js RC2). 49 (S323 · issue 276, P2 das caldeiras): a caldeira no celular. Segue as telas do vaso (espelhos no lugar dos tampos, teste de pressão com a bomba) e ganha a tela "Caldeira": exame interno, alimentação e controle de nível, as válvulas (aferida pela Engetap, calibrada por terceiro ou sem calibração válida), a casa de caldeiras (13 perguntas) e o operador presente.
+const VERSAO = 'TapDoc 52';   // 52 (S380 · issue 507): cliente com várias unidades: o nome da unidade ao lado da TAG, e o vaso fora da lista pede a unidade. 51 (S370 · issue 497): "Certificado vencido" da caldeira pelo dia de Brasília. 50 (S355 · issue 461): as recomendações prontas em dois grupos, do vaso e dos acessórios (recomendacoes.js RC2). 49 (S323 · issue 276, P2 das caldeiras): a caldeira no celular. Segue as telas do vaso (espelhos no lugar dos tampos, teste de pressão com a bomba) e ganha a tela "Caldeira": exame interno, alimentação e controle de nível, as válvulas (aferida pela Engetap, calibrada por terceiro ou sem calibração válida), a casa de caldeiras (13 perguntas) e o operador presente.
 // 405: uma linha curta com a faixa do material, para conferir com a plaqueta ou o certificado da chapa
 function linhaFaixa(m){
   if (!m || m.resist_min_mpa == null) return '';
@@ -539,6 +539,7 @@ function mesclar(p, t0, auto){
 }
 /** S171 · issue 36: no vaso que fica com a versão do aparelho, entra o que só o escritório muda (não é editado em campo). */
 function doEscritorio(v, sv){
+  if (sv.unidade !== undefined) v.unidade = sv.unidade;   // 52 · issue 507
   if (sv.acessorios_anteriores) v.acessorios_anteriores = sv.acessorios_anteriores;
   if (v.inspecao && sv.inspecao && sv.inspecao.id === v.inspecao.id)
     ['instrucoes_campo', 'coleta_anterior'].forEach(k => { if (sv.inspecao[k] !== undefined) v.inspecao[k] = sv.inspecao[k]; });
@@ -893,7 +894,7 @@ function contaDesenqHtml(d){
 }
 function pintarContaDesenq(v){ const el = $('dqConta'); if (el) el.innerHTML = contaDesenqHtml(dqDados(v)); const fx = $('dqEnviar'); if (fx) fx.classList.toggle('bloq', faltasEnvioDesenq(v).length > 0); }
 function telaDesenq(v){
-  titulo(v.tag, 'Desenquadramento');
+  titulo(tagV(v), 'Desenquadramento');
   const i = v.inspecao, pode = ed(v), d = dqDados(v), med = d.medidas || {};
   let h = alertaRecusa(v);
   if (!pode){
@@ -1073,7 +1074,7 @@ function faltasCaldHtml(v){
 function pintarFaltasCald(v){ const el = $('cdFaltasBox'); if (!el) return; el.innerHTML = faltasCaldHtml(v); ligarFaltasCald(v); }
 function ligarFaltasCald(v){ const f = faltasEnvioCald(v); $('tela').querySelectorAll('[data-cfalta]').forEach(b => b.addEventListener('click', () => irFalta(v, f[Number(b.dataset.cfalta)]))); }
 function telaCaldeira(v){
-  titulo('Caldeira', v.tag);
+  titulo('Caldeira', tagV(v));
   const pode = ed(v), d = caldDados(v), fi = caldFicha(v), u = unidadeDe(v), hoje = new Date().toLocaleDateString('sv-SE', { timeZone:'America/Sao_Paulo' });
   const seg = (id, L, val, extra) => '<div class="seg" id="' + id + '"' + (extra || '') + '>' + L.map(([k, r]) => '<button data-k="' + esc(k) + '" class="' + (val === k ? 'on' : '') + '">' + esc(r) + '</button>').join('') + '</div>';
   const area = (id, rot, val, ajuda) => '<label class="f">' + rot + (ajuda ? '<small>' + ajuda + '</small>' : '') + '<textarea class="t" id="' + id + '">' + esc(val || '') + '</textarea></label>';
@@ -1225,6 +1226,8 @@ $('voltar').addEventListener('click', () => {
   else history.back();
 });
 
+/** 52 · issue 507: a TAG com a unidade ao lado (só o cliente com mais de uma unidade traz o nome dela). */
+const tagV = v => String(v.tag || '') + (v.unidade ? ' · ' + v.unidade : '');
 function titulo(t, s){ $('tTit').textContent = t; $('tSub').textContent = s || ''; }
 function pintar(){
   guardarFocado();   // S140 · item 60
@@ -1373,7 +1376,7 @@ function telaLista(){
   titulo(/^OS/i.test(os.numero || '') ? os.numero : 'OS ' + (os.numero || ''), os.cliente || '');
   const com = E.vasos.filter(v => v.inspecao), sem = E.vasos.filter(v => !v.inspecao);
   const f = filtro.trim().toUpperCase();
-  const casa = v => !f || String(v.tag || '').toUpperCase().indexOf(f) >= 0 || String(v.nome || '').toUpperCase().indexOf(f) >= 0;
+  const casa = v => !f || String(v.tag || '').toUpperCase().indexOf(f) >= 0 || String(v.nome || '').toUpperCase().indexOf(f) >= 0 || String(v.unidade || '').toUpperCase().indexOf(f) >= 0;
   const linha = v => {
     const pend = pendDoVaso(v);
     const chips = [];
@@ -1393,7 +1396,7 @@ function telaLista(){
     if (pend.some(e => e.recusado)) chips.push('<span class="chip rec">envio recusado</span>');   // S171 · issue 37
     if (pend.length) chips.push('<span class="chip pend">' + pend.length + ' a enviar</span>');
     return '<button class="card vaso' + (v.inspecao ? '' : ' fora') + '" data-v="' + esc(v.id) + '"><div style="min-width:0">' +
-      '<div class="tg">' + esc(v.tag) + '</div>' + (v.nome ? '<div class="nm">' + esc(v.nome) + '</div>' : '') +
+      '<div class="tg">' + esc(v.tag) + (v.unidade ? ' <small data-unidade style="font-weight:600;color:var(--muted,#5b6b7c)">' + esc(v.unidade) + '</small>' : '') + '</div>' + (v.nome ? '<div class="nm">' + esc(v.nome) + '</div>' : '') +
       (chips.length ? '<div class="chips">' + chips.join('') + '</div>' : '') + '</div><span class="dir">›</span></button>';
   };
   let h = '';
@@ -1414,20 +1417,24 @@ function telaLista(){
 }
 
 function novoVaso(){
+  const unis = (E.os && E.os.unidades) || [];   // 52 · issue 507: vem no pacote, para escolher mesmo sem sinal
   janela('Vaso fora da lista',
     '<label class="f">TAG do vaso<small>Como está pintada no vaso ou na plaqueta.</small><input class="t" id="nvTag" autocapitalize="characters"></label>' +
-    '<label class="f">Nome (opcional)<input class="t" id="nvNome" placeholder="Ex.: Reservatório de ar"></label>',
+    '<label class="f">Nome (opcional)<input class="t" id="nvNome" placeholder="Ex.: Reservatório de ar"></label>' +
+    (unis.length ? '<label class="f">Unidade do cliente<select class="t" id="nvUni"><option value="">— escolha —</option>' + unis.map(u => '<option value="' + esc(u.id) + '">' + esc(u.nome) + '</option>').join('') + '</select></label>' : ''),
     [{ rotulo:'Cancelar' }, { rotulo:'Criar', classe:'pri', acao:() => {
       const tag = ($('nvTag').value || '').trim(), nome = ($('nvNome').value || '').trim();
       if (!tag){ U.toast('Informe a TAG.', 'err'); return false; }
-      const ex = E.vasos.find(v => String(v.tag).trim().toUpperCase() === tag.toUpperCase());
+      const uni = unis.length ? unis.find(u => u.id === $('nvUni').value) : null;
+      if (unis.length && !uni){ U.toast('Escolha a unidade do cliente onde está o vaso.', 'err'); return false; }
+      const ex = E.vasos.find(v => String(v.tag).trim().toUpperCase() === tag.toUpperCase() && (!uni || v.unidade === uni.nome));
       N.janela.fechar();
       if (ex){ U.toast('Esse vaso já está na lista.'); ir({ nome:'vaso', vaso:ex.id }); return; }
-      const v = normVaso({ id:uid(), tag, nome:nome || null, provisorio:true, camaras:[], componentes:[], inspecao:null });
+      const v = normVaso({ id:uid(), tag, nome:nome || null, unidade:uni ? uni.nome : null, provisorio:true, camaras:[], componentes:[], inspecao:null });
       E.vasos.push(v); salvar();
       // a mesma TAG criada por outro celular sem sinal: o banco devolve o vaso que existe e guarda o apelido
       enfileirar(v, 'prov-' + v.id, 'vaso provisório', { funcao:'tf_insp_vaso_provisorio',
-        payload:{ p_cliente_id:E.os.cliente_id, p_tag:tag, p_nome:nome || null, p_id:v.id } }, null, true);
+        payload:{ p_cliente_id:E.os.cliente_id, p_tag:tag, p_nome:nome || null, p_id:v.id, p_unidade:uni ? uni.id : null } }, null, true);
       comecar(v);
       ir({ nome:'vaso', vaso:v.id });
     } }]);
@@ -1437,10 +1444,10 @@ function novoVaso(){
 // ── cartão do vaso (antes de começar) ──────────────────────────────────────
 function linkMapa(v){ return v.latitude != null ? 'https://www.google.com/maps?q=' + v.latitude + ',' + v.longitude : null; }
 function telaCartao(v){
-  titulo(v.tag, v.nome || 'Vaso do cliente');
+  titulo(tagV(v), v.nome || 'Vaso do cliente');
   const mapa = linkMapa(v);
   let h = '<div class="card">';
-  h += '<div class="info"><b>' + esc(v.tag) + '</b>' + (v.nome ? ' · ' + esc(v.nome) : '') + '</div>';
+  h += '<div class="info"><b>' + esc(tagV(v)) + '</b>' + (v.nome ? ' · ' + esc(v.nome) : '') + '</div>';
   if (v.localizacao) h += '<p class="info" style="margin:8px 0 0">Local: ' + esc(v.localizacao) + '</p>';
   if (mapa) h += '<p style="margin:8px 0 0"><a href="' + mapa + '" target="_blank" rel="noopener">Como chegar (mapa)</a></p>';
   if (v.fabricante || v.numero_serie) h += '<p class="muted" style="margin:8px 0 0">' + esc([v.fabricante, v.numero_serie && 'nº ' + v.numero_serie, v.ano_fabricacao].filter(Boolean).join(' · ')) + '</p>';
@@ -1584,7 +1591,7 @@ function comecar(v){
 
 // ── tela 1 · painel do vaso ────────────────────────────────────────────────
 function telaPainel(v){
-  titulo(v.tag, (v.nome || '') + (v.provisorio ? ' · provisório' : ''));
+  titulo(tagV(v), (v.nome || '') + (v.provisorio ? ' · provisório' : ''));
   const ed = v.inspecao.pode_editar !== false && v.inspecao.situacao === 'em_campo';
   const al = alertas(v);
   let h = alertaRecusa(v);   // S171 · issue 37
@@ -1984,7 +1991,7 @@ function carregarMinis(v){
 
 // ── tela 2 · plaqueta ──────────────────────────────────────────────────────
 function telaPlaqueta(v){
-  titulo('Plaqueta', v.tag);
+  titulo('Plaqueta', tagV(v));
   const u = unidadeDe(v), cs = ativas(v);
   const fabs = E.fabricantes || [];
   // S174b · issue 53, item 3: "Outro…" não guarda mais "(outro)" (contava como preenchido e o escritório não recebia nada);
@@ -2076,7 +2083,7 @@ function telaPlaqueta(v){
 
 // ── tela 3 · operação e câmaras ────────────────────────────────────────────
 function telaOperacao(v){
-  titulo('Operação e câmaras', v.tag);
+  titulo('Operação e câmaras', tagV(v));
   const u = unidadeDe(v), cs = ativas(v), mats = E.materiais || [];
   let h = '<div class="card"><b>O vaso</b>';
   h += '<label class="f">Posição<div class="seg" id="oPos">' + ['vertical','horizontal'].map(p => '<button data-p="' + p + '" class="' + (v.posicao === p ? 'on' : '') + '">' + p + '</button>').join('') + '</div></label>';
@@ -2327,7 +2334,7 @@ function ligarMedidasVaso(v){
   ligar('mvMais', () => { const l = lista(); l.push({ nome:'', mm:null }); v.medidas_outras = l; salvar(); pintar(); }, 'click');
 }
 function telaComponentes(v){
-  titulo('Componentes', v.tag);
+  titulo('Componentes', tagV(v));
   const cs = ativas(v), pode = ed(v), multi = cs.length > 1, cards = cartoesComp(v);
   if (v._compAberto && !cards.some(x => x.chave === v._compAberto)) v._compAberto = null;
   let h = medidasVasoHtml(v, pode);   // S152 · issue 7 (decisão 8)
@@ -2482,7 +2489,7 @@ function apagarComp(v, c){
 
 // ── tela 5 · localização ───────────────────────────────────────────────────
 function telaLocal(v){
-  titulo('Localização', v.tag);
+  titulo('Localização', tagV(v));
   const mapa = linkMapa(v);
   let h = '<div class="card">' + '<label class="f">Local de instalação<small>Ex.: casa de compressores, ao lado do portão 2.</small><textarea class="t" id="lLoc">' + esc(v.localizacao || '') + '</textarea></label>';
   // S94 · 410 (R06a): o ambiente muda o item da NR-13 citado no laudo (13.5.2.2 × 13.5.2.3) e só se confirma aqui
@@ -2539,7 +2546,7 @@ function laudoColetado(v, origem){
     payload:{ p_equip:v.id, p_dados:{ id:la.id, situacao:'em_conferencia', origem, inspecao_id:v.inspecao.id } } });
 }
 function telaLaudo(v){
-  titulo('Laudo anterior', v.tag);
+  titulo('Laudo anterior', tagV(v));
   const la = v.laudo_anterior || {}, sit = la.situacao;
   if (sit === 'conferido'){ $('tela').innerHTML = '<div class="card"><b>Já conferido pelo escritório.</b><p class="muted">Nada a coletar.</p></div>'; return; }
   const fs = fotosDe(v, 'laudo_anterior');
@@ -2877,7 +2884,7 @@ const adiar2 = debounce((tipo, v, x) => {
 
 // ── exame visual ───────────────────────────────────────────────────────────
 function telaVisual(v){
-  titulo('Exame visual', v.tag);
+  titulo('Exame visual', tagV(v));
   const i = v.inspecao;
   if (!i.visual || !i.visual.length){ i.visual = (caldV(v) ? ITENS_VISUAL_CALD : ITENS_VISUAL).map((n, k) => ({ item:n, conforme:null, anomalia:null, ordem:k + 1 })); salvar(); }
   const pode = ed(v);
@@ -3675,7 +3682,7 @@ function telaAfericao(v){
   const a = acessDe(v).find(x => x.id === telaAtual.ac);
   if (!a){ ir({ nome:'acessorios', vaso:v.id }, true); return; }
   const af = afDe(v, a) || novaAfericao(v, a), vv = af.tipo === 'valvula', pode = ed(v), un = af.unidade || 'bar';
-  titulo(vv ? 'Aferição da válvula' : 'Aferição do manômetro', v.tag + ' · ' + nomeAc(a));
+  titulo(vv ? 'Aferição da válvula' : 'Aferição do manômetro', tagV(v) + ' · ' + nomeAc(a));
   const r = resultadoAf(v, a, af);
   let h = '<div class="card"><div style="display:flex;gap:8px;align-items:center"><b style="flex:1">' + (af.codigo ? esc(af.codigo) : 'Número ao enviar') + '</b><span id="afChip">' + chipAf(r.resultado) + '</span></div>'
     + '<p class="muted" style="margin:4px 0 0">PR-ENG-001 · ' + (vv ? 'desmontada até onde a construção permite, inspecionada, limpa e aferida; 1 ciclo (repita se precisar)' : '3 cargas e 3 descargas por ponto') + '</p>'
@@ -3882,7 +3889,7 @@ function novoAcess(v, base){
   return a;
 }
 function telaAcessorios(v){
-  titulo('Acessórios', v.tag);
+  titulo('Acessórios', tagV(v));
   casoForaAuto(v);   // TapDoc 44 · issue 321
   const i = v.inspecao, pode = ed(v), l = acessDe(v), cs = ativas(v);
   const ant = (v.acessorios_anteriores || []).filter(x => !l.some(y => y.origem_id === x.id));
@@ -4027,7 +4034,7 @@ function trocarResposta(para, oQue, obs){
 // ── boroscopia ─────────────────────────────────────────────────────────────
 const casosBoro = () => { const P = PRONTOS() || {}; return Object.keys(P).map(k => [k, P[k]]).filter(([k, c]) => c && c.grupo === 'boroscopia').sort(ordemCaso); };
 function telaBoroscopia(v){
-  titulo('Inspeção interna (boroscopia)', v.tag);
+  titulo('Inspeção interna (boroscopia)', tagV(v));
   const i = v.inspecao, pode = ed(v);
   const b = i.boroscopia || (i.boroscopia = { realizada:null });
   const motOutro = b.motivo_nao && MOTIVOS_BORO.indexOf(b.motivo_nao) < 0;
@@ -4078,7 +4085,7 @@ function telaBoroscopia(v){
 
 // ── teste de pressão (um por vaso, D3) ─────────────────────────────────────
 function telaTeste(v){
-  titulo('Teste de pressão', v.tag);
+  titulo('Teste de pressão', tagV(v));
   const i = v.inspecao, pode = ed(v), u = unidadeDe(v);
   const t = i.teste || (i.teste = { realizado:null });
   const pth = Math.max(0, ...ativas(v).map(c => c.pth_mpa || 0)) || null;
@@ -4280,7 +4287,7 @@ function avisoPrazo(v){
   return null;
 }
 function telaFechamento(v){
-  titulo('Fechamento e envio', v.tag);
+  titulo('Fechamento e envio', tagV(v));
   const i = v.inspecao, pode = ed(v);
   if (!pode){
     $('tela').innerHTML = '<div class="card"><b>' + (i.nao_inspecionado_motivo ? 'Vaso não inspecionado' : 'Inspeção enviada') + '</b><p class="info" style="margin:4px 0 0">' +
@@ -4454,7 +4461,7 @@ function pintarMin(v, c){
   const r = rotMin(v, c); el.innerHTML = r.html; el.style.color = r.baixo ? 'var(--crit)' : 'var(--accent-ink)';
 }
 function telaUltrassom(v){
-  titulo('Ultrassom', v.tag);
+  titulo('Ultrassom', tagV(v));
   const i = v.inspecao, pode = ed(v), meds = E.medidores || [];
   let h = '<div class="card"><b>Medidor de espessura</b>';
   if (!meds.length && !i.medidor_id) h += '<p class="alerta" style="margin:8px 0 0">Nenhum medidor com o certificado válido no pacote. O escritório cadastra em TapDoc › Instrumentos.</p>';
@@ -4746,7 +4753,7 @@ function previa(v){
   return r;
 }
 function telaPrevia(v){
-  titulo('Prévia do cálculo', v.tag);
+  titulo('Prévia do cálculo', tagV(v));
   const u = unidadeDe(v), pr = (x, c) => x == null ? '—' : fmt(deMPa(x, u), c == null ? 2 : c) + ' ' + UNID_ROT[u] + (u !== 'MPa' ? ' <span class="muted">(' + fmt(x, 3) + ' MPa)</span>' : '');
   let r;
   try{ r = previa(v); }catch(e){ $('tela').innerHTML = '<div class="card">' + esc(msgConta(e)) + '</div>'; return; }

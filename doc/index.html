@@ -282,7 +282,8 @@ table.afLeit input{width:72px} table.afLeit td,table.afLeit th{padding:3px 6px;t
 
 <script>
 'use strict';
-const VERSAO = 'TapDoc E116';   // S372 · issue 472: vaso de cliente do portal, sem o link do TapWeb antigo, sai com o QR da ficha no portal novo (placa-pdf.js P6, banco 229)
+const VERSAO = 'TapDoc E117';   // S380 · issue 507: cliente com várias unidades: a unidade ao lado da TAG nas listas, no vaso novo e no relatório (laudo-pdf.js S380, documentos-pdf.js D21).
+// const VERSAO = 'TapDoc E116';   // S372 · issue 472: vaso de cliente do portal, sem o link do TapWeb antigo, sai com o QR da ficha no portal novo (placa-pdf.js P6, banco 229)
 // const VERSAO = 'TapDoc E115';   // S370 · issues 492 (o leitor de PDF sai do nosso próprio site, nucleo/vendor) e 497 (documentos-pdf.js D20: a data que falta é a de Brasília)
 // const VERSAO = 'TapDoc E114';   // S355 · issue 462: "Ver o rascunho do laudo" na revisão · issue 463: os pontos de trás na linha da borda (mapa-3d M5) · issue 461: as recomendações prontas de acessórios (R12 a R24) na revisão, em dois grupos (recomendacoes.js RC2, banco 498)
 // const VERSAO = 'TapDoc E113';   // S353 · issue 437, parte 6 (Bruno, 23/12): o PLH confirma o tipo de cada recomendação que vai para o portal do cliente (banco 497), na aprovação da revisão ou na aba Laudo
@@ -512,8 +513,23 @@ $('voltar').addEventListener('click', () => {
 });
 function titulo(t, s){ $('tTit').textContent = t; $('tSub').textContent = s || ''; }
 
+// E117 · S380 · issue 507: o cliente com mais de uma unidade. As listas mostram a unidade ao lado da TAG (a mesma TAG pode
+// existir nas duas). Uma pergunta só (tf_vasos_unidades), sem segurar a tela: quando a resposta chega, preenche os lugares já pintados.
+let UNI = { vasos:{}, inspecoes:{}, clientes:{} }, UNI_EM = 0;
+const uniDe = x => { if (!x) return ''; if (x.unidade && typeof x.unidade === 'string') return x.unidade;
+  const ids = uniIds(x); for (const i of ids){ const n = UNI.vasos[i] || UNI.inspecoes[i]; if (n) return n; } return ''; };
+const uniIds = x => [x.equipamento_id, x.inspecao_id, x.id, x.inspecao && x.inspecao.id].filter(i => typeof i === 'string');
+const uniChip = x => { const n = uniDe(x); return '<span class="muted" data-uni="' + esc(uniIds(x || {}).join(' ')) + '" style="font-weight:400">' + (n ? ' · ' + esc(n) : '') + '</span>'; };
+async function lerUnidades(ja){
+  if (!ja && Date.now() - UNI_EM < 5 * 60000) return;
+  UNI_EM = Date.now();
+  try{ UNI = await rpc('tf_vasos_unidades', {}) || UNI; }catch(e){ UNI_EM = 0; return; }
+  document.querySelectorAll('[data-uni]').forEach(s => { if (s.textContent) return;
+    const n = s.dataset.uni.split(' ').map(i => UNI.vasos[i] || UNI.inspecoes[i]).find(Boolean); if (n) s.textContent = ' · ' + n; });
+}
 async function pintar(){
   const r = rota(); TELA_VEZ++;
+  lerUnidades();   // E117: antes de pintar; quem chega depois da lista atualiza as TAG já na tela
   try{
     if (r.rev) return await telaRevisao(r.rev);   // E8 · R05a
     if (r.laudo) return await telaLaudo(r.laudo);   // E9 · R06a
@@ -573,14 +589,14 @@ async function telaListas(aba){
           + (o.visita ? dataBR(o.visita) + (o.hora ? ' ' + esc(String(o.hora).slice(0, 5)) : '') : '<span class="muted">sem dia</span>') + '</td><td>'
           + esc([o.designado].concat(o.equipe || []).filter((x, k, a) => x && a.indexOf(x) === k).join(', ') || '—') + '</td><td>'
           + (o.vasos || []).map(x => { const st = x.nao_inspecionado ? ['não inspecionado', 's-grave'] : (SIT_CAMPO[x.situacao] || [x.situacao, '']);
-              const rv = ['enviada', 'em_revisao'].indexOf(x.situacao) >= 0 ? REV_LISTA.find(z => z.os === o.numero && z.tag === x.tag) : null;   // E62 · issue 267: o vaso já enviado se revisa sem esperar a OS
-              return '<div><b>' + esc(x.tag) + '</b> <span class="chip ' + st[1] + '">' + esc(st[0]) + '</span>'
+              const rv = ['enviada', 'em_revisao'].indexOf(x.situacao) >= 0 ? REV_LISTA.find(z => z.os === o.numero && z.tag === x.tag && uniDe(z) === uniDe(x)) : null;   // E62 · issue 267: o vaso já enviado se revisa sem esperar a OS
+              return '<div><b>' + esc(x.tag) + '</b>' + uniChip(x) + ' <span class="chip ' + st[1] + '">' + esc(st[0]) + '</span>'
                 + (rv ? ' <button class="btn mini" data-revir="' + esc(rv.id) + '">Revisar</button>' : '') + '</div>'; }).join('') + '</td></tr>').join('') + '</table>'
         : '<p class="vazio">Nenhuma OS em campo agora.</p>') + '</div>';
   } else if (aba === 'conf'){
     h += '<div class="card"><h3>Laudos anteriores a conferir</h3><p class="muted">A equipe que esteve no cliente digita e confere o laudo a partir das fotos.</p>'
       + ((L.a_conferir || []).length ? '<table><tr><th>Vaso</th><th>Cliente</th><th>OS</th><th>Origem</th></tr>'
-        + L.a_conferir.map(x => '<tr class="lin" data-os="' + esc(x.os_id || '') + '" data-v="' + esc(x.equipamento_id) + '"><td><b>' + esc(x.tag) + '</b></td><td>'
+        + L.a_conferir.map(x => '<tr class="lin" data-os="' + esc(x.os_id || '') + '" data-v="' + esc(x.equipamento_id) + '"><td><b>' + esc(x.tag) + '</b>' + uniChip(x) + '</td><td>'
           + esc(x.cliente || '') + '</td><td>' + esc(x.os || '—') + '</td><td>' + (x.origem === 'pdf' ? 'PDF' : 'fotos do campo') + '</td></tr>').join('') + '</table>'
         : '<p class="vazio">Nenhum laudo esperando.</p>') + '</div>';
   } else if (aba === 'plh'){
@@ -591,7 +607,7 @@ async function telaListas(aba){
       + '<p><b>As decisões</b> só ficam registradas, com a orientação escrita: o sistema não avisa o cliente e não muda a PMTA.</p><ul>' + Object.keys(PLH_DECISOES).map(k => '<li><b>' + PLH_DECISOES[k].nome + ':</b> ' + PLH_DECISOES[k].txt + '</li>').join('') + '</ul>'
       + '<p><b>O que fica travado:</b> sem a decisão, o laudo de inspeção do vaso não é liberado. A visita e as revisões da aferição avulsa seguem normalmente.</p></details>'
       + ((L.plh || []).length ? '<table><tr><th>Vaso</th><th>Cliente</th><th>O que divergiu</th><th>Decisão do PLH</th></tr>'
-        + L.plh.map(x => '<tr><td><b>' + esc(x.tag) + '</b></td><td>' + esc(x.cliente || '') + '</td><td>' + esc(x.resumo || '') + plhMotivoHtml(x.resumo) + '</td><td>'
+        + L.plh.map(x => '<tr><td><b>' + esc(x.tag) + '</b>' + uniChip(x) + '</td><td>' + esc(x.cliente || '') + '</td><td>' + esc(x.resumo || '') + plhMotivoHtml(x.resumo) + '</td><td>'
           + (x.decisao ? '<b>' + esc((PLH_DECISOES[x.decisao] || {}).nome || x.decisao) + '</b>'
              + (x.obs ? '<div class="muted">' + esc(x.obs) + '</div>' : '') : '<span class="muted">pendente</span>')
           + (admin ? ' <button class="btn mini" data-plh="' + esc(x.laudo_id) + '">' + (x.decisao ? 'Mudar' : 'Decidir') + '</button>' : '') + '</td></tr>').join('') + '</table>'
@@ -833,7 +849,7 @@ async function anBuscar(){
   const q = ($('anBusca') || {}).value || '', cx = $('anLista'); if (!cx) return;
   if (q.trim().length < 2){ cx.innerHTML = ''; return; }
   try{ const L = await rpc('tf_insp_anotacoes_vasos', { p_busca: q });
-    cx.innerHTML = L.length ? '<table><tr><th>Vaso</th><th>Nº TAP</th><th>Cliente</th></tr>' + L.map(v => '<tr class="lin" data-anv="' + esc(v.id) + '"><td><b>' + esc(v.tag) + '</b></td><td>'
+    cx.innerHTML = L.length ? '<table><tr><th>Vaso</th><th>Nº TAP</th><th>Cliente</th></tr>' + L.map(v => '<tr class="lin" data-anv="' + esc(v.id) + '"><td><b>' + esc(v.tag) + '</b>' + uniChip(v) + '</td><td>'
       + esc(v.numero_tap || '—') + '</td><td>' + esc(v.cliente || '') + '</td></tr>').join('') + '</table>' : '<p class="vazio">Nenhum vaso encontrado.</p>';
     cx.querySelectorAll('[data-anv]').forEach(tr => tr.addEventListener('click', () => { cx.innerHTML = ''; anAbrir(tr.dataset.anv); }));
   }catch(e){ erro(e); }
@@ -1400,7 +1416,7 @@ async function cartaoNumeracao(){
     + '<table>' + linha('manometro') + linha('valvula') + '</table>'
     // S141 · item 35 (417): cada um que espera número; o de outro ano não recebe número da sequência deste ano
     + ((r.esperando_detalhe || []).length ? '<h3 style="margin-top:12px">Esperando número</h3><table><tr><th>Tipo</th><th>OS · vaso</th><th>Data</th><th></th></tr>'
-      + r.esperando_detalhe.map(x => '<tr><td>' + (x.tipo === 'manometro' ? 'Manômetro (M)' : 'Válvula (V)') + '</td><td>' + esc(x.os || '—') + ' · ' + esc(x.tag || '—') + '</td><td>'
+      + r.esperando_detalhe.map(x => '<tr><td>' + (x.tipo === 'manometro' ? 'Manômetro (M)' : 'Válvula (V)') + '</td><td>' + esc(x.os || '—') + ' · ' + esc(x.tag || '—') + uniChip(x) + '</td><td>'
         + dataBR(dataSP(x.realizada_em)) + '</td><td>' + (x.ano !== r.ano ? '<span class="chip s-grave">de ' + x.ano + ': não recebe número de ' + r.ano + '</span>'
           + '<div class="muted">Teste de treino: peça à equipe para cancelar (reabrindo a inspeção). De verdade com a data errada: a data se corrige pelo banco.</div>'
           : '<span class="muted">recebe ao gravar de novo</span>') + '</td></tr>').join('') + '</table>' : '');
@@ -2281,7 +2297,7 @@ function htmlEscopoOS(E){
       + '<div style="display:flex;gap:16px;flex-wrap:wrap;align-items:center;margin-top:8px;color:var(--ink)">'
       + vasos.map(x => { const q = lig.get(x.equipamento_id) || 0, trav = !emPreparo.has(x.equipamento_id);
           return '<label style="display:flex;gap:6px;align-items:center"><input type="checkbox" data-ligar="' + esc(l.id) + '" data-eq="' + esc(x.equipamento_id) + '"' + (q ? ' checked' : '')
-            + (trav ? ' disabled title="Já foi a campo"' : '') + '> <b>' + esc(x.tag) + '</b>'
+            + (trav ? ' disabled title="Já foi a campo"' : '') + '> <b>' + esc(x.tag) + '</b>' + uniChip(x) + ''
             + (l.quantidade > 1 && q ? ' <select data-ligqtd="' + esc(l.id) + '" data-eq="' + esc(x.equipamento_id) + '"' + (trav ? ' disabled' : '') + ' style="padding:2px 4px;border:1px solid var(--rule);border-radius:4px">'
                 + Array.from({ length:l.quantidade }, (_, k) => k + 1).map(k => '<option value="' + k + '"' + (k === q ? ' selected' : '') + '>' + k + ' un.</option>').join('') + '</select>' : '')
             + '</label>'; }).join('')
@@ -2291,12 +2307,12 @@ function htmlEscopoOS(E){
   vasos.forEach(x => {
     const emCampo = x.situacao !== 'em_preparo';
     if (x.modo !== 'os'){
-      h += '<tr data-escvaso="' + esc(x.inspecao_id) + '"><td><b>' + esc(x.tag) + '</b></td><td colspan="3" class="muted">'
+      h += '<tr data-escvaso="' + esc(x.inspecao_id) + '"><td><b>' + esc(x.tag) + '</b>' + uniChip(x) + '</td><td colspan="3" class="muted">'
         + (x.modo === 'so_afericao' ? 'Só aferição: o que aferir são as caixas da coluna das instruções.' : 'Aferir todos (o vaso já tinha ido a campo quando o escopo passou a vir da OS).') + '</td></tr>';
       return;
     }
     const de = [].concat((x.manometro || {}).de_onde || [], (x.valvula || {}).de_onde || []);
-    h += '<tr data-escvaso="' + esc(x.inspecao_id) + '"><td><b>' + esc(x.tag) + '</b>' + (emCampo ? '<div class="muted">em campo</div>' : '') + '</td>'
+    h += '<tr data-escvaso="' + esc(x.inspecao_id) + '"><td><b>' + esc(x.tag) + '</b>' + uniChip(x) + '' + (emCampo ? '<div class="muted">em campo</div>' : '') + '</td>'
       + '<td>' + celulaEsc(x, 'manometro', emCampo) + '</td><td>' + celulaEsc(x, 'valvula', emCampo) + '</td>'
       + '<td class="muted">' + (de.length ? de.map(esc).join('<br>') : '— (nenhuma linha de calibração deste vaso)') + '</td></tr>';
   });
@@ -2387,7 +2403,7 @@ function tabelaVasos(lista, marcados){
     + lista.map(v => {
       const ins = v.inspecao, emCampo = ins && ins.situacao !== 'em_preparo';
       return '<tr><td><input type="checkbox" class="ck" data-marca="' + esc(v.id) + '"' + (ins ? ' checked' : '') + (emCampo ? ' disabled title="Já começou em campo"' : '') + '></td>'
-        + '<td><b>' + esc(v.tag) + '</b>' + (ins && soAfer(ins.id) ? ' ' + CHIP_AFER : '') + (ins && desenqDe(ins.id) ? ' ' + CHIP_DESENQ : '') + chipNr13(v.id) + chipCald(v.id) + (v.nome ? '<div class="muted">' + esc(v.nome) + '</div>' : '') + avisoCald(v.id) + '</td>'
+        + '<td><b>' + esc(v.tag) + '</b>' + uniChip(v) + '' + (ins && soAfer(ins.id) ? ' ' + CHIP_AFER : '') + (ins && desenqDe(ins.id) ? ' ' + CHIP_DESENQ : '') + chipNr13(v.id) + chipCald(v.id) + (v.nome ? '<div class="muted">' + esc(v.nome) + '</div>' : '') + avisoCald(v.id) + '</td>'
         + '<td>' + (marcados ? (ins && soAfer(ins.id) && v.situacao === 'precisa_laudo' ? '<span class="chip s-pronto">sem laudo anterior (só aferição)</span>'
           : ins && desenqDe(ins.id) && ['precisa_laudo','em_conferencia'].indexOf(v.situacao) >= 0 ? '<span class="chip s-pronto">sem laudo anterior (desenquadramento)</span>' : chipSit(v.situacao)) : '<span class="chip s-fora">fora desta OS</span>')
         + (emCampo ? '<div class="muted">em campo</div>' : '')
@@ -2419,13 +2435,19 @@ function tabelaVasos(lista, marcados){
         + (marcados ? '<button class="btn mini" data-abre="' + esc(v.id) + '">Laudo anterior ›</button>' : '') + '</td></tr>';
     }).join('') + '</table>';
 }
-function novoVaso(os, cliente){
+async function novoVaso(os, cliente){
+  await lerUnidades(true);
+  const unis = UNI.clientes[cliente] || [];   // E117: o cliente com mais de uma unidade: o sistema pergunta em qual está o vaso
   janela('Vaso não cadastrado', '<label class="f">TAG<input class="t" id="nvTag"></label><label class="f">Nome (opcional)<input class="t" id="nvNome"></label>'
+    + (unis.length ? '<label class="f">Unidade do cliente<select class="t" id="nvUni"><option value="">— escolha —</option>' + unis.map(u => '<option value="' + esc(u.id) + '">' + esc(u.nome) + '</option>').join('') + '</select></label>' : '')
     + '<p class="muted">O vaso entra no cadastro do cliente (já confirmado, porque é o escritório) e fica marcado nesta OS.</p>',
     [{ rotulo:'Cancelar' }, { rotulo:'Cadastrar', classe:'pri', acao:async () => {
       const tag = ($('nvTag').value || '').trim(); if (!tag){ U.toast('Informe a TAG.', 'err'); return false; }
+      const uni = unis.length ? $('nvUni').value : null;
+      if (unis.length && !uni){ U.toast('Escolha a unidade do cliente onde está o vaso.', 'err'); return false; }
       try{
-        const r = await rpc('tf_insp_vaso_provisorio', { p_cliente_id: cliente, p_tag: tag, p_nome: ($('nvNome').value || '').trim() || null, p_id: uid() });
+        const r = await rpc('tf_insp_vaso_provisorio', { p_cliente_id: cliente, p_tag: tag, p_nome: ($('nvNome').value || '').trim() || null, p_id: uid(), p_unidade: uni });
+        lerUnidades(true);
         if (!r.existente) await rpc('tf_insp_vaso_confirmar', { p_equip: r.equipamento_id });
         await rpc('tf_insp_preparar', { p_os_id: os, p_equip: r.equipamento_id, p_marcar: true, p_instrucoes: null });
         U.toast(r.existente ? 'Essa TAG já existia: o vaso foi marcado na OS.' : 'Vaso cadastrado e marcado.', 'ok'); pintar();
@@ -2510,7 +2532,7 @@ async function quadroPlacas(os){
         + '<button class="btn mini sec" data-plgrava="' + esc(v.equipamento_id) + '">Gravar</button></div>'
         + (v.tapweb_qr ? '<div class="muted">Com a imagem do QR code do TapWeb (é ela que sai)</div>' : v.portal_link ? '<div class="muted">Sem link: sai o QR da ficha no portal novo</div>' : '') + '</td>'
       + '<td class="acoes" style="text-align:right;white-space:nowrap">' + (l.pronta ? '<button class="btn mini" data-plbaixa="' + esc(v.inspecao_id) + '">Baixar a placa</button>' : '') + '</td></tr>';
-    return '<tr data-pl="' + esc(v.equipamento_id) + '"><td><b>' + esc(v.tag) + '</b>' + (v.numero_tap ? '<div class="muted">Nº TAP ' + esc(v.numero_tap) + '</div>' : '') + '</td>'
+    return '<tr data-pl="' + esc(v.equipamento_id) + '"><td><b>' + esc(v.tag) + '</b>' + uniChip(v) + '' + (v.numero_tap ? '<div class="muted">Nº TAP ' + esc(v.numero_tap) + '</div>' : '') + '</td>'
       + '<td>' + (!v.liberada ? '<span class="chip s-fora">espera o resultado liberado</span>'
           : l.pronta ? '<span class="chip s-pronto">pronta</span>' + ({ '2pmta':' <span class="muted">modelo de 2 PMTA</span>', caldeira:' <span class="muted">placa de caldeira</span>' }[PlacaPDF.modelo(v).modelo] || '')
           : '<span class="chip s-grave">falta</span>')
@@ -2571,7 +2593,7 @@ function arquivosVaso(D, v, todos){
   const L = v && v.laudo; if (!L || L.situacao === 'emitindo' || !L.pdf_path) return [];
   if (!todos) return arquivosVaso(D, v, true).filter(x => x.situacao === 'assinado');
   const dup = (D.vasos || []).filter(w => w.tag === v.tag).length > 1;
-  const base = { tag:v.tag, tap:v.numero_tap, duplicada:dup, cliente:D.cliente, revisao:L.revisao };
+  const base = { tag:v.tag, tap:v.numero_tap || uniDe(v), duplicada:dup, cliente:D.cliente, revisao:L.revisao };
   const out = [{ tipo:'relatorio', rot:'Relatório de Inspeção' + (L.docs_juntos ? ' (com os certificados dentro: emitido antes da separação)' : ' (com a ART no fim)'),
     numero:L.numero + (L.revisao ? ' Rev. ' + L.revisao : ''), situacao:L.assinado_path ? 'assinado' : 'aprovado', path:L.assinado_path || L.pdf_path, pdf:L.pdf_path,
     nome:nomeArq('relatorio', Object.assign({}, base, { paraAssinar:!L.assinado_path })) }];
@@ -2585,7 +2607,7 @@ function arquivosVaso(D, v, todos){
  *  Como o laudo (regra 67): sem o `todos`, só os assinados (listas e "Baixar tudo"); com ele, todos (a conta do "falta assinar"). */
 function arquivosAfericao(D, v, todos){
   const M = v && v.afericao; if (!M) return [];
-  const dup = (D.vasos || []).filter(w => w.tag === v.tag).length > 1, base = { tag:v.tag, tap:v.numero_tap, duplicada:dup, cliente:D.cliente, revisao:M.revisao };
+  const dup = (D.vasos || []).filter(w => w.tag === v.tag).length > 1, base = { tag:v.tag, tap:v.numero_tap || uniDe(v), duplicada:dup, cliente:D.cliente, revisao:M.revisao };
   const docs = (M.docs || []).slice().sort((a, b) => (ORDEM_DOC[a.tipo] - ORDEM_DOC[b.tipo]) || (a.ordem - b.ordem));
   const total = {}; docs.forEach(x => { total[x.tipo] = (total[x.tipo] || 0) + 1; });
   const varRot = x => x.tipo === 'registro' && REG_VAR_ROT[x.variante] ? ' · ' + REG_VAR_ROT[x.variante] : (total[x.tipo] > 1 ? ' ' + x.ordem : '');   // E111 · issue 449
@@ -2598,7 +2620,7 @@ const REG_VAR_ROT = { tapweb:'Para o TapWeb', imprimir:'Para imprimir' };   // E
 /** E68 · issue 245: a Nota Técnica do desenquadramento (a última preparação "emitido" ou "assinado"). Como o laudo: sem o `todos`, só a assinada. */
 function arquivosDesenq(D, v, todos){
   const M = v && v.desenq; if (!M) return [];
-  const dup = (D.vasos || []).filter(w => w.tag === v.tag).length > 1, base = { tag:v.tag, tap:v.numero_tap, duplicada:dup, cliente:D.cliente, revisao:M.revisao };
+  const dup = (D.vasos || []).filter(w => w.tag === v.tag).length > 1, base = { tag:v.tag, tap:v.numero_tap || uniDe(v), duplicada:dup, cliente:D.cliente, revisao:M.revisao };
   const out = (M.docs || []).map(x => ({ tipo:x.tipo, rot:'Nota Técnica' + (M.revisao ? ' (Rev. ' + M.revisao + ')' : ''), numero:(x.numero || M.numero || '—') + (M.revisao ? ' Rev. ' + M.revisao : ''),
     situacao:x.situacao, path:x.assinado_path || x.pdf_path, pdf:x.pdf_path, nome:nomeArq(x.tipo, Object.assign({}, base, { paraAssinar:x.situacao !== 'assinado' })) }));
   return todos ? out : out.filter(x => x.situacao === 'assinado');
@@ -2626,7 +2648,7 @@ function instrumentosArquivos(D, v){
     return { tipo:'instrumento', rot:(z.tipo === 'medidor_espessura' ? 'Medidor de espessura ' : z.tipo === 'manometro_padrao' ? 'Manômetro padrão ' : 'Instrumento ') + (z.descricao || z.numero_serie || ''),
       numero:z.certificado_num || '—', path:z.certificado_path, nome }; });
 }
-const nomeVasoZip = (D, v) => (window.DocumentosPDF ? DocumentosPDF.tagNome(v.tag, v.numero_tap, (D.vasos || []).filter(w => w.tag === v.tag).length > 1) : v.tag);
+const nomeVasoZip = (D, v) => (window.DocumentosPDF ? DocumentosPDF.tagNome(v.tag, v.numero_tap || uniDe(v), (D.vasos || []).filter(w => w.tag === v.tag).length > 1) : v.tag);
 /** Baixa os arquivos, monta o .zip (sem compressão) e entrega. Arquivo que não abre fica de fora e é avisado. */
 async function baixarZip(nomeZip, itens, aviso){
   aviso = aviso || (() => {});
@@ -2727,7 +2749,7 @@ async function gerarFichario(D, v){
   if (!foto && capaFaltou(d)) setTimeout(() => U.toast('O fichário de ' + (v.tag || 'um vaso') + ' saiu sem a foto da capa: ela não abriu. Confira o sinal e baixe de novo.', 'err'), 1500);   // E52 · issue 75, item 3
   return new Uint8Array(await pdfBytes(DocumentosPDF.fichario(d, Object.assign({ foto, soCapa: kitDe(D, v) === 'insercao' }, divisoriasDe(v)))));   // E53 · issue 218: a capa sai sempre
 }
-const nomeFichario = (D, v) => nomeArq('fichario', { tag:v.tag, tap:v.numero_tap, duplicada:(D.vasos || []).filter(w => w.tag === v.tag).length > 1, cliente:D.cliente });
+const nomeFichario = (D, v) => nomeArq('fichario', { tag:v.tag, tap:v.numero_tap || uniDe(v), duplicada:(D.vasos || []).filter(w => w.tag === v.tag).length > 1, cliente:D.cliente });
 const fichArquivo = (D, v) => ['completo', 'insercao'].indexOf(kitDe(D, v)) >= 0 ? { tipo:'fichario', nome:nomeFichario(D, v), gerar:() => gerarFichario(D, v) } : null;   // E53 · issue 218: no kit de inserção, só a capa
 const vasosLombada = D => D.imprime_pasta === false ? [] : (D.vasos || []).filter(temLaudo);
 const largurasDoQuadro = cx => { const o = {}; (cx || document).querySelectorAll('[data-lomb]').forEach(z => { o[z.dataset.lomb] = Number(z.value) || 40; }); return o; };
@@ -2795,7 +2817,7 @@ async function quadroDocumentos(os){
     const fa = faltaAssinarDe(D, v);   // E52 · issue 75, item 7
     if (v.desenquadramento){   // E68 · issue 245: só a Nota Técnica (sem relatório, Resumo, Registro, certificados, Prontuário e fichário)
       const fa3 = arquivosDesenq(D, v, true).filter(x => x.situacao !== 'assinado'), M = v.desenq;
-      return '<tr data-docv="' + esc(v.inspecao_id) + '"><td><b>' + esc(v.tag) + '</b> ' + CHIP_DESENQ + (v.nr13 && v.nr13.situacao === 'fora' ? ' <span class="chip s-pronto">Fora da NR-13</span>' : '')
+      return '<tr data-docv="' + esc(v.inspecao_id) + '"><td><b>' + esc(v.tag) + '</b>' + uniChip(v) + ' ' + CHIP_DESENQ + (v.nr13 && v.nr13.situacao === 'fora' ? ' <span class="chip s-pronto">Fora da NR-13</span>' : '')
         + (A.length && fa3.length ? '<div><span class="chip s-grave" data-faltaass="' + fa3.length + '">falta assinar 1</span></div>' : '') + '</td>'
         + (A.length ? '<td data-r="Nota Técnica">' + cel(A) + '</td><td colspan="6" class="muted">desenquadramento: só a Nota Técnica</td>'
             + '<td class="acoes" style="text-align:right"><button class="btn mini" data-zipv="' + esc(v.inspecao_id) + '" style="white-space:nowrap">Baixar tudo do vaso</button></td>'
@@ -2803,7 +2825,7 @@ async function quadroDocumentos(os){
     }
     if (v.so_afericao){   // E59 · issue 242: só os certificados (sem relatório, Resumo, Registro, Prontuário e fichário)
       const fa2 = arquivosAfericao(D, v, true).filter(x => x.situacao !== 'assinado'), M = v.afericao;
-      return '<tr data-docv="' + esc(v.inspecao_id) + '"><td><b>' + esc(v.tag) + '</b> ' + CHIP_AFER + (v.numero_tap ? '<div class="muted">Nº TAP ' + esc(v.numero_tap) + '</div>' : '')
+      return '<tr data-docv="' + esc(v.inspecao_id) + '"><td><b>' + esc(v.tag) + '</b>' + uniChip(v) + ' ' + CHIP_AFER + (v.numero_tap ? '<div class="muted">Nº TAP ' + esc(v.numero_tap) + '</div>' : '')
         + (A.length && fa2.length ? '<div><span class="chip s-grave" data-faltaass="' + fa2.length + '">' + (fa2.length === 1 ? 'falta assinar 1' : 'faltam ' + fa2.length + ' por assinar') + '</span></div>' : '') + '</td>'
         + (A.length ? '<td data-r="Relatório" colspan="2"><span class="muted">só aferição: sem laudo e Resumo</span></td><td data-r="Registro de Segurança">'
             + (so('registro').length ? '<div class="muted">só a anotação</div>' + cel(so('registro')) : '<span class="muted">não saiu (os textos esperavam o PLH)</span>')   // E60 · P6
@@ -2812,7 +2834,7 @@ async function quadroDocumentos(os){
             + '<td class="acoes" style="text-align:right"><button class="btn mini" data-zipv="' + esc(v.inspecao_id) + '" style="white-space:nowrap">Baixar tudo do vaso</button></td>'
           : '<td colspan="8" class="muted">' + (M ? 'certificados da aferição com o PLH para assinar: os PDFs aparecem aqui depois de assinados' : 'só aferição: certificados ainda não preparados (aba "Assinar e entregar")') + '</td>') + '</tr>';
     }
-    return '<tr data-docv="' + esc(v.inspecao_id) + '"><td><b>' + esc(v.tag) + '</b>' + (v.numero_tap ? '<div class="muted">Nº TAP ' + esc(v.numero_tap) + '</div>' : '')
+    return '<tr data-docv="' + esc(v.inspecao_id) + '"><td><b>' + esc(v.tag) + '</b>' + uniChip(v) + '' + (v.numero_tap ? '<div class="muted">Nº TAP ' + esc(v.numero_tap) + '</div>' : '')
       + (fa.length ? '<div><span class="chip s-grave" data-faltaass="' + fa.length + '" title="' + esc(fa.map(x => x.rot).join(', ')) + '">' + (fa.length === 1 ? 'falta assinar 1' : 'faltam ' + fa.length + ' por assinar') + '</span></div>' : '') + '</td>'
       + (A.length ? '<td data-r="Relatório">' + cel(so('relatorio')) + '</td><td data-r="Resumo">' + cel(so('resumo'), juntos) + '</td><td data-r="Registro de Segurança">' + celReg(v, so('registro'), juntos) + '</td><td data-r="Cert. manômetro">' + cel(so('cert_manometro'), juntos)
           + '</td><td data-r="Cert. válvula">' + cel(so('cert_valvula'), juntos) + '</td><td data-r="Prontuário">' + (so('prontuario').length ? cel(so('prontuario')) : '<span class="muted">não reconstituído</span>')   // E37 · DP10
@@ -2918,7 +2940,7 @@ function trocasDocsHtml(D, vs){
   if (!L.length) return '';
   return '<div class="card" id="cxTrocasDocs" style="margin-top:10px"><b>Trocas de acessório (cadastro do vaso)</b><table class="cartoes" style="margin-top:6px"><tr><th>Vaso</th><th>Saiu</th><th>Entrou</th><th>Certificado</th><th>Registro de Segurança</th></tr>'
     + L.map(({ v, t }) => { const d = t.doc, ok = d && d.situacao === 'assinado';
-      return '<tr><td><b>' + esc(v.tag) + '</b><div class="muted">OS ' + esc(t.os || '—') + (t.instalado_em ? ' · ' + dataBR(t.instalado_em) : '') + '</div></td><td data-r="Saiu">' + esc(descAc(t.antigo) || '—')
+      return '<tr><td><b>' + esc(v.tag) + '</b>' + uniChip(v) + '<div class="muted">OS ' + esc(t.os || '—') + (t.instalado_em ? ' · ' + dataBR(t.instalado_em) : '') + '</div></td><td data-r="Saiu">' + esc(descAc(t.antigo) || '—')
         + '</td><td data-r="Entrou">' + esc(descAc(t)) + '</td><td data-r="Certificado">' + esc((t.cert_origem === 'fabricante' ? 'do fabricante' : DA_EMPRESA) + ' nº ' + (t.cert_numero || '—'))
         + (t.cert_anexo && t.cert_anexo.url ? ' <a class="btn mini sec" target="_blank" rel="noopener" href="' + esc(t.cert_anexo.url) + '">abrir</a>' : '')
         + '</td><td data-r="Registro">' + (ok ? chipDoc('assinado') + ' ' + btDl({ path:d.assinado_path, nome:'Registro de Segurança - troca - ' + (v.tag || '') + '.pdf' })
@@ -4070,7 +4092,7 @@ async function abaRevisao(h){
   if (!vigente(vez)) return;
   const col = e => L.filter(x => x.etapa === e);
   h += '<div class="revcols">' + [1, 2, 3].map(e => '<div class="card"><h3>' + REV_ETAPA[e] + ' <span class="muted">(' + col(e).length + ')</span></h3>'
-    + (col(e).length ? col(e).map(x => '<div class="revitem' + (x.pode ? ' minha' : '') + '" data-rev="' + esc(x.id) + '"><b>' + esc(x.tag) + '</b> · ' + esc(x.cliente || '')
+    + (col(e).length ? col(e).map(x => '<div class="revitem' + (x.pode ? ' minha' : '') + '" data-rev="' + esc(x.id) + '"><b>' + esc(x.tag) + '</b>' + uniChip(x) + ' · ' + esc(x.cliente || '')
         + '<div class="muted">OS ' + esc(x.os || '—') + ' · há ' + diasDesde(x.desde) + ' dia(s) · equipe: ' + esc((x.equipe || []).join(', ') || '—') + '</div>'
         + (OS_EM_CAMPO[x.os] ? '<span class="chip s-em_conferencia">OS ainda em campo</span> ' : '')   // E62 · issue 267
         + (desenqDe(x.id) ? CHIP_DESENQ + ' <span class="chip s-pronto">conferência única (o escritório)</span>'   // E68 · issue 245 (P4)
@@ -4167,7 +4189,7 @@ function pintarAfericaoConf(){
   const NOMES = { manometro:'Manômetro', manovacuometro:'Manovacuômetro', valvula_seguranca:'Válvula de segurança', valvula_alivio:'Válvula de alívio', quebra_vacuo:'Quebra-vácuo' };
   const SITS = { ok:'em ordem', substituir:'substituir', ausente:'ausente', retirado:'retirado' };
   const acs = R.acessorios || v.inspecao.acessorios || [], semAc = I.fotos_sem_acesso || {};   // E74: as fotos (o 'item' e o 'path' da issue 292) vão para o cartão de cada aferição
-  let h = '<div class="card"><div class="linha" style="justify-content:space-between"><div><b style="font-size:17px">' + esc(v.tag || '') + '</b> ' + CHIP_AFER
+  let h = '<div class="card"><div class="linha" style="justify-content:space-between"><div><b style="font-size:17px">' + esc(v.tag || '') + '</b>' + uniChip(v) + ' ' + CHIP_AFER
     + '<div class="muted">Só aferição de válvula e manômetro, sem inspeção do vaso e sem laudo. Revisão 1 (quem esteve em campo) e Revisão 2 (outra pessoa, menos quem fez a 1): confira as leituras, o padrão, o lacre e as fotos; depois da Revisão 2, o PLH prepara os certificados (aba "Assinar e entregar") e assina com o token ou o gov.br.</div>'
     + '<div id="afcEscopo" style="margin-top:4px"><b>Escopo desta visita:</b> ' + esc(aferEscTexto(id)) + '.</div></div>'
     + '<span class="chip ' + (conf ? 's-em_conferencia' : 's-pronto') + '" id="afcSit">' + esc(conf ? 'Revisão ' + etapaAf : (({ liberada:'revisada e liberada', assinada:'certificados assinados', em_campo:'em campo' })[sit] || sit)) + '</span></div></div>';
@@ -4261,7 +4283,7 @@ function janelaEnquadrado(id, tag, x){
 function pintarDesenqVer(){
   const { R, v } = REV, I = R.inspecao, id = REV.id, sit = I.situacao, x = DESENQ.get(id) || {}, conf = ['enviada','em_revisao'].indexOf(sit) >= 0;
   titulo('Desenquadramento · ' + (v.tag || ''), (R.cliente || (REV.P.os || {}).cliente || '') + ' · OS ' + ((REV.P.os || {}).numero || '—'));
-  let h = '<div class="card"><div class="linha" style="justify-content:space-between"><div><b style="font-size:17px">' + esc(v.tag || '') + '</b> ' + CHIP_DESENQ
+  let h = '<div class="card"><div class="linha" style="justify-content:space-between"><div><b style="font-size:17px">' + esc(v.tag || '') + '</b>' + uniChip(v) + ' ' + CHIP_DESENQ
     + '<div class="muted">O que o celular coletou para mostrar que o equipamento está fora do campo de aplicação da NR-13. Uma conferência só (sem Revisão 1 e 2): confira os dados, a conta e as fotos e libere; depois o PLH confirma o motivo e prepara a Nota Técnica (aba "Assinar e entregar").</div></div>'
     + '<span class="chip ' + (conf ? 's-em_conferencia' : 's-pronto') + '" id="dqSit">' + esc(({ enviada:'enviado', em_revisao:'em conferência', liberada:'conferido e liberado', assinada:'Nota Técnica assinada', em_campo:'em campo' })[sit] || sit) + '</span></div></div>';
   h += '<div class="card"><h3 style="margin-top:0">O que foi coletado</h3>' + desenqDadosHtml(x) + '</div>';
@@ -4427,7 +4449,7 @@ function revGovernaHtml(v){
 /** E102 · issue 420: a conta de um componente, com as letras e com os números — a mesma memória de cálculo do laudo (laudo-pdf.js, memoria). */
 async function revContaHtml(v, cid){
   const c = (v.componentes || []).find(x => x.id === cid); if (!c) return 'Componente não encontrado.';
-  if (!window.LaudoPDF) await carregarScript('laudo-pdf.js?v=S353');
+  if (!window.LaudoPDF) await carregarScript('laudo-pdf.js?v=S380');
   const k = CALC.ativas(v).find(x => x.id === c.camara_id) || CALC.ativas(v)[0] || {};
   const u = CALC.unidadeDe(v), un = CALC.UNID_ROT[u], P = k.p_operacao_max_mpa != null ? Math.abs(Number(k.p_operacao_max_mpa)) : null;
   const mat = CALC.materialDe(v, c), S = mat ? Number(mat.s_mpa) : null, cor = Number(v.corrosao_mm) || 0;
@@ -4541,7 +4563,7 @@ function pintarRevisao(){
   const volTxt = x => x == null ? '—' : fmt(x, 4) + ' m³ (' + Math.round(Number(x) * 1000).toLocaleString('pt-BR') + ' litros)';
   titulo('Revisão · ' + (I.tag || ''), (I.cliente || '') + ' · OS ' + (I.os || '—'));
   const podeMarcar = eu.pode && e < 3;
-  let h = '<div class="card"><div class="linha" style="justify-content:space-between"><div><b style="font-size:17px">' + esc(I.tag || '') + '</b> ' + esc(I.vaso || '')
+  let h = '<div class="card"><div class="linha" style="justify-content:space-between"><div><b style="font-size:17px">' + esc(I.tag || '') + '</b>' + uniChip(I) + ' ' + esc(I.vaso || '')
     + '<div class="muted">' + esc(I.cliente || '') + ' · OS ' + esc(I.os || '—') + ' · inspeção de ' + (I.termino ? dataBR(dataSP(I.termino)) : '—')
     + ' · equipe: ' + esc((I.equipe || []).map(x => x.nome).join(', ') || '—') + '</div></div>'
     + '<div><span class="chip ' + (e ? 's-em_conferencia' : 's-pronto') + '" id="revEtapa">' + (e ? REV_ETAPA[e] : esc(I.situacao)) + '</span></div></div>'
@@ -6366,8 +6388,8 @@ function libsLaudo(){
     if (!window.pdfMake) await carregarScript('vendor/pdfmake.min.js?v=0.2.20');
     if (!window.pdfMake.vfs || !Object.keys(window.pdfMake.vfs).length) await carregarScript('vendor/vfs_fonts.js?v=0.2.20');
     if (!window.PDFLib) await carregarScript('vendor/pdf-lib.min.js?v=1.17.1');
-    if (!window.LaudoPDF) await carregarScript('laudo-pdf.js?v=S353');
-    if (!window.DocumentosPDF) await carregarScript('documentos-pdf.js?v=D20');   // E35 · issue 30: o Resumo e os nomes dos arquivos
+    if (!window.LaudoPDF) await carregarScript('laudo-pdf.js?v=S380');
+    if (!window.DocumentosPDF) await carregarScript('documentos-pdf.js?v=D21');   // E35 · issue 30: o Resumo e os nomes dos arquivos
     if (!window.AssinaturaPDF) await carregarScript('assinatura-pdf.js?v=S221');
     return true;
   })().catch(e => { LIBS = null; throw e; });
@@ -6650,7 +6672,7 @@ function laudosListaHtml(L){
   const F = ps.length ? L.filter(x => ps.every(p => buscaLaudo(x).indexOf(p) >= 0)) : L, V = F.slice(0, LD_MOSTRA);
   if (!F.length) return '<p class="vazio" id="ldNada">Nada encontrado para "' + esc(LD_BUSCA) + '".' + (L.length >= LD_LIMITE_BANCO ? ' A busca olha as ' + LD_LIMITE_BANCO + ' inspeções mais recentes; para uma mais antiga, abra pela OS (aba Preparação).' : '') + '</p>';
   return '<table class="cartoes" id="ldTab"><tr><th>Vaso</th><th>Cliente</th><th>OS</th><th>Laudo</th><th>Antes de emitir</th></tr>'   // E31 · issue 31: no celular, cartões
-    + V.map(x => '<tr class="lin" data-ld="' + esc(x.id) + '"><td><b>' + esc(x.tag) + '</b><div class="muted">' + esc(x.situacao) + '</div></td><td data-r="Cliente">' + esc(x.cliente || '') + '</td><td data-r="OS">' + esc(x.os || '—') + '</td><td data-r="Laudo">'
+    + V.map(x => '<tr class="lin" data-ld="' + esc(x.id) + '"><td><b>' + esc(x.tag) + '</b>' + uniChip(x) + '<div class="muted">' + esc(x.situacao) + '</div></td><td data-r="Cliente">' + esc(x.cliente || '') + '</td><td data-r="OS">' + esc(x.os || '—') + '</td><td data-r="Laudo">'
       + (desenqDe(x.id) ? CHIP_DESENQ + '<div class="muted">Nota Técnica, sem laudo</div>'   // E68 · issue 245
          : soAfer(x.id) ? CHIP_AFER + '<div class="muted">certificados, sem laudo</div>'   // E59 · issue 242
          : x.laudo ? '<b>' + esc(x.laudo.numero) + (x.laudo.revisao ? ' Rev. ' + x.laudo.revisao : '') + '</b><div><span class="chip ' + (SIT_LAUDO[x.laudo.situacao] || ['', ''])[1] + '">' + esc((SIT_LAUDO[x.laudo.situacao] || [x.laudo.situacao])[0]) + '</span></div>'
@@ -6699,7 +6721,7 @@ function cartoesPorOs(L, PAC){
       const nPrep = xs.filter(x => SIT_ASS.prep.has(x.id)).length, ids = new Set(xs.map(x => x.id)), nPac = (PAC || []).filter(p => ids.has(p.inspecao_id)).length;
       return '<div class="osCartao" data-oscx="' + esc(os) + '"><div class="linha" style="justify-content:space-between"><b>OS ' + esc(os) + '</b><span class="muted">' + esc(xs[0].cliente || '') + ' · ' + xs.length + ' vaso(s)</span></div>'
         + '<table class="cartoes"><tr><th>Vaso</th><th>Tipo</th><th>Situação</th></tr>' + xs.map(x => { const s = sitVasoOs(x);
-          return '<tr class="lin" data-osvaso="' + esc(x.id) + '"><td><a href="#laudo=' + esc(x.id) + '"><b>' + esc(x.tag) + '</b></a></td><td data-r="Tipo">' + esc(tipoVaso(x.id)) + '</td>'
+          return '<tr class="lin" data-osvaso="' + esc(x.id) + '"><td><a href="#laudo=' + esc(x.id) + '"><b>' + esc(x.tag) + '</b></a>' + uniChip(x) + '</td><td data-r="Tipo">' + esc(tipoVaso(x.id)) + '</td>'
             + '<td data-r="Situação"><span class="chip ' + s[1] + '">' + esc(s[0]) + '</span><div data-osvasores class="muted" style="font-size:12px">' + esc(OS_VASO_RES[x.id] || '') + '</div></td></tr>'; }).join('') + '</table>'
         + (PLH ? '<div class="linha" style="margin-top:6px">' + (nPrep ? '<button class="btn pri" data-osger="' + esc(os) + '">Gerar todos os documentos da OS (' + nPrep + ' vaso' + (nPrep > 1 ? 's' : '') + ')</button>' : '')
           + (nPac ? '<button class="btn pri" data-osdev="' + esc(os) + '">Devolver os assinados da OS (' + nPac + ')</button><input type="file" data-osarq="' + esc(os) + '" accept="application/pdf" multiple hidden>' : '')
@@ -6965,7 +6987,7 @@ function cartaoCancelados(C){
 }
 // A4/A5: o pacote para o token (Assinador SERPRO, em lote) e a devolução dos assinados
 // E35 · issue 30 (DP4): o pacote leva todos os documentos técnicos (o relatório, o Resumo e os certificados), cada um num PDF
-function libDocs(){ return window.DocumentosPDF ? Promise.resolve(true) : carregarScript('documentos-pdf.js?v=D20').then(() => true, () => false); }
+function libDocs(){ return window.DocumentosPDF ? Promise.resolve(true) : carregarScript('documentos-pdf.js?v=D21').then(() => true, () => false); }
 /** O que falta assinar: os relatórios (tf_laudo_para_assinar) e os outros documentos (tf_insp_docs_para_assinar). insps: só dessas inspeções. */
 async function pacoteParaAssinar(insps){
   // E51 · issue 70: R = os laudos de inspeção reaberta e aprovada de novo, que esperam a revisão (não se assinam)
@@ -6985,7 +7007,7 @@ function faltaRevisaoHtml(R){
   if (!R || !R.length) return '';
   return '<div class="alerta falta" id="pacRevisao" style="margin-top:8px"><b>Falta gerar de novo (' + R.length + '):</b> a inspeção foi reaberta depois que o laudo foi preparado e já foi aprovada de novo. '
     + 'O PDF de antes não se assina mais: abra o laudo e toque em "Preparar para assinar"; depois, assine os PDFs novos.<ul style="margin:6px 0 0">'
-    + R.map(x => '<li><a href="#laudo=' + esc(x.inspecao_id) + '"><b>' + esc(x.numero) + (x.revisao ? ' Rev. ' + x.revisao : '') + '</b></a> · ' + esc(x.tag || '') + ' · ' + esc(x.cliente || '')
+    + R.map(x => '<li><a href="#laudo=' + esc(x.inspecao_id) + '"><b>' + esc(x.numero) + (x.revisao ? ' Rev. ' + x.revisao : '') + '</b></a> · ' + esc(x.tag || '') + uniChip(x) + ' · ' + esc(x.cliente || '')
       + (x.os ? ' · OS ' + esc(x.os) : '') + ' <span class="muted">(reaberta em ' + quandoBR(x.reaberta_em) + (x.situacao === 'assinado' ? '; o laudo de antes estava assinado' : '') + ')</span></li>').join('') + '</ul></div>';
 }
 const rotDoc = x => ((window.DocumentosPDF && DocumentosPDF.ROTULO[x.tipo]) || x.tipo) + (x.tipo === 'registro' && REG_VAR_ROT[x.variante] ? ' · ' + REG_VAR_ROT[x.variante] : x.total > 1 ? ' ' + x.ordem : '') + (x.numero && x.tipo !== 'relatorio' && x.tipo !== 'nota_tecnica' ? ' ' + x.numero : '');
@@ -7000,7 +7022,7 @@ function cartaoPacote(P){
     + '3) devolva os assinados aqui (pode escolher vários). O TapDoc confere cada um: tem de ser o PDF aprovado, assinado com o seu certificado. '
     + 'Cada documento (relatório, resumo, registro, certificados e prontuário) é um PDF e vai assinado.</p>'
     + '<table class="cartoes"><tr><th>Laudo</th><th>Vaso</th><th>Cliente</th><th>Documentos</th><th>Aprovado</th></tr>' + grupos.map(g => '<tr><td><b>' + esc(g.x.laudo_numero) + (g.x.revisao ? ' Rev. ' + g.x.revisao : '') + '</b></td><td data-r="Vaso">'
-      + esc(g.x.tag || '') + '</td><td data-r="Cliente">' + esc(g.x.cliente || '') + '</td><td data-r="Documentos">' + g.itens.map(x => esc(rotDoc(x))).join('<br>')
+      + esc(g.x.tag || '') + uniChip(g.x) + '</td><td data-r="Cliente">' + esc(g.x.cliente || '') + '</td><td data-r="Documentos">' + g.itens.map(x => esc(rotDoc(x))).join('<br>')
       + '</td><td data-r="Aprovado">' + quandoBR(g.x.emitido_em) + '</td></tr>').join('') + '</table>'
     + '<div class="linha" style="margin-top:8px"><button class="btn" id="pacBaixar">Baixar o pacote (.zip)</button><button class="btn pri" id="pacDevolver">Devolver os assinados</button>'
     + '<input type="file" id="pacArqs" accept="application/pdf" multiple hidden><span class="muted" id="pacAviso"></span></div><div id="pacRes"></div>' + faltaRevisaoHtml(R) + '</div>';
@@ -7255,8 +7277,8 @@ function pintarLaudoAfericao(){
   const d = LD.d, I = d.inspecao, eu = d.eu || {}, V = (LD.docs && (LD.docs.vasos || [])[0]) || {}, M = V.afericao || null;
   const terminadas = (d.acessorios || []).filter(a => a.afericao && ['aprovado','reprovado'].indexOf(a.afericao.resultado) >= 0);
   const reaberta = M && d.reabertura && new Date(d.reabertura.em) > new Date(M.emitido_em);
-  titulo('Aferição · ' + (d.vaso.tag || ''), (d.empresa.nome_fantasia || d.empresa.razao_social || '') + ' · OS ' + ((d.os || {}).numero || '—'));
-  let h = '<div class="card"><div class="linha" style="justify-content:space-between"><div><b style="font-size:17px">' + esc(d.vaso.tag || '') + '</b> ' + CHIP_AFER + ' ' + esc(d.vaso.nome || '')
+  titulo('Aferição · ' + (d.vaso.tag || ''), (d.empresa.nome_fantasia || d.empresa.razao_social || '') + (d.empresa.unidade ? ' · ' + d.empresa.unidade : '') + ' · OS ' + ((d.os || {}).numero || '—'));
+  let h = '<div class="card"><div class="linha" style="justify-content:space-between"><div><b style="font-size:17px">' + esc(d.vaso.tag || '') + '</b>' + uniChip(d.vaso) + ' ' + CHIP_AFER + ' ' + esc(d.vaso.nome || '')
     + '<div class="muted">' + esc(d.empresa.razao_social || '') + ' · OS ' + esc((d.os || {}).numero || '—') + ' · ' + terminadas.length + ' aferição(ões) terminada(s)'
     + (d.art && d.art.numero ? ' · ART ' + esc(d.art.numero) : ' · sem ART (sai assim mesmo)') + '</div>'
     + '<div class="muted">Só aferição: sem laudo, sem Resumo, sem Prontuário e sem placa. O PLH prepara um certificado por aferição e assina com o token ou o gov.br, no mesmo pacote "Para assinar".</div></div>'
@@ -7381,8 +7403,8 @@ function pintarLaudoDesenq(){
   const d = LD.d, I = d.inspecao, eu = d.eu || {}, id = LD.id, x = DESENQ.get(id) || {}, c = x.conta || {};
   const V = (LD.docs && (LD.docs.vasos || [])[0]) || {}, M = V.desenq || null, nr = V.nr13 || null;
   const reaberta = M && d.reabertura && new Date(d.reabertura.em) > new Date(M.emitido_em), novaRev = M && M.situacao === 'assinado';
-  titulo('Desenquadramento · ' + (d.vaso.tag || ''), (d.empresa.nome_fantasia || d.empresa.razao_social || '') + ' · OS ' + ((d.os || {}).numero || '—'));
-  let h = '<div class="card"><div class="linha" style="justify-content:space-between"><div><b style="font-size:17px">' + esc(d.vaso.tag || '') + '</b> ' + CHIP_DESENQ
+  titulo('Desenquadramento · ' + (d.vaso.tag || ''), (d.empresa.nome_fantasia || d.empresa.razao_social || '') + (d.empresa.unidade ? ' · ' + d.empresa.unidade : '') + ' · OS ' + ((d.os || {}).numero || '—'));
+  let h = '<div class="card"><div class="linha" style="justify-content:space-between"><div><b style="font-size:17px">' + esc(d.vaso.tag || '') + '</b>' + uniChip(d.vaso) + ' ' + CHIP_DESENQ
     + (nr && NR13_SIT[nr.situacao] ? ' <span class="chip ' + NR13_SIT[nr.situacao][0] + '" id="ldDqNr13">' + NR13_SIT[nr.situacao][1] + (nr.documento ? ' · ' + esc(nr.documento) : '') + '</span>' : '')
     + '<div class="muted">' + esc(d.empresa.razao_social || '') + ' · OS ' + esc((d.os || {}).numero || '—') + (d.art && d.art.numero ? ' · ART ' + esc(d.art.numero) : ' · sem ART')
     + (M ? ' · Nota Técnica <b>' + esc(M.numero) + (M.revisao ? ' Rev. ' + M.revisao : '') + '</b> (' + esc(M.situacao === 'assinado' ? 'assinada' : 'com o PLH para assinar') + ')' : '') + '</div>'
@@ -7499,8 +7521,8 @@ function laudoAtual(d){ return (d.laudos || []).filter(l => l.situacao !== 'subs
 function pintarLaudo(){
   const d = LD.d, I = d.inspecao, eu = d.eu || {}, cfg = d.config || {}, atual = laudoAtual(d), fal = d.faltas || [];
   const reaberta = atual && d.reabertura && new Date(d.reabertura.em) > new Date(atual.emitido_em);
-  titulo('Laudo · ' + (d.vaso.tag || ''), (d.empresa.nome_fantasia || d.empresa.razao_social || '') + ' · OS ' + ((d.os || {}).numero || '—'));
-  let h = '<div class="card"><div class="linha" style="justify-content:space-between"><div><b style="font-size:17px">' + esc(d.vaso.tag || '') + '</b> ' + esc(d.vaso.nome || '')
+  titulo('Laudo · ' + (d.vaso.tag || ''), (d.empresa.nome_fantasia || d.empresa.razao_social || '') + (d.empresa.unidade ? ' · ' + d.empresa.unidade : '') + ' · OS ' + ((d.os || {}).numero || '—'));
+  let h = '<div class="card"><div class="linha" style="justify-content:space-between"><div><b style="font-size:17px">' + esc(d.vaso.tag || '') + '</b>' + uniChip(d.vaso) + ' ' + esc(d.vaso.nome || '')
     + '<div class="muted">' + esc(d.empresa.razao_social || '') + ' · OS ' + esc((d.os || {}).numero || '—') + ' · inspeção de ' + dataBR(dataSP(I.termino || I.inicio))
     + (I.aprovado && I.aprovado.nome ? ' · aprovada por ' + esc(I.aprovado.nome) + ' (' + quandoBR(I.aprovado.em) + ')' : '') + '</div></div>'
     + '<span class="chip ' + (I.situacao === 'assinada' ? 's-pronto' : 's-em_conferencia') + '">' + esc(I.situacao) + '</span></div></div>';
@@ -7570,7 +7592,7 @@ async function ldRecsPintar(){
   const falhou = e => { cx.innerHTML = '<p class="alerta falta" style="margin:0">Não carreguei as recomendações do portal: ' + esc(e.message) + ' <button class="btn mini" id="ldRecsDeNovo">Tentar de novo</button></p>'; $('ldRecsDeNovo').addEventListener('click', ldRecsPintar); };
   let RT, L, gravada;
   try{
-    [RT] = await Promise.all([rpc('tf_insp_rec_tipos_ver', { p_id:LD.id }), window.LaudoPDF || carregarScript('laudo-pdf.js?v=S353')]);
+    [RT] = await Promise.all([rpc('tf_insp_rec_tipos_ver', { p_id:LD.id }), window.LaudoPDF || carregarScript('laudo-pdf.js?v=S380')]);
     const l = RT.laudo; gravada = !!(l && l.recomendacoes);
     // o laudo já emitido: a lista que ele imprimiu; no de antes desta versão, ela sai da fotografia dele. Sem laudo: a do que está aprovado agora
     L = gravada ? l.recomendacoes : LaudoPDF.recsPortal(l ? (await rpc('tf_laudo_ver', { p_laudo:l.id })).dados : LD.d);

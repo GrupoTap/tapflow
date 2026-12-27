@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>TapFlow · S370</title>
+<title>TapFlow · S380</title>
 <meta name="theme-color" content="#1B6FA9">
 <!-- ── favicon ────────────────────────────────────────────────────────────────────────
      O "E" da Engetap DENTRO do arquivo, como data-URI. Por que embutido e não
@@ -1621,7 +1621,7 @@ th.num .tfThFixo{text-align:right}
 <script src="../nucleo/modulos.js?v=M6"></script>
 <script src="../nucleo/documentos.js?v=D3"></script>
 <!-- S119 · CRM1 · C2: as propostas, comuns ao Manager e ao TapCRM (crm/). Mudou o ?v=? Troque no sw.js da raiz também. -->
-<script src="../nucleo/propostas.js?v=PR4"></script>
+<script src="../nucleo/propostas.js?v=PR5"></script>
 </head>
 <body>
 
@@ -1727,7 +1727,7 @@ const SUPABASE_ANON_KEY = 'sb_publishable_W987XKBK3Oo2aQ7FJyq9_w_qWrSg_E4';   //
 // ordenação, listras/faixas, grupos por mês e menu "⋯"; Editar no Contas a
 // Receber e depois da baixa no Contas a Pagar; Relatórios com o mesmo
 // componente de período — precisa do 103_ajustes_s48.sql no banco.
-const APP_VERSION = 'S370';   // S370 (issue 492): a biblioteca de PDF sai do nosso próprio site (nucleo/vendor), não mais de um site de fora; propostas.js PR4
+const APP_VERSION = 'S380';   // S380 (issue 507): cliente com várias unidades mostra o nome da unidade ao lado da TAG; no contrato, o vaso novo pede a unidade. S370: S370 (issue 492): a biblioteca de PDF sai do nosso próprio site (nucleo/vendor), não mais de um site de fora; propostas.js PR4
 // const APP_VERSION = 'S303';   // S303 (issue 356): na Agenda da equipe, a Semana mostra em cada célula a OS e a empresa (até 2, depois "+N"); a vista Dia diz o dia da semana junto da data
 // const APP_VERSION = 'S302';   // S302 (issue 355): o PDF da ART se anexa na ficha do contrato (Resumo › «Anexar o PDF da ART», «ver o PDF»); as visitas do contrato usam esse arquivo (banco 330)
 // const APP_VERSION = 'S295';   // S295 (issue 269 item 8): a medição do contrato mostra os itens a orçar (a sugestão do TapDoc: válvula ou manômetro reprovado), fora do valor, com "Tirar"; ao fechar vão ao negócio do TapCRM (banco 329)
@@ -3007,6 +3007,15 @@ async function pintarVisitasCliente(card){
         : '<p class="nota" style="margin:0">Nenhuma outra visita marcada neste cliente — o retorno será uma ida dedicada.</p>');
 }
 
+/** S380 (issue 507): a TAG com a unidade ao lado, só no cliente que tem mais de uma (a mesma TAG pode existir nas duas). */
+const tagUni = e => String(e.tag || '?') + (e.unidade_nome ? ' · ' + e.unidade_nome : '');
+const uniHtml = e => e && e.unidade_nome ? ' <span class="mini">' + esc(e.unidade_nome) + '</span>' : '';
+/** O contrato e a visita leem o vaso por função: o nome da unidade entra aqui, por vaso. */
+async function ctrPorUnidades(vasos){
+  try{ const u = (await rpc('tf_vasos_unidades', {})).vasos || {}; (vasos || []).forEach(v => { v.unidade_nome = u[v.equipamento_id] || null; }); }catch(e){}
+  return vasos;
+}
+
 /** O escritório lança extras (a mesma função do Field, `tf_lancar_extras`).
  *  Uma linha por achado: vaso, item do catálogo (ou descrição), quantidade e
  *  se impede operar. O vaso é obrigatório — é por ele que tudo se orienta. */
@@ -3014,12 +3023,12 @@ async function modalLancarExtras(card){
   let equip = [], cat = [];
   try{
     [equip, cat] = await Promise.all([
-      get('equipamentos?select=id,tag,localizacao&cliente_id=eq.' + card.cliente_id + '&ativo=eq.true&order=tag'),
+      get('equipamentos?select=id,tag,localizacao,unidade_nome&cliente_id=eq.' + card.cliente_id + '&ativo=eq.true&order=tag'),
       get('v_catalogo?select=id,codigo,descricao,familia&ativo=eq.true&order=familia_ordem,descricao')
     ]);
   }catch(e){ toast(e.message, 'err'); return; }
   const optEq = '<option value="">— vaso —</option>' + equip.map(e => '<option value="' + esc(e.id) + '">'
-      + esc(e.tag) + (e.localizacao ? ' · ' + esc(e.localizacao) : '') + '</option>').join('')
+      + esc(tagUni(e)) + (e.localizacao ? ' · ' + esc(e.localizacao) : '') + '</option>').join('')
     + '<option value="__outro">Outro — digitar a TAG</option>';
   const optCat = '<option value="">— item do catálogo —</option>' + cat.map(c => '<option value="' + esc(c.id) + '">'
       + esc(c.familia) + ' · ' + esc(c.descricao) + '</option>').join('')
@@ -12139,7 +12148,7 @@ async function ctrAbrirFicha(id, aba){
   try{ [CTR.painel, CTR.codEng] = await Promise.all([rpc('tf_contrato_painel', { p_id: id }),
          rpc('tf_contrato_itens_codigos', { p_contrato: id }).catch(() => ({}))]); }
   catch(e){ CTR.id = null; toast(e.message, 'err'); return pintarContratos(); }
-  CTR.cliAtual = await ctrClienteInfo(CTR.painel.contrato.cliente_id);   // cidade/UF/fantasia: o mesmo cliente tem várias unidades
+  [CTR.cliAtual] = await Promise.all([ctrClienteInfo(CTR.painel.contrato.cliente_id), ctrPorUnidades(CTR.painel.vasos)]);   // cidade/UF/fantasia: o mesmo cliente tem várias unidades
   document.getElementById('crumbAtual').textContent = 'Contratos › ' + CTR.painel.contrato.numero;
   ctrDesenharFicha();
 }
@@ -12537,7 +12546,7 @@ function ctrAbaVasos(el){
   el.innerHTML = (edita ? '<div class="ctrAcoes"><button class="btn pri" type="button" id="vsNovo">+ Incluir vaso</button></div>' : '')
     + '<p class="nota" style="margin-top:0">Os vasos que o contrato cobre. O volume vem do TapWeb/TapDoc; vaso sem volume não tem como escolher a faixa de preço.</p>'
     + (vivos.length ? '<div style="overflow-x:auto"><table class="tbl"><thead><tr><th>TAG</th><th>Tipo</th><th class="num">Volume (m³)</th><th>Faixa do exame</th><th>Próx. venc.</th><th></th></tr></thead><tbody>'
-      + vivos.map(v => '<tr><td class="mono">' + esc(v.tag) + (v.nome ? ' <small>' + esc(v.nome) + '</small>' : '') + (v.provisorio ? ' <span class="mini warn">a conferir</span>' : '') + '</td><td>' + esc(v.tipo || '') + '</td>'
+      + vivos.map(v => '<tr><td class="mono">' + esc(v.tag) + uniHtml(v) + (v.nome ? ' <small>' + esc(v.nome) + '</small>' : '') + (v.provisorio ? ' <span class="mini warn">a conferir</span>' : '') + '</td><td>' + esc(v.tipo || '') + '</td>'
         + '<td class="num">' + (v.sem_volume ? '<span class="mini warn">sem volume</span>' : esc(ctrQtd(v.volume))) + '</td>'
         + '<td>' + esc(v.faixa_exame || '—') + '</td>'
         + '<td>' + esc([v.venc_insp_externa, v.venc_insp_interna, v.venc_calib_valvula, v.venc_calib_manometro].filter(Boolean).sort()[0] ? dataBR([v.venc_insp_externa, v.venc_insp_interna, v.venc_calib_valvula, v.venc_calib_manometro].filter(Boolean).sort()[0]) : '—') + '</td>'
@@ -12545,7 +12554,7 @@ function ctrAbaVasos(el){
         + (edita ? '<button class="btn mini" data-rm="' + esc(v.equipamento_id) + '" type="button">Tirar</button>' : '') + '</td></tr>').join('')
       + '</tbody></table></div>' : '<p class="nota">Nenhum vaso no contrato ainda.</p>')
     + (fora.length ? '<details style="margin-top:14px"><summary class="secTit" style="display:inline">Vasos que saíram (' + fora.length + ')</summary><ul class="nota">'
-      + fora.map(v => '<li>' + esc(v.tag) + ' — ' + esc(dataBR(v.removido_em)) + (v.motivo_remocao ? ': ' + esc(v.motivo_remocao) : '') + '</li>').join('') + '</ul></details>' : '');
+      + fora.map(v => '<li>' + esc(tagUni(v)) + ' — ' + esc(dataBR(v.removido_em)) + (v.motivo_remocao ? ': ' + esc(v.motivo_remocao) : '') + '</li>').join('') + '</ul></details>' : '');
   const nv = document.getElementById('vsNovo'); if (nv) nv.addEventListener('click', () => modalVasoContrato(c));
   el.querySelectorAll('[data-cf]').forEach(b => b.addEventListener('click', () => { const v = vivos.find(x => x.equipamento_id === b.dataset.cf); modalConferirVaso(v.equipamento_id, v, ctrRecarregar); }));
   el.querySelectorAll('[data-rm]').forEach(b => b.addEventListener('click', () => {
@@ -12558,7 +12567,7 @@ function ctrAbaVasos(el){
   }));
 }
 async function ctrEquipamentosCliente(clienteId){
-  if (!CTR.equip[clienteId]) CTR.equip[clienteId] = await get('equipamentos?select=id,tag,nome,tipo,volume_m3,nr13_situacao,nr13_documento&cliente_id=eq.' + clienteId + '&ativo=eq.true&order=tag&limit=1000');
+  if (!CTR.equip[clienteId]) CTR.equip[clienteId] = await get('equipamentos?select=id,tag,nome,tipo,volume_m3,nr13_situacao,nr13_documento,unidade_nome&cliente_id=eq.' + clienteId + '&ativo=eq.true&order=tag&limit=1000');
   return CTR.equip[clienteId];
 }
 async function modalVasoContrato(c){
@@ -12575,9 +12584,9 @@ async function modalVasoContrato(c){
     + '<p class="nota" id="vsConta" style="margin:0 0 6px"></p><div class="ctrMarcas">'
     // S278 (issue 245, DQ3): o "fora da NR-13" aparece sem caixa (o banco não o deixa entrar no contrato)
     + livres.map(e => e.nr13_situacao === 'fora'
-      ? '<label class="ctrMarca" data-nr13="fora" style="opacity:.6" data-busca="' + esc(norm([e.tag, e.nome, e.tipo].join(' '))) + '"><b class="mono">' + esc(e.tag) + '</b> ' + esc(e.nome || e.tipo || '')
+      ? '<label class="ctrMarca" data-nr13="fora" style="opacity:.6" data-busca="' + esc(norm([e.tag, e.nome, e.tipo, e.unidade_nome].join(' '))) + '"><b class="mono">' + esc(e.tag) + '</b>' + uniHtml(e) + ' ' + esc(e.nome || e.tipo || '')
         + ' · <b>fora da NR-13</b>' + (e.nr13_documento ? ' (Nota Técnica ' + esc(e.nr13_documento) + ')' : '') + '</label>'
-      : '<label class="ctrMarca" data-busca="' + esc(norm([e.tag, e.nome, e.tipo].join(' '))) + '"><input type="checkbox" value="' + esc(e.id) + '"> <b class="mono">' + esc(e.tag) + '</b> ' + esc(e.nome || e.tipo || '')
+      : '<label class="ctrMarca" data-busca="' + esc(norm([e.tag, e.nome, e.tipo, e.unidade_nome].join(' '))) + '"><input type="checkbox" value="' + esc(e.id) + '"> <b class="mono">' + esc(e.tag) + '</b>' + uniHtml(e) + ' ' + esc(e.nome || e.tipo || '')
       + (e.volume_m3 ? ' · ' + esc(ctrQtd(e.volume_m3)) + ' m³' : ' · <i>sem volume</i>') + '</label>').join('') + '</div>',
     [{ label: 'Cancelar', onClick: fecharModal }, { label: 'Incluir', pri: true, onClick: async () => {
       const ids = [...document.querySelectorAll('#mBody .ctrMarcas input:checked')].map(i => i.value);
@@ -12614,7 +12623,7 @@ function ctrAbaVisitas(el){
 }
 async function modalNovaVisita(contratoId){
   let P = CTR.painel && CTR.painel.contrato.id === contratoId ? CTR.painel : null;
-  try{ if (!P) P = await rpc('tf_contrato_painel', { p_id: contratoId }); }catch(e){ return toast(e.message, 'err'); }
+  try{ if (!P){ P = await rpc('tf_contrato_painel', { p_id: contratoId }); await ctrPorUnidades(P.vasos); } }catch(e){ return toast(e.message, 'err'); }
   const vivos = P.vasos.filter(v => !v.removido_em);
   // S203 (180, item 8): uma visita por mês — se já há visita aberta neste mês, a nova é a do mês seguinte
   const hj = new Date(), jaEsteMes = (P.visitas || []).some(v => v.status !== 'cancelada' && String(v.abertura || '').slice(0, 7) === isoHoje().slice(0, 7));
@@ -12624,7 +12633,7 @@ async function modalNovaVisita(contratoId){
     '<div class="aviso" style="margin-top:0">A visita é o mês inteiro: cada ida ao cliente é um dia de campo dentro dela (com o RDO). Os vasos podem ficar para depois: entram pela aba <b>Vasos</b> da OS, quando o cliente liberar.</div>'
     + '<div class="campo"><label for="nvDesc">Descrição</label><input id="nvDesc" type="text" autocomplete="off" value="' + esc(mesDesc) + '"></div>'
     + (vivos.length ? '<details class="ctrNvVasos"><summary class="secTit" style="display:inline;cursor:pointer">Já sabe os vasos? Marque aqui (opcional)</summary>'
-      + '<div class="ctrMarcas" style="margin-top:6px">' + vivos.map(v => '<label class="ctrMarca"><input type="checkbox" value="' + esc(v.equipamento_id) + '"> <b class="mono">' + esc(v.tag) + '</b> '
+      + '<div class="ctrMarcas" style="margin-top:6px">' + vivos.map(v => '<label class="ctrMarca"><input type="checkbox" value="' + esc(v.equipamento_id) + '"> <b class="mono">' + esc(v.tag) + '</b>' + uniHtml(v) + ' '
       + esc(v.nome || '') + (v.sem_volume ? ' · <i>sem volume</i>' : ' · ' + esc(ctrQtd(v.volume)) + ' m³') + (v.provisorio ? ' · <span class="mini warn">a conferir</span>' : '') + '</label>').join('') + '</div></details>' : ''),
     [{ label: 'Cancelar', onClick: fecharModal }, { label: 'Abrir a visita', pri: true, onClick: async () => {
       const ids = [...document.querySelectorAll('#mBody .ctrMarcas input:checked')].map(i => i.value);
@@ -13127,7 +13136,7 @@ async function ctrPintarVasosOS(){
   body.innerHTML = '<p class="nota">Carregando…</p>';
   try{
     await ctrCarregarOS();
-    CTRV.lista = await get('contrato_visita_vasos?select=equipamento_id,servicos,incluido_em,equipamentos(tag,nome,volume_m3,provisorio,localizacao)&os_id=eq.' + card.os_id + '&removido_em=is.null&order=incluido_em');
+    CTRV.lista = await get('contrato_visita_vasos?select=equipamento_id,servicos,incluido_em,equipamentos(tag,nome,volume_m3,provisorio,localizacao,unidade_nome)&os_id=eq.' + card.os_id + '&removido_em=is.null&order=incluido_em');
   }catch(e){ body.innerHTML = ''; const p = document.createElement('p'); p.className = 'nota'; p.style.color = 'var(--crit)'; p.textContent = e.message; body.appendChild(p); return; }
   if (osAberta.card !== card || abaDrawer !== 'vasos') return;
   const aberta = ctrExecAberta() && card.status_os !== 'concluida';
@@ -13140,7 +13149,7 @@ async function ctrPintarVasosOS(){
     + (aConf ? '<div class="aviso">' + aConf + ' vaso(s) a conferir (TAG e volume). A medição não fecha enquanto houver vaso a conferir.</div>' : '')
     + (L.length ? '<div style="overflow-x:auto"><table class="tbl"><thead><tr><th>TAG</th><th class="num">Volume (m³)</th><th>Entrou</th><th></th></tr></thead><tbody>'
       + L.map(v => { const e = v.equipamentos || {};
-          return '<tr><td><b class="mono">' + esc(e.tag || '?') + '</b>' + (e.nome ? ' <small>' + esc(e.nome) + '</small>' : '') + (e.localizacao ? ' <small>· ' + esc(e.localizacao) + '</small>' : '')
+          return '<tr><td><b class="mono">' + esc(e.tag || '?') + '</b>' + uniHtml(e) + (e.nome ? ' <small>' + esc(e.nome) + '</small>' : '') + (e.localizacao ? ' <small>· ' + esc(e.localizacao) + '</small>' : '')
             + (e.provisorio ? ' <span class="mini warn">a conferir</span>' : '') + '</td>'
             + '<td class="num">' + (e.volume_m3 == null ? '<span class="mini warn">sem volume</span>' : esc(ctrQtd(e.volume_m3))) + '</td>'
             + '<td>' + esc(dataBR(String(v.incluido_em || '').slice(0, 10))) + '</td>'
@@ -13156,7 +13165,7 @@ async function ctrPintarVasosOS(){
 }
 async function modalVasoDaVisita(){
   let C = [];
-  try{ C = await get('contrato_vasos?select=equipamento_id,equipamentos(tag,nome,volume_m3,provisorio)&contrato_id=eq.' + CTRO.os.contrato_id + '&removido_em=is.null'); }
+  try{ C = await get('contrato_vasos?select=equipamento_id,equipamentos(tag,nome,volume_m3,provisorio,unidade_nome)&contrato_id=eq.' + CTRO.os.contrato_id + '&removido_em=is.null'); }
   catch(e){ return toast(e.message, 'err'); }
   const ja = new Set((CTRV.lista || []).map(v => v.equipamento_id));
   const livres = C.filter(v => !ja.has(v.equipamento_id)).sort((a, b) => String((a.equipamentos || {}).tag).localeCompare(String((b.equipamentos || {}).tag), 'pt-BR', { numeric: true }));
@@ -13164,7 +13173,7 @@ async function modalVasoDaVisita(){
   abrirModal('Vaso do contrato — ' + (osAberta.card.numero || ''),
       '<div class="campo"><label for="vvBusca">Procurar pela TAG</label><input id="vvBusca" type="text" autocomplete="off" placeholder="ex.: VP-12"></div>'
     + '<div class="ctrMarcas" id="vvLista">' + livres.map(v => { const e = v.equipamentos || {};
-        return '<label class="ctrMarca" data-tag="' + esc(String(e.tag || '').toLowerCase()) + '"><input type="checkbox" value="' + esc(v.equipamento_id) + '"> <b class="mono">' + esc(e.tag || '?') + '</b> ' + esc(e.nome || '')
+        return '<label class="ctrMarca" data-tag="' + esc(String(e.tag || '').toLowerCase()) + '"><input type="checkbox" value="' + esc(v.equipamento_id) + '"> <b class="mono">' + esc(e.tag || '?') + '</b>' + uniHtml(e) + ' ' + esc(e.nome || '')
           + (e.volume_m3 == null ? ' · <i>sem volume</i>' : ' · ' + esc(ctrQtd(e.volume_m3)) + ' m³') + (e.provisorio ? ' · <span class="mini warn">a conferir</span>' : '') + '</label>'; }).join('') + '</div>',
     [{ label: 'Cancelar', onClick: fecharModal }, { label: 'Incluir na visita', pri: true, onClick: async () => {
       const ids = [...document.querySelectorAll('#vvLista input:checked')].map(i => i.value);
@@ -13178,18 +13187,23 @@ async function modalVasoDaVisita(){
   bx.addEventListener('input', () => { const q = bx.value.trim().toLowerCase(); document.querySelectorAll('#vvLista [data-tag]').forEach(l => { l.hidden = !!q && !l.dataset.tag.includes(q); }); });
   bx.focus();
 }
-function modalVasoNovo(){
+async function modalVasoNovo(){
+  let unis = [];   // S380: cliente com várias unidades: o sistema pergunta em qual está o vaso
+  try{ unis = await rpc('tf_cliente_unidades', { p_cliente_id: osAberta.card.cliente_id }) || []; }catch(e){ return toast(e.message, 'err'); }
   abrirModal('Vaso novo (fora do contrato)',
       '<p class="nota" style="margin-top:0">Para vaso que ainda não está no contrato (vaso novo na planta). Ele entra no contrato e nesta visita <b>a conferir</b>: só é cobrado depois que o escritório ou o inspetor conferir a TAG e o volume.</p>'
     + '<div class="dupla"><div class="campo"><label for="vnTag">TAG</label><input id="vnTag" type="text" autocomplete="off"></div>'
     + '<div class="campo"><label for="vnVol">Volume (m³)</label><input id="vnVol" type="text" inputmode="decimal" data-valor="m3" autocomplete="off" placeholder="ex.: 2,5"></div></div>'
-    + '<div class="campo"><label for="vnLoc">Local (opcional)</label><input id="vnLoc" type="text" autocomplete="off" placeholder="ex.: casa de compressores"></div>',
+    + '<div class="campo"><label for="vnLoc">Local (opcional)</label><input id="vnLoc" type="text" autocomplete="off" placeholder="ex.: casa de compressores"></div>'
+    + (unis.length ? '<div class="campo"><label for="vnUni">Unidade do cliente</label><select id="vnUni"><option value="">— escolha —</option>'
+      + unis.map(u => '<option value="' + esc(u.id) + '">' + esc(u.nome) + '</option>').join('') + '</select></div>' : ''),
     [{ label: 'Cancelar', onClick: fecharModal }, { label: 'Cadastrar e incluir', pri: true, onClick: async () => {
       const vol = ctrNum(ctrVal('vnVol'));
       if (!ctrVal('vnTag')) return toast('Informe a TAG do vaso.', 'err');
       { const inv = ctrNumInval(['vnVol']); if (inv) return toast(inv, 'err'); }   // S195 · issue 167
       if (!(vol > 0)) return toast('Informe o volume do vaso (m³): sem ele não há faixa de preço.', 'err');
-      try{ const x = await rpc('tf_contrato_vaso_novo', { p_os: osAberta.card.os_id, p_tag: ctrVal('vnTag'), p_volume: vol, p_localizacao: ctrVal('vnLoc') || null });
+      if (unis.length && !ctrVal('vnUni')) return toast('Escolha a unidade do cliente onde está o vaso.', 'err');
+      try{ const x = await rpc('tf_contrato_vaso_novo', { p_os: osAberta.card.os_id, p_tag: ctrVal('vnTag'), p_volume: vol, p_localizacao: ctrVal('vnLoc') || null, p_unidade: unis.length ? ctrVal('vnUni') : null });
            fecharModal(); CTR.equip = {}; toast('Vaso ' + x.tag + ' cadastrado e incluído na visita (a conferir).', 'ok'); await ctrRepintarOS(); }
       catch(e){ toast(e.message, 'err'); } } }]);
   document.getElementById('vnTag').focus();
@@ -14061,9 +14075,9 @@ async function modalTrocarItem(it, card, depois){
   let cat = [], equip = [];
   try{
     [cat, equip] = await Promise.all([catalogoParaTroca(),
-      it.equipamento_id ? get('equipamentos?select=id,tag&id=eq.' + it.equipamento_id) : Promise.resolve([])]);
+      it.equipamento_id ? get('equipamentos?select=id,tag,unidade_nome&id=eq.' + it.equipamento_id) : Promise.resolve([])]);
   }catch(e){ toast(e.message, 'err'); return; }
-  const vaso = (equip[0] || {}).tag;
+  const vaso = equip[0] ? tagUni(equip[0]) : '';
   abrirModal('Trocar "' + it.descricao + '"',
     '<div class="aviso" style="margin-top:0"><b>Item atual:</b> ' + esc(it.descricao) + ' · qtd ' + Number(it.quantidade)
     + (vaso ? ' · vaso ' + esc(vaso) : '') + (it.impede_operar ? ' · ⚠ impede operar' : '')
@@ -14106,7 +14120,7 @@ async function modalAdicionarItem(card, depois){
   let cat = [], equip = [];
   try{
     [cat, equip] = await Promise.all([catalogoParaTroca(),
-      get('equipamentos?select=id,tag,localizacao&cliente_id=eq.' + card.cliente_id + '&ativo=eq.true&order=tag')]);
+      get('equipamentos?select=id,tag,localizacao,unidade_nome&cliente_id=eq.' + card.cliente_id + '&ativo=eq.true&order=tag')]);
   }catch(e){ toast(e.message, 'err'); return; }
   const va = !!VA.porOS[card.os_id];
   abrirModal('Adicionar item — ' + card.numero,
@@ -14115,7 +14129,7 @@ async function modalAdicionarItem(card, depois){
     + '<div class="campo" id="aiDw" hidden><label for="aiD">Descrição</label><input id="aiD" type="text" maxlength="200" autocomplete="off" name="aid_nofill"></div>'
     + '<div class="dupla"><div class="campo"><label for="aiQ">Quantidade</label><input id="aiQ" type="number" min="1" step="1" value="1"></div>'
     + '<div class="campo"><label for="aiE">Vaso' + (va ? '' : ' (opcional)') + '</label><select id="aiE"><option value="">' + (va ? '— vaso —' : '— nenhum —') + '</option>'
-    + equip.map(e => '<option value="' + esc(e.id) + '">' + esc(e.tag) + (e.localizacao ? ' · ' + esc(e.localizacao) : '') + '</option>').join('') + '</select></div></div>'
+    + equip.map(e => '<option value="' + esc(e.id) + '">' + esc(tagUni(e)) + (e.localizacao ? ' · ' + esc(e.localizacao) : '') + '</option>').join('') + '</select></div></div>'
     + '<label class="chk"><input type="checkbox" id="aiImp"> impede operar</label>'
     + '<div class="campo"><label for="aiO">Observação (opcional)</label><input id="aiO" type="text" maxlength="300" autocomplete="off" name="aio_nofill"></div>'
     + '<p class="nota" id="aiMsg" style="color:var(--crit)"></p>',
