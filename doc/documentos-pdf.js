@@ -18,11 +18,16 @@
  */
 (function (raiz) {
 'use strict';
+/** S380 · issue 507 (ponto 6): o nome do cliente; no cliente com mais de uma unidade, com a unidade do vaso ao lado. */
+function nomeCli(e, curto) {
+  const n = (curto ? (e.nome_fantasia || e.razao_social) : (e.razao_social || e.nome_fantasia)) || '';
+  return n + (e.unidade ? (n ? ' ' : '') + '(' + (/^unidade\b/i.test(e.unidade) ? '' : 'unidade ') + e.unidade + ')' : '');
+}
 // S294 · VD6: a empresa que emite (nome, marca, logo) vem de doc/empresa.js (EmpresaDoc), nunca daqui
 function EMP() { if (raiz.EmpresaDoc) return raiz.EmpresaDoc; try { if (typeof module !== 'undefined' && module.require) return module.require('./empresa.js'); } catch (e) {} return {}; }
 const MARCA = () => EMP().marca || EMP().nome || '';
 const logoEmp = opc => opc.logoEmpresa || EMP().logo || (raiz.LaudoPDF && raiz.LaudoPDF.logoEmpresa) || null;
-const VERSAO = 'D20-S370-2026-12-24';   // D20 (S370 · issue 497): sem a data de emissão, vale o dia de Brasília. D19 (S349 · issues 449, 450, 452, 453 e 454): o Registro da calibração com os traços preenchidos (Para o TapWeb e Para imprimir) e as anotações avulsas do Registro (teste hidrostático, dispensa da inspeção inicial, desativação, mudança de empresa)
+const VERSAO = 'D21-S380-2026-12-27';   // D21 (S380 · issue 507): cliente com mais de uma unidade: a unidade do vaso ao lado do nome. D20 (S370 · issue 497): sem a data de emissão, vale o dia de Brasília. D19 (S349 · issues 449, 450, 452, 453 e 454): o Registro da calibração com os traços preenchidos (Para o TapWeb e Para imprimir) e as anotações avulsas do Registro (teste hidrostático, dispensa da inspeção inicial, desativação, mudança de empresa)
 // const VERSAO = 'D18-S336-2026-12-21';   // D18 (S336 · issue 425): no Registro de Segurança (livro, anotação, aferição, troca e caldeira), o desenho da assinatura eletrônica em cima da linha do PLH, com o "Aprovado eletronicamente…" embaixo; o rodapé só com o nome
 // const VERSAO = 'D17-S327-2026-12-20';   // D17 (S327 · issue 276, P4b das caldeiras): o Resumo, o Registro de Segurança (com o operador presente), o fichário e a lombada da caldeira
 // antes: 'D16-S299-2026-12-10';   // D16 (S299 · issue 353): o desenho da assinatura do PLH com 35 mm de largura nos rodapés (o carimbo em tamanho real); o rodapé cresce com ele
@@ -149,7 +154,7 @@ function resumo(d, opc) {
   // o topo: o cliente à esquerda, o logo dele à direita
   const rv = (r, v) => ({ text: [{ text: r + ': ', bold: true }, { text: vazio(v) ? '—' : String(v) }] });
   C.push({ columns: [
-    { width: '*', stack: [rv('CLIENTE', emp.razao_social || emp.nome_fantasia),
+    { width: '*', stack: [rv('CLIENTE', nomeCli(emp)),
       rv('ENDEREÇO', [emp.endereco, emp.numero, emp.complemento, emp.bairro].filter(x => !vazio(x)).join(', ') || null),
       { text: [{ text: 'CIDADE: ', bold: true }, { text: cidade || '—' }, { text: '   ESTADO: ', bold: true }, { text: estado || '—' }] }], style: 'topo' },
     logoCli ? { width: 160, image: logoCli, fit: [150, 46], alignment: 'right' } : { width: 160, text: '' }] });
@@ -363,7 +368,7 @@ function registro(d, opc) {
     // folha 1 · o termo de abertura
     const end = [emp.endereco, emp.numero, emp.complemento, emp.bairro].filter(x => !vazio(x)).join(', ');
     C.push({ stack: [
-      { text: txt(X.termo, { tag: V.tag || '—', tap: V.numero_tap ? ', Número TAP ' + V.numero_tap : '', empresa: emp.razao_social || emp.nome_fantasia || '—',
+      { text: txt(X.termo, { tag: V.tag || '—', tap: V.numero_tap ? ', Número TAP ' + V.numero_tap : '', empresa: nomeCli(emp) || '—',
           endereco: end || '—', cidade: cidade || '—', estado: estado || '—', cnpj: emp.cnpj || '—' }), style: 'termo' },
       { text: [cidade, dataExtenso(opc.emitidoEm || d.emitido_em || I.termino || I.inicio)].filter(Boolean).join(', '), style: 'termo', alignment: 'right', margin: [0, 28, 0, 0] }],
       margin: [0, 170, 0, 0] });
@@ -457,7 +462,7 @@ function registroCaldeira(d, opc) {
   if (livro) {
     const end = [emp.endereco, emp.numero, emp.complemento, emp.bairro].filter(x => !vazio(x)).join(', ');
     C.push({ stack: [
-      { text: txt(X.termo, { tag: V.tag || '—', tap: V.numero_tap ? ', Número TAP ' + V.numero_tap : '', empresa: emp.razao_social || emp.nome_fantasia || '—',
+      { text: txt(X.termo, { tag: V.tag || '—', tap: V.numero_tap ? ', Número TAP ' + V.numero_tap : '', empresa: nomeCli(emp) || '—',
           endereco: end || '—', cidade: cidade || '—', estado: estado || '—', cnpj: emp.cnpj || '—' }), style: 'termo' },
       { text: [cidade, dataExtenso(opc.emitidoEm || d.emitido_em || I.termino || I.inicio)].filter(Boolean).join(', '), style: 'termo', alignment: 'right', margin: [0, 28, 0, 0] }],
       margin: [0, 170, 0, 0] });
@@ -788,7 +793,7 @@ function notaTecnica(d, opc) {
   C.push({ text: maiusPal(txt(X.titulo || 'Nota Técnica', vars)).replace(/\s+/g, ' ').trim(), style: 'titulo', margin: [0, 16, 0, 6] });
   C.push({ text: [{ text: 'Assunto: ', bold: true }, { text: txt(X.assunto || '', vars) }], style: 'par' });
   C.push({ table: { widths: [110, '*'], body: [
-    ['Cliente', [emp.razao_social || emp.nome_fantasia, emp.cnpj ? 'CNPJ ' + emp.cnpj : null].filter(Boolean).join(' · ') || '—'],
+    ['Cliente', [nomeCli(emp), emp.cnpj ? 'CNPJ ' + emp.cnpj : null].filter(Boolean).join(' · ') || '—'],
     ['Local', [cidade, estado].filter(Boolean).join(' – ') || '—'], ['Equipamento', vars.Tipo + ' · ' + vars.identificacao + (V.tag && V.tag !== vars.identificacao ? ' (TAG ' + V.tag + ')' : '')],
     ['Ordem de Serviço', (d.os || {}).numero || '—']].map(([a, b]) => [{ text: a, bold: true, fillColor: '#EEF2F5' }, { text: String(b) }]) },
     layout: { hLineColor: () => '#C9D1D8', vLineColor: () => '#C9D1D8', paddingTop: () => 3, paddingBottom: () => 3 }, style: 'tab', margin: [0, 0, 0, 12] });
@@ -917,7 +922,7 @@ function fichario(d, opc) {
   // 1 · a capa (sem os furos: vai na frente do fichário), centrada na folha
   C.push({ margin: [-(ML - MR), 0, 0, 0], stack: [
     logo(280, { alignment: 'center', margin: [0, 0, 0, 26] }),
-    { text: emp.razao_social || emp.nome_fantasia || '', style: 'capaEmp' },
+    { text: nomeCli(emp) || '', style: 'capaEmp' },
     { text: emp.cnpj ? 'CNPJ: ' + emp.cnpj : '', style: 'capaCnpj' },
     foto ? { image: foto, fit: [440, 330], alignment: 'center', margin: [0, 26, 0, 22] } : { text: '', margin: [0, 190, 0, 0] },
     { text: V.tag || '', style: 'capaTag' },
