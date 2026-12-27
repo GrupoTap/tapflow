@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>TapHub Cadastros 14 · Cadastros e Configurações</title>
+<title>TapHub Cadastros 15 · Cadastros e Configurações</title>
 <meta name="theme-color" content="#1B6FA9">
 <!-- ── favicon ────────────────────────────────────────────────────────────────────────
      O "E" da Engetap DENTRO do arquivo, como data-URI. Por que embutido e não
@@ -1134,7 +1134,8 @@ const _CFG = window.TF_CONFIG || {};
 const SUPABASE_URL      = _CFG.SUPABASE_URL || '';
 const SUPABASE_ANON_KEY = _CFG.SUPABASE_ANON_KEY || '';
 const DEMO = !SUPABASE_URL || !SUPABASE_ANON_KEY;
-const APP_VERSION = 'CAD14';   // TapHub Cadastros 14 (S370, issue 492: as bibliotecas de PDF e de planilha saem do nosso próprio site (nucleo/vendor), não mais de um site de fora)
+const APP_VERSION = 'CAD15';   // TapHub Cadastros 15 (S378, issue 506): a situação do equipamento (em uso, desativado, condenado, fora da NR-13); o fora de uso continua na ficha do cliente e não entra em proposta, OS, contrato nem inspeção (banco 230)
+// const APP_VERSION = 'CAD14';   // TapHub Cadastros 14 (S370, issue 492: as bibliotecas de PDF e de planilha saem do nosso próprio site (nucleo/vendor), não mais de um site de fora)
 // const APP_VERSION = 'CAD13';   // TapHub Cadastros 13 (S278, issue 245): o equipamento "fora da NR-13" (Nota Técnica assinada no TapDoc) mostra o selo com o nº do documento no lugar dos vencimentos do TapWeb, que deixam de contar (banco 707)
 // const APP_VERSION = 'CAD12';   // TapHub Cadastros 12 (S249, issue 250): a importação do TapWeb preenche em branco volume, PMTA (bar), local, categoria, fluido e observação; o nome sem a observação; TAG "-" ignorada; unidade desconhecida rejeita a linha; desativado entra arquivado (banco 217)
 // const APP_VERSION = 'CAD11';   // TapHub Cadastros 11 (S215): Rodada R24 (issue 231) — o número dos duplicados pergunta junto com a tela
@@ -3653,7 +3654,9 @@ function lerContatos(id){
 function lerEquips(id){
   return get('equipamentos?select=id,tag,tipo,localizacao,pmta,nome,ativo,venc_insp_interna,'
     + 'venc_insp_externa,venc_calib_manometro,venc_calib_valvula,tapweb_em,'
-    + 'tapweb_desativado_em,volume_m3,categoria_nr13,fluido,observacoes,nr13_situacao,nr13_documento&cliente_id=eq.' + id + (_eqArquivados ? '' : '&ativo=eq.true') + '&order=ativo.desc,tag');
+    + 'tapweb_desativado_em,volume_m3,categoria_nr13,fluido,observacoes,nr13_situacao,nr13_documento,nr13_motivo,situacao,desativado_em&cliente_id=eq.' + id
+    + (_eqArquivados ? '' : '&or=(ativo.is.true,situacao.not.is.null)') +   // CAD15: o desativado e o condenado ficam na ficha; o só arquivado, com a caixa
+     '&order=ativo.desc,tag');
 }
 async function recarregarContatos(cli){
   try{ pintarContatos(cli, DEMO ? demoContatos(cli.id) : await lerContatos(cli.id)); }catch(e){ toast(e.message,'err'); }
@@ -4303,7 +4306,7 @@ function pintarEquipamentos(cli, equips){
   equips.forEach(x => {
     const venc = SERVICOS_NR13.filter(sv => x[sv.campo]);
     h += '<div class="linhaCt' + (x.ativo === false ? ' off' : '') + '"><div><b>' + esc(x.tag) + '</b>'
-      + (x.ativo === false ? ' <span class="mini">arquivado</span>' : '')
+      + (x.ativo === false && !x.situacao ? ' <span class="mini">arquivado</span>' : '')
       + (x.nome ? ' <span class="nota">' + esc(x.nome) + '</span>' : '')
       + '<small style="display:block;color:var(--ink-3);font-size:12px">'
       + esc([x.tipo, x.localizacao, x.pmta ? 'PMTA ' + String(x.pmta).replace('.', ',') + ' bar' : '',
@@ -4311,13 +4314,17 @@ function pintarEquipamentos(cli, equips){
              x.categoria_nr13 ? 'categoria ' + x.categoria_nr13 : '', x.fluido].filter(Boolean).join(' · '))
       + '</small>'
       + (x.observacoes ? '<small style="display:block;color:var(--ink-3);font-size:11.5px">Obs.: ' + esc(x.observacoes) + '</small>' : '')
-      + (x.tapweb_desativado_em
+      // CAD15 (S378, issue 506): fora de uso = história do cliente
+      + (x.situacao
+          ? '<small style="display:block;font-size:12px"><span class="chip lock" data-eqsit="' + esc(x.situacao) + '">' + esc(EQ_SIT[x.situacao] || x.situacao)
+            + (x.desativado_em ? ' em ' + esc(dataBR(x.desativado_em)) : '') + '</span></small>'
+          : x.tapweb_desativado_em
           ? '<small style="display:block;font-size:12px;color:var(--warn)">Desativado no TapWeb em '
             + esc(dataBR(x.tapweb_desativado_em)) + '</small>'
           // CAD13 (S278, issue 245): fora da NR-13, os vencimentos do TapWeb não são pendência (DQ3)
           : x.nr13_situacao === 'fora'
             ? '<small style="display:block;font-size:12px"><span class="chip lock" data-nr13="fora">Fora da NR-13'
-              + (x.nr13_documento ? ' · Nota Técnica ' + esc(x.nr13_documento) : '') + '</span> '
+              + (x.nr13_documento ? ' · Nota Técnica ' + esc(x.nr13_documento) : x.nr13_motivo ? ' · ' + esc(x.nr13_motivo) : '') + '</span> '
               + '<span class="nota">os vencimentos do TapWeb não contam</span></small>'
           : venc.length
             ? '<small style="display:block;font-size:12px">'
@@ -4331,9 +4338,11 @@ function pintarEquipamentos(cli, equips){
           : '')
       + '</div><div class="papeis">'
       // S206 (issue 148): editar e arquivar pelas funções do banco (as regras do vaso do TapDoc ficam lá)
-      + (x.ativo === false
+      + (x.situacao ? '<button class="btn mini" type="button" data-eqs="' + esc(x.id) + '">Situação</button>'
+        : x.ativo === false
           ? '<button class="btn mini" type="button" data-eqvolta="' + esc(x.id) + '">Reativar</button>'
           : '<button class="btn mini" type="button" data-eqed="' + esc(x.id) + '">Editar</button>'
+            + '<button class="btn mini" type="button" data-eqs="' + esc(x.id) + '">Situação</button>'
             + '<button class="btn mini" type="button" data-eqarq="' + esc(x.id) + '">Arquivar</button>')
       + '</div></div>';
   });
@@ -4347,7 +4356,7 @@ function pintarEquipamentos(cli, equips){
     +  '<p class="nota">Suba aqui o relatório de equipamentos que o TapWeb gera para '
     +  '<b>' + esc(nomeCliente(cli)) + '</b>. Ele atualiza as quatro datas de '
     +  'vencimento e <b>preenche só o que está em branco</b> no cadastro: nome, volume (litros), PMTA (bar), local, '
-    +  'categoria, fluido e observação. O que já foi digitado aqui não muda. Desativado no TapWeb entra arquivado. '
+    +  'categoria, fluido e observação. O que já foi digitado aqui não muda. Desativado no TapWeb entra como desativado. '
     +  'Nada é gravado antes de uma prévia.</p>'
     +  (comTapWeb
         ? '<p class="nota"><b>' + comTapWeb + '</b> de ' + equips.length
@@ -4377,10 +4386,13 @@ function pintarEquipamentos(cli, equips){
     +  '<input id="eqL" type="text"></div>'
     +  '<div class="campo"><label for="eqP">PMTA (bar)</label>'
     +  '<input id="eqP" type="number" step="0.01" inputmode="decimal"></div></div>'
+    +  camposSituacao('eq', 'uso', null)
     +  '<button class="btn" id="eqAdd" style="width:100%;padding:9px">Adicionar equipamento</button>';
   el.innerHTML = h;
 
   document.getElementById('eqArq').addEventListener('change', e => { _eqArquivados = e.target.checked; recarregarEquips(cli); });
+  ligarSituacao('eq');
+  el.querySelectorAll('[data-eqs]').forEach(b => b.addEventListener('click', () => modalSituacao(cli, equips.find(x => x.id === b.dataset.eqs))));
   el.querySelectorAll('[data-eqed]').forEach(b => b.addEventListener('click', () => modalEquipamento(cli, equips.find(x => x.id === b.dataset.eqed))));
   el.querySelectorAll('[data-eqarq]').forEach(b => b.addEventListener('click', () => _semDuploEnvio_(b, async () => {
     const x = equips.find(y => y.id === b.dataset.eqarq) || {};
@@ -4417,11 +4429,12 @@ function pintarEquipamentos(cli, equips){
         nome: document.getElementById('eqN').value.trim() || null,
         localizacao: document.getElementById('eqL').value.trim() || null,
         pmta: document.getElementById('eqP').value.trim() || null };
+      const sit = lerSituacao('eq');
       try{
         // S206 (issue 148): pela função tf_equipamento_incluir (desde a 213 nenhuma tela nova grava direto nos vasos)
         if (DEMO) demoAddEquip(obj);
         else await rpc('tf_equipamento_incluir', { p_cliente_id: cli.id, p_dados: { tag: obj.tag, tipo: obj.tipo, nome: obj.nome,
-                                                   localizacao: obj.localizacao, pmta: obj.pmta } });
+                                                   localizacao: obj.localizacao, pmta: obj.pmta, ...sit } });
         toast('Equipamento cadastrado.','ok'); recarregarEquips(cli);
       }catch(err){
         toast(/duplicate|unique|ux_equip/i.test(err.message)
@@ -4429,6 +4442,50 @@ function pintarEquipamentos(cli, equips){
       }
     });
   });
+}
+
+/* CAD15 (S378, issue 506): a situação do equipamento. As regras (inspeção aberta, contrato, TAG ocupada, Nota Técnica) moram na
+   tf_equipamento_situacao (230). "Fora da NR-13" continua em uso; desativado e condenado saem das listas e ficam na ficha. */
+const EQ_SIT = { uso:'Em uso', desativado:'Desativado', condenado:'Condenado', fora:'Fora da NR-13' };
+function camposSituacao(p, atual, dia){
+  return '<div class="campo"><label for="' + p + 'Sit">Situação</label><select id="' + p + 'Sit">'
+    + Object.keys(EQ_SIT).map(k => '<option value="' + k + '"' + (k === atual ? ' selected' : '') + '>' + EQ_SIT[k] + '</option>').join('') + '</select></div>'
+    + '<div class="campo" id="' + p + 'SitDia"><label for="' + p + 'SitD">Desde quando (se souber)</label><input id="' + p + 'SitD" type="date" max="' + isoHoje() + '" value="' + esc(dia || '') + '"></div>'
+    + '<div class="campo" id="' + p + 'SitMot"><label for="' + p + 'SitM">Motivo</label><input id="' + p + 'SitM" type="text" maxlength="500" autocomplete="off"></div>';
+}
+function ligarSituacao(p){
+  const s = document.getElementById(p + 'Sit'); if (!s) return;
+  const ver = () => {
+    document.getElementById(p + 'SitDia').hidden = s.value !== 'desativado' && s.value !== 'condenado';
+    document.getElementById(p + 'SitMot').hidden = s.value === 'uso';
+  };
+  s.addEventListener('change', ver); ver();
+}
+function lerSituacao(p){
+  const v = id => document.getElementById(p + id).value.trim(), sit = v('Sit');
+  return { situacao: sit, data: sit === 'desativado' || sit === 'condenado' ? v('SitD') || null : null, motivo: sit === 'uso' ? null : v('SitM') || null };
+}
+function modalSituacao(cli, x){
+  if (!x) return;
+  const atual = x.situacao || (x.nr13_situacao === 'fora' ? 'fora' : 'uso');
+  abrirModal('Situação de ' + x.tag, camposSituacao('ms', atual, x.desativado_em)
+    + '<p class="nota"><b>Desativado</b> e <b>condenado</b> saem das listas (OS, proposta, contrato, TapDoc) e continuam aqui, com os laudos e o histórico. '
+    + '<b>Fora da NR-13</b> continua em uso, sem vencimentos.</p>',
+    [{ label:'Cancelar', onClick: fecharModal },
+     { label:'Salvar', pri:true, onClick: async () => {
+        const dados = lerSituacao('ms');
+        try{
+          if (DEMO) throw new Error('Modo demonstração: nada é gravado.');
+          let r = await rpc('tf_equipamento_situacao', { p_id: x.id, p_dados: dados, p_confirmar: false });
+          fecharModal();
+          if (r && r.status === 'aviso'){
+            if (!await confirmar('Mudar a situação de ' + x.tag + '?', '<p>' + esc(r.mensagem || '') + '</p>', 'Mudar a situação')) return;
+            r = await rpc('tf_equipamento_situacao', { p_id: x.id, p_dados: dados, p_confirmar: true });
+          }
+          toast(r && r.status === 'igual' ? 'Nada mudou.' : x.tag + ': ' + EQ_SIT[dados.situacao].toLowerCase() + '.', 'ok'); recarregarEquips(cli);
+        }catch(e){ if (document.getElementById('msSit')) Nucleo.janela.erro(e.message); else toast(e.message, 'err'); }
+     }}]);
+  ligarSituacao('ms');
 }
 
 /* S206 (issue 148): editar o equipamento (TAG, nome, tipo, local e PMTA) pela tf_equipamento_alterar. O vaso com
