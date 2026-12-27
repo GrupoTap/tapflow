@@ -92,6 +92,7 @@ input[type=checkbox],input[type=radio]{width:18px;height:18px;accent-color:var(-
 .form .setores{margin-left:27px}
 .vazio{padding:26px 16px;text-align:center;color:var(--ink-2)}
 .trilha{display:flex;gap:4px;align-items:center;flex-wrap:wrap;font-weight:600} .pe .dir{margin-left:auto;display:flex;gap:8px;flex-wrap:wrap}
+.logo-cli{width:84px;height:84px;object-fit:contain;border-radius:50%;background:#fff;border:1px solid var(--rule)}
 .lnk{background:none;border:0;padding:0;color:var(--accent-ink);font-weight:inherit;cursor:pointer;text-decoration:underline;text-underline-offset:2px} .lnk.pasta{text-align:left;font-weight:600}
 @media (max-width:860px){
   .moldura{display:block} .lateral{position:static;height:auto;flex-direction:row;align-items:center;gap:8px;padding:6px 10px;overflow:visible}
@@ -144,7 +145,8 @@ input[type=checkbox],input[type=radio]{width:18px;height:18px;accent-color:var(-
 </div>
 <script>
 'use strict';
-const APP_VERSION = 'W11';   // W11 (S371, issue 437 parte 6, RS10): no acesso de cada pessoa, Recomendações, Registro e Relatório como itens de "O que vê", o nível (só ver, dar baixa e anotar, ou aprovar) e o histórico das mudanças
+const APP_VERSION = 'W12';   // W12 (S377, issue 437 parte 5): na aba Documentação, as fichas dos outros serviços (tubulação, mangueiras, tanques…) e a logo do cliente
+// const APP_VERSION = 'W11';   // W11 (S371, issue 437 parte 6, RS10): no acesso de cada pessoa, Recomendações, Registro e Relatório como itens de "O que vê", o nível (só ver, dar baixa e anotar, ou aprovar) e o histórico das mudanças
 // const APP_VERSION = 'W10';   // W10 (S370, issue 495): o texto do acesso diz que quem vê só alguns setores vê a Localização dos vasos deles (Bruno, 24/12)
 // const APP_VERSION = 'W9';   // W9 (S369, issues 490 e 491): na aba TapWeb antigo, as pessoas que a importação trouxe e esperam o sim do administrador (pessoa nova, senha trocada, acesso a mais)
 //W8 (S361, issue 474): a tela ganhou a cara do TapWeb antigo (menu azul na lateral com a logo redonda, barra azul, laranja no item aberto, tabelas com cabeçalho azul) e passou a ser por cliente: a lista "Clientes" abre um cliente e ele vale para Acessos, Documentação, Recomendações, Registro, Acompanhamento e Localização. Só tela.
@@ -459,7 +461,7 @@ async function telaDocumentacao(minha){
   if (!t.empresas.some(e => e.id === D.empresa)){ D.empresa = t.empresas[0].id; D.unidade = null; D.pasta = null; }
   $('corpo').innerHTML = '<h1>Documentação no portal</h1><p class="suave" style="margin:0 0 14px">Pastas e documentos que o cliente vê em "Documentação" (manuais, ART, licenças…), e a situação de cada vaso. Só PDF, até 10 MB.</p>'
     + '<div class="grupo"><div class="cab"><label for="dEmp" class="suave">Empresa</label><select id="dEmp">' + t.empresas.map(e => '<option value="' + esc(e.id) + '"' + (e.id === D.empresa ? ' selected' : '') + '>' + esc(e.nome) + '</option>').join('') + '</select>'
-    + '<label for="dUni" class="suave">Unidade</label><select id="dUni" disabled><option>Carregando…</option></select></div><div id="dCorpo"><p class="vazio">Carregando…</p></div></div><div id="dVasos"></div>';
+    + '<label for="dUni" class="suave">Unidade</label><select id="dUni" disabled><option>Carregando…</option></select></div><div id="dCorpo"><p class="vazio">Carregando…</p></div></div><div id="dVasos"></div><div id="dFichas"></div><div id="dLogo"></div>';
   $('dEmp').addEventListener('change', () => { D.empresa = $('dEmp').value; D.unidade = null; D.pasta = null; pintar(); });
   let r; try{ r = await ponte({ acao:'documentacao', empresa:D.empresa, unidade:D.unidade }); }catch(e){ if (minha === vez) $('dCorpo').innerHTML = '<p class="vazio">' + esc(erroDe(e)) + '</p>'; return; }
   if (minha !== vez) return;
@@ -468,7 +470,7 @@ async function telaDocumentacao(minha){
   $('dUni').innerHTML = r.unidades.map(u => '<option value="' + esc(u.hub_id) + '"' + (u.hub_id === r.unidade ? ' selected' : '') + '>' + esc(u.nome) + '</option>').join('');
   $('dUni').disabled = r.unidades.length < 2;
   $('dUni').addEventListener('change', () => { D.unidade = $('dUni').value; D.pasta = null; pintar(); });
-  desenharPasta(); desenharVasos();
+  desenharPasta(); desenharVasos(); if (r.servicos){ desenharFichas(); desenharLogo(); }   // a ponte de antes do S377 não manda os serviços
 }
 const pastaDe = id => D.dados.pastas.find(p => p.hub_id === id);
 const vasoDe = id => D.dados.vasos.find(v => v.hub_id === id);
@@ -507,20 +509,87 @@ function ligarDocs(c){
 }
 function desenharVasos(){
   const r = D.dados, b = (k, id, txt) => '<button type="button" class="btn" data-' + k + '="' + esc(id) + '">' + txt + '</button>';
-  const soVaso = r.documentos.filter(d => !d.pasta);
+  const soVaso = r.documentos.filter(d => !d.pasta), vasos = r.vasos.filter(v => !v.ficha);
   $('dVasos').innerHTML = '<div class="grupo"><div class="cab"><h2>Vasos no portal</h2><span class="peq suave">Desativado, condenado e fora da NR-13 saem das contas do painel do cliente e aparecem em "Situações especiais".</span></div>'
-    + (!r.vasos.length ? '<p class="vazio">Nenhum vaso desta unidade foi publicado ainda.</p>'
+    + (!vasos.length ? '<p class="vazio">Nenhum vaso desta unidade foi publicado ainda.</p>'
       : '<table><thead><tr><th scope="col">Vaso</th><th scope="col">Situação</th><th scope="col">Aviso</th><th scope="col">Documentos do vaso</th><th scope="col">Ação</th></tr></thead><tbody>'
-        + r.vasos.map(v => { const s = SIT_VASO[v.situacao] || [v.situacao, ''], n = r.documentos.filter(d => d.vaso === v.hub_id).length;
+        + vasos.map(v => { const s = SIT_VASO[v.situacao] || [v.situacao, ''], n = r.documentos.filter(d => d.vaso === v.hub_id).length;
           return '<tr data-vaso="' + esc(v.hub_id) + '"><th scope="row">' + esc(v.tag) + '<div class="peq suave">' + esc([v.nome, v.setor || 'sem setor'].filter(Boolean).join(' · ')) + '</div></th>'
             + '<td><span class="selo ' + s[1] + '">' + s[0] + '</span>' + (v.situacao === 'desativado' && v.desativado_em ? '<div class="peq suave">desde ' + dataBR(v.desativado_em) + '</div>' : '')
             + (v.pendencia_nr13 ? '<div><span class="selo amarelo">Pendências NR-13</span></div>' : '') + '</td>'
             + '<td data-r="Aviso">' + plural(v.dias_aviso, 'dia antes', 'dias antes') + '</td><td data-r="Documentos do vaso">' + (n ? plural(n, 'documento', 'documentos') : '<span class="suave">—</span>') + '</td>'
             + '<td><div class="acoes">' + b('sit', v.hub_id, 'Situação') + '</div></td></tr>'; }).join('') + '</tbody></table>')
-    + '</div>' + (soVaso.length ? '<div class="grupo"><div class="cab"><h2>Documentos só no vaso</h2><span class="peq suave">O cliente vê na pasta "Equipamentos", no vaso.</span></div><table><thead><tr><th scope="col">Nome</th><th scope="col">Vaso</th><th scope="col">Data</th><th scope="col">Ação</th></tr></thead><tbody>'
+    + '</div>' + (soVaso.length ? '<div class="grupo"><div class="cab"><h2>Documentos só no vaso</h2><span class="peq suave">O cliente vê na pasta "Equipamentos", no vaso ou no item.</span></div><table><thead><tr><th scope="col">Nome</th><th scope="col">Vaso</th><th scope="col">Data</th><th scope="col">Ação</th></tr></thead><tbody>'
       + soVaso.map(d => linhaDoc(d, b)).join('') + '</tbody></table></div>' : '');
   $('dVasos').querySelectorAll('[data-sit]').forEach(x => x.addEventListener('click', () => janelaSituacao(vasoDe(x.dataset.sit))));
   ligarDocs($('dVasos'));
+}
+/* S377: a ficha dos outros serviços é a mesma do vaso; vaso de pressão e caldeira entram pelo laudo do TapDoc */
+const DATAS_FICHA = [['inspecao_externa', 'Inspeção externa'], ['inspecao_interna', 'Inspeção interna'], ['valvula', 'Calibração da válvula'], ['manometro', 'Calibração do manômetro']];
+function desenharFichas(){
+  const r = D.dados, fs = r.vasos.filter(v => v.ficha), b = (k, id, txt) => '<button type="button" class="btn" data-' + k + '="' + esc(id) + '">' + txt + '</button>';
+  $('dFichas').innerHTML = '<div class="grupo"><div class="cab"><h2>Outros serviços</h2><span class="peq suave">Tubulação, mangueiras, tanques, estanqueidade… Vaso e caldeira entram pelo laudo.</span><div class="dir"><button type="button" class="btn pri" id="btFicha">+ Nova ficha</button></div></div>'
+    + (!fs.length ? '<p class="vazio">Nenhuma ficha de outro serviço nesta unidade.</p>'
+      : '<table><thead><tr><th scope="col">Item</th><th scope="col">Serviço</th><th scope="col">Vencimentos</th><th scope="col">Situação</th><th scope="col">Ação</th></tr></thead><tbody>'
+        + fs.map(v => { const f = v.ficha, s = SIT_VASO[v.situacao] || [v.situacao, ''], ds = DATAS_FICHA.filter(d => f[d[0]]);
+          return '<tr data-ficha="' + esc(f.id) + '"><th scope="row">' + esc(v.tag) + '<div class="peq suave">' + esc([v.nome, v.setor || 'sem setor'].filter(Boolean).join(' · ')) + '</div></th><td data-r="Serviço">' + esc(f.servico) + '</td>'
+            + '<td data-r="Vencimentos">' + (ds.map(d => '<div class="peq">' + d[1] + ': ' + dataBR(f[d[0]]) + '</div>').join('') || '<span class="suave">sem data</span>') + '</td><td><span class="selo ' + s[1] + '">' + s[0] + '</span></td>'
+            + '<td><div class="acoes">' + b('efi', f.id, 'Editar') + b('sfi', f.id, 'Situação') + b('rfi', f.id, 'Retirar') + '</div></td></tr>'; }).join('') + '</tbody></table>') + '</div>';
+  const de = id => fs.find(v => v.ficha.id === id), liga = (k, fn) => $('dFichas').querySelectorAll('[data-' + k + ']').forEach(x => x.addEventListener('click', () => fn(de(x.dataset[k]), x)));
+  $('btFicha').addEventListener('click', () => janelaFicha(null));
+  liga('efi', v => janelaFicha(v)); liga('sfi', v => janelaSituacao(v)); liga('rfi', (v, x) => retirarFicha(x, v));
+}
+function janelaFicha(v){
+  const f = v ? Object.assign({ tag:v.tag, nome:v.nome, setor:v.setor }, v.ficha) : {};
+  const campo = (k, nome, max) => '<label class="c" for="fi_' + k + '">' + nome + '</label><input type="text" id="fi_' + k + '" maxlength="' + max + '" value="' + esc(f[k] == null ? '' : f[k]) + '">';
+  const dia = (k, nome) => '<label class="c" for="fi_' + k + '">' + nome + '</label><input type="date" id="fi_' + k + '" value="' + esc(f[k] || '') + '">';
+  const TEXTOS = ['servico', 'tag', 'titulo', 'nome', 'numero_tap', 'numero_serie', 'ano_fabricacao', 'local', 'descricao'], DIAS = ['ultima_inspecao'].concat(DATAS_FICHA.map(d => d[0]));
+  Nucleo.janela.abrir(v ? 'Editar ' + v.tag : 'Nova ficha de outro serviço', '<div class="form"><label class="c" for="fi_servico">Serviço</label><input type="text" id="fi_servico" list="fiServicos" maxlength="120" value="' + esc(f.servico || '') + '" placeholder="Ex.: Inspeção de Tubulações">'
+    + '<datalist id="fiServicos">' + D.dados.servicos.map(s => '<option value="' + esc(s) + '"></option>').join('') + '</datalist>'
+    + campo('tag', 'TAG', 120) + campo('titulo', 'Título (vazio = a TAG e a observação)', 200) + campo('nome', 'Observação', 300)
+    + '<label class="c" for="fi_setor">Setor (quem vê)</label><select id="fi_setor">' + opcoesSetor(f.setor || '') + '</select>'
+    + campo('numero_tap', 'Número TAP', 60) + campo('numero_serie', 'Número de série', 60) + campo('ano_fabricacao', 'Ano de fabricação', 4) + campo('local', 'Localização', 200) + campo('descricao', 'Descrição', 4000)
+    + dia('ultima_inspecao', 'Última inspeção') + DATAS_FICHA.map(d => dia(d[0], d[1] + ' vence em')).join('')
+    + '<p class="peq suave">Preencha só as datas que o serviço tem. Os documentos entram no botão "+ Documento", escolhendo este item.</p></div>',
+    [{ label:'Cancelar', onClick:() => Nucleo.janela.fechar() }, { label:v ? 'Salvar' : 'Pôr no portal', pri:true, onClick: async () => {
+      const dados = { id:v ? v.ficha.id : null, setor:$('fi_setor').value };
+      TEXTOS.concat(DIAS).forEach(k => { dados[k] = $('fi_' + k).value.trim(); });
+      const falta = dados.servico.length < 3 ? 'Escreva o serviço.' : !dados.tag ? 'Escreva a TAG ou o nome do item.' : dados.ano_fabricacao && !/^(19|20)\d\d$/.test(dados.ano_fabricacao) ? 'Confira o ano de fabricação.' : '';
+      if (falta){ Nucleo.janela.erro(falta); return; }
+      try{ await ponte({ acao:'ficha', empresa:D.empresa, unidade:D.unidade, dados }); }catch(e){ Nucleo.janela.erro(erroDe(e)); return; }
+      Nucleo.janela.fechar(); toast(v ? 'Ficha salva.' : 'Ficha no portal. O cliente já a vê.', 'ok'); await pintar();
+    } }]);
+}
+async function retirarFicha(btn, v){
+  const r = await Nucleo.janela.confirmar('Retirar ' + v.tag + '?', '<p>A ficha e o que está nela somem para o cliente na hora.</p>'
+    + '<div class="form"><label class="c" for="motFi">Motivo (fica no histórico)</label><input type="text" id="motFi" maxlength="300"></div>', 'Retirar do portal', true, { campo:'motFi', obrigatorio:'Escreva o motivo.', minimo:5 });
+  if (!r) return;
+  await _semDuploEnvio_(btn, async () => {
+    try{ await ponte({ acao:'ficha_retirar', empresa:D.empresa, unidade:D.unidade, ficha:v.ficha.id, motivo:r.texto }); toast('Ficha retirada do portal.', 'ok'); }
+    catch(e){ toast('Não retirou: ' + erroDe(e), 'err'); }
+    await pintar();
+  });
+}
+/* a logo do cliente, no menu do portal; diminuída aqui antes de ir */
+function desenharLogo(){
+  const logo = D.dados.logo;
+  $('dLogo').innerHTML = '<div class="grupo"><div class="cab"><h2>Logo do cliente</h2><span class="peq suave">Aparece no menu do portal para quem é desta unidade. Sem ela, aparece a nossa.</span></div><div class="pe">'
+    + (logo ? '<img class="logo-cli" src="' + esc(logo) + '" alt="Logo atual">' : '<span class="suave">Sem logo.</span>')
+    + '<div class="dir"><input type="file" id="loArq" accept="image/png,image/jpeg,image/webp" hidden><button type="button" class="btn" id="btLogo">' + (logo ? 'Trocar a logo' : 'Pôr a logo') + '</button>' + (logo ? '<button type="button" class="btn" id="btSemLogo">Tirar</button>' : '') + '</div></div></div>';
+  const gravar = (btn, nova) => _semDuploEnvio_(btn, async () => {
+    try{ await ponte({ acao:'logo', empresa:D.empresa, unidade:D.unidade, logo: nova ? await lerLogo(nova) : null }); toast(nova ? 'Logo no portal.' : 'Logo retirada.', 'ok'); }
+    catch(e){ toast('Não gravou: ' + erroDe(e), 'err'); return; }
+    await pintar();
+  });
+  $('btLogo').addEventListener('click', () => $('loArq').click());
+  $('loArq').addEventListener('change', () => { if ($('loArq').files[0]) gravar($('btLogo'), $('loArq').files[0]); });
+  if (logo) $('btSemLogo').addEventListener('click', () => gravar($('btSemLogo'), null));
+}
+async function lerLogo(arq){
+  let img; try{ img = await createImageBitmap(arq); }catch(e){ throw new Error('O arquivo não é uma imagem.'); }
+  const k = Math.min(1, 400 / Math.max(img.width, img.height)), c = document.createElement('canvas');
+  c.width = Math.max(1, Math.round(img.width * k)); c.height = Math.max(1, Math.round(img.height * k)); c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+  return c.toDataURL('image/png');
 }
 const opcoesSetor = atual => '<option value="">Sem setor (só quem vê todos os setores)</option>' + D.dados.setores.map(s => '<option' + (s === atual ? ' selected' : '') + '>' + esc(s) + '</option>').join('');
 function janelaPasta(p){
@@ -548,7 +617,7 @@ function janelaDoc(d){
     + '<label class="c" for="doNum">Número (opcional)</label><input type="text" id="doNum" maxlength="60" value="' + esc(d && d.numero || '') + '">'
     + '<label class="c" for="doData">Data do documento</label><input type="date" id="doData" value="' + esc(d ? d.data_documento : hoje) + '">'
     + '<label class="c" for="doPasta">Pasta</label><select id="doPasta"><option value="">Nenhuma (só no vaso)</option>' + pastas.map(p => '<option value="' + esc(p[0]) + '"' + (p[0] === pasta ? ' selected' : '') + '>' + esc(p[1]) + '</option>').join('') + '</select>'
-    + '<label class="c" for="doVaso">Vaso (opcional)</label><select id="doVaso"><option value="">Nenhum</option>' + r.vasos.map(v => '<option value="' + esc(v.hub_id) + '"' + (d && d.vaso === v.hub_id ? ' selected' : '') + '>' + esc(v.tag + (v.nome ? ' · ' + v.nome : '')) + '</option>').join('') + '</select>'
+    + '<label class="c" for="doVaso">Vaso ou item (opcional)</label><select id="doVaso"><option value="">Nenhum</option>' + r.vasos.map(v => '<option value="' + esc(v.hub_id) + '"' + (d && d.vaso === v.hub_id ? ' selected' : '') + '>' + esc(v.tag + (v.nome ? ' · ' + v.nome : '')) + '</option>').join('') + '</select>'
     + '<p class="peq suave">Na pasta e no vaso ao mesmo tempo: o cliente só vê se puder ver os dois.</p></div>',
     [{ label:'Cancelar', onClick:() => Nucleo.janela.fechar() }, { label:d ? 'Salvar' : 'Pôr no portal', pri:true, onClick: async () => {
       const arq = $('doArq').files[0], dados = { hub_id:d ? d.hub_id : null, titulo:$('doTit').value.trim(), tipo:$('doTipo').value, numero:$('doNum').value.trim() || null,
