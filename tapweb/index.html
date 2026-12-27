@@ -145,7 +145,8 @@ input[type=checkbox],input[type=radio]{width:18px;height:18px;accent-color:var(-
 </div>
 <script>
 'use strict';
-const APP_VERSION = 'W13';   // W13 (S378, issue 506): na aba TapWeb antigo, os vasos desativados, condenados e fora da NR-13 do TapHub também aparecem para ligar, com a situação dos dois lados
+const APP_VERSION = 'W14';   // W14 (S380, issue 507): cliente com várias unidades no mesmo CNPJ (cada unidade entra no portal e se liga ao TapWeb antigo por si); a situação do vaso passa entre o TapHub e o portal, e na aba TapWeb antigo aparece o que ficou diferente dos dois lados
+// const APP_VERSION = 'W13';   // W13 (S378, issue 506): na aba TapWeb antigo, os vasos desativados, condenados e fora da NR-13 do TapHub também aparecem para ligar, com a situação dos dois lados
 // const APP_VERSION = 'W12';   // W12 (S377, issue 437 parte 5): na aba Documentação, as fichas dos outros serviços (tubulação, mangueiras, tanques…) e a logo do cliente
 // const APP_VERSION = 'W11';   // W11 (S371, issue 437 parte 6, RS10): no acesso de cada pessoa, Recomendações, Registro e Relatório como itens de "O que vê", o nível (só ver, dar baixa e anotar, ou aprovar) e o histórico das mudanças
 // const APP_VERSION = 'W10';   // W10 (S370, issue 495): o texto do acesso diz que quem vê só alguns setores vê a Localização dos vasos deles (Bruno, 24/12)
@@ -314,10 +315,11 @@ function janelaLigar(v, antiga){
   const daEmpresa = antiga && antiga.empresa_hub && antiga.empresa_hub !== v.cliente_id ? antiga.empresa_hub : null;   // a empresa já tem outro cliente nosso: este é filial
   Nucleo.janela.abrir((v.ligado ? 'Nomes no portal' : 'Pôr no portal') + ': ' + v.cliente, '<div class="form"><p style="margin:0" class="suave">' + (v.ligado ? '' : 'Nada é publicado agora: o cliente só vê o que você publicar depois. ') + 'Estes são os nomes que o cliente lê.</p>'
     + (antiga ? '<p class="aviso" id="lgAntiga" style="margin:10px 0 0">Já veio do TapWeb antigo: <b>' + esc(antiga.empresa) + '</b> · ' + esc(antiga.nome) + '. O cliente continua com os documentos e os acessos que tem lá.</p>' : '')
-    + '<div' + (antiga ? ' hidden' : '') + '><label class="c" for="lgEmp">Empresa</label><select id="lgEmp"><option value="">' + (propria && v.ligado ? 'Ela mesma' : 'Empresa nova no portal') + '</option>'
+    + (v.extra ? '<p class="aviso" id="lgExtra" style="margin:10px 0 0">Esta é a unidade <b>' + esc(v.unidade) + '</b> de um cliente com mais de uma: entra na mesma empresa da principal, que precisa já estar no portal.</p>' : '')
+    + '<div' + (antiga || v.extra ? ' hidden' : '') + '><label class="c" for="lgEmp">Empresa</label><select id="lgEmp"><option value="">' + (propria && v.ligado ? 'Ela mesma' : 'Empresa nova no portal') + '</option>'
     + emps.map(e => '<option value="' + esc(e.id) + '"' + ((daEmpresa || v.empresa_id) === e.id ? ' selected' : '') + '>Filial de ' + esc(e.nome) + '</option>').join('') + '</select></div>'
-    + '<div id="lgNomeCx"><label class="c" for="lgNome">Nome da empresa</label><input type="text" id="lgNome" maxlength="120" value="' + esc(v.empresa_nome || (antiga && antiga.empresa) || v.cliente) + '"></div>'
-    + '<label class="c" for="lgUni">Nome desta unidade</label><input type="text" id="lgUni" maxlength="80" value="' + esc(v.unidade_nome || (antiga && antiga.nome) || 'Matriz') + '"></div>',
+    + '<div id="lgNomeCx"' + (v.extra ? ' hidden' : '') + '><label class="c" for="lgNome">Nome da empresa</label><input type="text" id="lgNome" maxlength="120" value="' + esc(v.empresa_nome || (antiga && antiga.empresa) || v.cliente) + '"></div>'
+    + '<label class="c" for="lgUni">Nome desta unidade</label><input type="text" id="lgUni" maxlength="80" value="' + esc(v.unidade_nome || (antiga && antiga.nome) || v.unidade || 'Matriz') + '"></div>',
     [{ label:'Cancelar', onClick:() => Nucleo.janela.fechar() }, { label:'Salvar', pri:true, onClick: async () => {
       try{
         if (v.ligado) await rpc('tf_portal_cliente_ligar', { p_cliente:v.cliente_id, p_empresa:$('lgEmp').value || null, p_empresa_nome:$('lgNome').value, p_unidade:$('lgUni').value });
@@ -328,7 +330,7 @@ function janelaLigar(v, antiga){
       }catch(e){ Nucleo.janela.erro(erroDe(e)); return; }
       Nucleo.janela.fechar(); toast(v.ligado ? 'Nomes salvos. O portal acompanha na próxima publicação ou ao abrir os acessos.' : 'Cliente no portal. Agora é só publicar.', 'ok'); await pintar();
     } }]);
-  const troca = () => { $('lgNomeCx').hidden = !!$('lgEmp').value; }; troca(); $('lgEmp').addEventListener('change', troca);
+  const troca = () => { $('lgNomeCx').hidden = v.extra || !!$('lgEmp').value; }; troca(); $('lgEmp').addEventListener('change', troca);
 }
 
 /* ── Acessos do cliente ──────────────────────────────────────────────────── */
@@ -641,8 +643,11 @@ function janelaSituacao(v){
     [{ label:'Cancelar', onClick:() => Nucleo.janela.fechar() }, { label:'Salvar', pri:true, onClick: async () => {
       const dias = Number($('siDias').value), dados = { situacao:$('siSit').value, desativado_em:$('siData').value || null, pendencia_nr13:$('siPend').checked, dias_aviso:dias };
       if (!/^\d{1,3}$/.test($('siDias').value.trim()) || dias > 365){ Nucleo.janela.erro('A antecedência do aviso vai de 0 a 365 dias.'); return; }
-      try{ await ponte({ acao:'situacao', empresa:D.empresa, unidade:D.unidade, vaso:v.hub_id, dados }); }catch(e){ Nucleo.janela.erro(erroDe(e)); return; }
-      Nucleo.janela.fechar(); toast('Situação de ' + v.tag + ' salva.', 'ok'); await pintar();
+      let r; try{ r = await ponte({ acao:'situacao', empresa:D.empresa, unidade:D.unidade, vaso:v.hub_id, dados }); }catch(e){ Nucleo.janela.erro(erroDe(e)); return; }
+      Nucleo.janela.fechar();
+      if (r.no_taphub) toast('Salvo no portal. O cadastro do TapHub não mudou (' + r.no_taphub + '): resolva na aba "TapWeb antigo".', 'err');
+      else toast('Situação de ' + v.tag + ' salva.', 'ok');
+      await pintar();
     } }]);
   $('siSit').addEventListener('change', () => { $('siDes').hidden = $('siSit').value !== 'desativado'; });
 }
@@ -1007,15 +1012,35 @@ async function telaAntigo(minha){
     + 'Quando o CNPJ e o nome são iguais, o sistema liga sozinho; a dúvida fica para vocês. Ligar não muda nada para o cliente.</p>' + agoraTxt(r.agora)
     + (semCnpj ? '<div class="aviso lembra" id="anSemCnpj">O CNPJ das unidades ainda não veio do TapWeb antigo. Falta importar de novo; até lá não dá para ligar.</div>' : '')
     + (r.admin ? '' : '<div class="aviso">Só o administrador liga um cliente. Os vasos de um cliente já ligado, qualquer pessoa com o TapDoc confere.</div>')
-    + '<div id="anPessoas"></div>'
+    + '<div id="anPessoas"></div><div id="anSituacoes"></div>'
     + (!r.unidades.length ? '<div class="grupo"><p class="vazio">Nada foi importado do TapWeb antigo.</p></div>'
       : '<div class="grupo"><div class="cab"><label for="anFil" class="suave">Mostrar</label><select id="anFil">' + Object.keys(FILTROS_AN).map(k => '<option value="' + k + '"' + (k === AN.filtro ? ' selected' : '') + '>' + FILTROS_AN[k][0] + ' (' + r.unidades.filter(FILTROS_AN[k][1]).length + ')</option>').join('') + '</select>'
         + '<input type="search" id="anBusca" placeholder="Nome, CNPJ ou cidade" aria-label="Buscar" value="' + esc(AN.busca) + '"></div><div id="anLista"></div></div>');
-  pessoasEsperando(minha);
+  pessoasEsperando(minha); situacoesDiferentes(r.conferir || []);
   if (!r.unidades.length) return;
   $('anFil').addEventListener('change', () => { AN.filtro = $('anFil').value; listarAntigas(); });
   $('anBusca').addEventListener('input', () => { AN.busca = $('anBusca').value; listarAntigas(); });
   listarAntigas();
+}
+/* W14 (S380): vale a última mudança, e o sistema acerta sozinho. Sobra aqui o que já era diferente antes, ou o que o cadastro não deixou mudar
+   (inspeção em andamento, contrato, TAG ocupada, Nota Técnica). As regras moram no banco do TapHub (tf__portal_situacoes, 231). */
+const SIT_LADO = { uso:'Em uso', desativado:'Desativado', condenado:'Condenado', fora:'Fora da NR-13' };
+const sitLado = (s, dia) => esc(SIT_LADO[s] || s) + (dia ? ' em ' + dataBR(dia) : '');
+function situacoesDiferentes(L){
+  $('anSituacoes').innerHTML = !L.length ? '' : '<div class="grupo"><div class="cab"><div><h2>' + plural(L.length, 'vaso com a situação diferente', 'vasos com a situação diferente') + ' dos dois lados</h2><div class="peq suave">Escolha qual vale. Quando alguém muda a situação de um lado, o outro acompanha sozinho; estes o sistema não decide.</div></div></div>'
+    + '<table><thead><tr><th scope="col">Vaso</th><th scope="col">No TapHub</th><th scope="col">No portal</th><th scope="col">Qual vale?</th></tr></thead><tbody>' + L.map((x, i) => '<tr data-sit="' + esc(x.hub_id) + '"><th scope="row">' + esc(x.tag) + '<div class="peq suave">' + esc(x.cliente) + '</div></th>'
+      + '<td data-r="No TapHub">' + sitLado(x.aqui, x.aqui_dia) + '</td><td data-r="No portal">' + sitLado(x.la, x.la_dia) + (x.motivo && x.motivo !== 'diferente desde antes' ? '<div class="peq suave">Não mudou aqui: ' + esc(x.motivo) + '.</div>' : '') + '</td>'
+      + '<td><div class="acoes"><button type="button" class="btn" data-sithub="' + i + '">A do TapHub</button><button type="button" class="btn" data-sitpor="' + i + '">A do portal</button></div></td></tr>').join('') + '</tbody></table></div>';
+  const vale = (b, x, lado) => _semDuploEnvio_(b, async () => {
+    try{
+      let r = await ponte({ acao:'situacao_vale', cliente:x.cliente_id, vaso:x.hub_id, lado });
+      if (r.aviso){ if (!(await Nucleo.janela.confirmar('Mudar a situação de ' + x.tag + '?', '<p>' + esc(r.aviso) + '</p>', 'Mudar'))) return;
+        r = await ponte({ acao:'situacao_vale', cliente:x.cliente_id, vaso:x.hub_id, lado, confirmar:true }); }
+      toast(x.tag + ': vale a do ' + (lado === 'hub' ? 'TapHub' : 'portal') + '.', 'ok'); situacoesDiferentes(L.filter(y => y !== x));
+    }catch(e){ toast('Nada mudou: ' + erroDe(e), 'err'); }
+  });
+  $('anSituacoes').querySelectorAll('[data-sithub]').forEach(b => b.addEventListener('click', () => vale(b, L[+b.dataset.sithub], 'hub')));
+  $('anSituacoes').querySelectorAll('[data-sitpor]').forEach(b => b.addEventListener('click', () => vale(b, L[+b.dataset.sitpor], 'portal')));
 }
 /* Quem a importação trouxe e abre acesso (S369): só vale depois do "sim" do administrador. As regras moram no portal (016). */
 const MOD_AN = { documentacao:'Documentação', agenda:'Agenda', acompanhamento:'Acompanhamento', localizacao:'Localização', recomendacoes:'Recomendações', registro:'Registro de Segurança', relatorio:'Relatório' };
