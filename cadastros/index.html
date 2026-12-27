@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>TapHub Cadastros 15 · Cadastros e Configurações</title>
+<title>TapHub Cadastros 17 · Cadastros e Configurações</title>
 <meta name="theme-color" content="#1B6FA9">
 <!-- ── favicon ────────────────────────────────────────────────────────────────────────
      O "E" da Engetap DENTRO do arquivo, como data-URI. Por que embutido e não
@@ -753,6 +753,10 @@ button.mini{padding:6px 12px;font-weight:600}
 .blocoLocal .falta{color:var(--ink-3);opacity:.75}
 .tripla{display:grid;grid-template-columns:2fr 1fr 1.2fr;gap:10px}
 @media(max-width:560px){.tripla{grid-template-columns:1fr}}
+/* S382 · o reajuste geral do Catálogo */
+.linkReaj{background:none;border:0;padding:0;font:inherit;color:var(--ink-3);text-decoration:underline;cursor:pointer}
+.rjCx{max-height:52vh;overflow:auto} .rjCx .rjFam td{background:var(--ground,#F3F5F8)}
+.rjCx input[type=text]{width:110px;text-align:right;padding:6px 7px;border:1px solid var(--rule);border-radius:6px;font:inherit}
 .mini.ag{background:var(--accent-soft);color:var(--accent)}
 .mini.ok{background:var(--ok-soft);color:var(--ok)}
 .fichaTopo{display:flex;gap:14px;align-items:flex-start;margin-bottom:16px}
@@ -1134,7 +1138,10 @@ const _CFG = window.TF_CONFIG || {};
 const SUPABASE_URL      = _CFG.SUPABASE_URL || '';
 const SUPABASE_ANON_KEY = _CFG.SUPABASE_ANON_KEY || '';
 const DEMO = !SUPABASE_URL || !SUPABASE_ANON_KEY;
-const APP_VERSION = 'CAD15';   // TapHub Cadastros 15 (S378, issue 506): a situação do equipamento (em uso, desativado, condenado, fora da NR-13); o fora de uso continua na ficha do cliente e não entra em proposta, OS, contrato nem inspeção (banco 230)
+const APP_VERSION = 'CAD19';   // TapHub Cadastros 19 (S384, issue 522): na lista "Unidades", o administrador abre a árvore de acessos do TapWeb já na unidade
+// const APP_VERSION = 'CAD17';   // TapHub Cadastros 17 (S382, issue 512): no Catálogo, o serviço da proposta que usa aquele preço, os preços anteriores do item e o reajuste geral (só o administrador)
+// const APP_VERSION = 'CAD16';   // TapHub Cadastros 16 (S380, issue 507): cliente com mais de um lugar no mesmo CNPJ — a lista "Unidades" na ficha; cada equipamento fica numa unidade, a mesma TAG pode existir em duas, e a planilha do TapWeb é de uma unidade só (banco 231)
+// const APP_VERSION = 'CAD15';   // TapHub Cadastros 15 (S378, issue 506): a situação do equipamento (em uso, desativado, condenado, fora da NR-13); o fora de uso continua na ficha do cliente e não entra em proposta, OS, contrato nem inspeção (banco 230)
 // const APP_VERSION = 'CAD14';   // TapHub Cadastros 14 (S370, issue 492: as bibliotecas de PDF e de planilha saem do nosso próprio site (nucleo/vendor), não mais de um site de fora)
 // const APP_VERSION = 'CAD13';   // TapHub Cadastros 13 (S278, issue 245): o equipamento "fora da NR-13" (Nota Técnica assinada no TapDoc) mostra o selo com o nº do documento no lugar dos vencimentos do TapWeb, que deixam de contar (banco 707)
 // const APP_VERSION = 'CAD12';   // TapHub Cadastros 12 (S249, issue 250): a importação do TapWeb preenche em branco volume, PMTA (bar), local, categoria, fluido e observação; o nome sem a observação; TAG "-" ignorada; unidade desconhecida rejeita a linha; desativado entra arquivado (banco 217)
@@ -2193,7 +2200,10 @@ async function pintarCatalogo(){
   board.innerHTML = '<div class="cadWrap">'
     + '<div class="painel"><h3>Catálogo</h3>'
     +   '<div id="catFams" class="chips"></div>'
-    +   '<div class="lista" id="catLista" style="margin-top:10px"></div></div>'
+    +   '<div class="lista" id="catLista" style="margin-top:10px"></div>'
+    // S382 (Bruno, 27/12): usado na virada do ano, então fica guardado aqui embaixo, sem destaque, e só para o administrador
+    +   (sessao.admin && !DEMO ? '<p class="nota" style="margin-top:14px"><button type="button" class="linkReaj" id="catReaj">Reajuste geral de preços</button></p>' : '')
+    +   '</div>'
     + '<div class="painel" id="catDet"></div></div>';
 
   await carregarFamilias();
@@ -2209,6 +2219,8 @@ async function pintarCatalogo(){
     chips.appendChild(b);
   });
 
+  const br = document.getElementById('catReaj');
+  if (br) br.addEventListener('click', telaReajuste);
   REPINTA.cat = listarCatalogo;
   await listarCatalogo();
   formCatalogo(null);
@@ -2557,6 +2569,12 @@ function formCatalogo(item){
     +   campoDinheiro('fCusto', 'Custo de referência', item && item.custo_referencia)
     +   campoDinheiro('fPreco', 'Preço de referência', item && item.preco_referencia)
     +  '</div>'
+    +  (item ? '<div id="fPrecoHist"></div>' : '')
+    // S382 (issue 512): qual serviço da proposta usa este preço. Um item por serviço (o banco garante)
+    +  (fam.id === 'servico' ? '<div class="campo"><label for="fServProp">Preço de tabela na proposta</label><select id="fServProp">'
+    +    '<option value="">Nenhum serviço por vaso</option>'
+    +    Object.keys(SERV_PROPOSTA).map(k => '<option value="' + k + '">' + esc(SERV_PROPOSTA[k]) + '</option>').join('')
+    +    '</select><div class="dica">No TapCRM, a linha desse serviço nasce com o preço deste item.</div></div>' : '')
     +  '<p class="nota">Estes valores entram preenchidos quando o item é lançado em campo — '
     +  'para o orçamento começar de algum lugar. Continuam editáveis em cada OS.</p>'
     +  '<div class="campo"><label for="fObs">Observações</label><input id="fObs" type="text" value="'
@@ -2610,6 +2628,7 @@ function formCatalogo(item){
   ligarCampoDinheiro('fCusto');
   ligarCampoDinheiro('fPreco');
   ligarCampoCatalogo(item, fam);
+  ligarPrecoTabela(item);
 
   document.getElementById('fSalvar').addEventListener('click', salvarCatalogo);
   const fSug = document.getElementById('fSug');
@@ -2771,6 +2790,14 @@ async function salvarCatalogo(e){
         catch(err){ toast('Item salvo, mas a sugestão não: ' + err.message, 'err'); }
       }
     }
+    // S382: o serviço da proposta também grava à parte, e só se a pessoa mudou
+    const fServ = document.getElementById('fServProp');
+    if (!DEMO && fServ && idItem && fServ.dataset.antes !== undefined && fServ.value !== fServ.dataset.antes){
+      try{
+        const s = await rpc('tf_catalogo_servico_proposta', { p_item_id: idItem, p_servico: fServ.value || null });
+        if (s && s.saiu_de) toast('Esse serviço usava o preço do item ' + s.saiu_de + '; agora usa o deste.', 'ok');
+      }catch(err){ toast('Item salvo, mas o serviço da proposta não: ' + err.message, 'err'); }
+    }
     toast(catEdit ? 'Item atualizado.' : 'Item ' + (r.codigo||'') + ' adicionado.', 'ok');
     catEdit = null;
     await listarCatalogo();
@@ -2783,6 +2810,122 @@ async function salvarCatalogo(e){
     }
     formCatalogo(null);
   }catch(err){ toast(err.message,'err'); e.target.disabled = false; }
+}
+
+// ════════════════════════════════════════════════════════════════════════════
+// S382 · issue 512 — O PREÇO DE TABELA DO SERVIÇO, OS PREÇOS ANTERIORES E O REAJUSTE GERAL (711)
+// ════════════════════════════════════════════════════════════════════════════
+const SERV_PROPOSTA = { ambas:'Inspeção Interna e Externa', interna:'Inspeção Interna (sozinha)', externa:'Inspeção Externa (sozinha)',
+  nr13:'Inspeção NR-13 (vaso sem vencimento)', manometro:'Calibração de Manômetro', valvula:'Calibração de Válvula' };
+
+async function ligarPrecoTabela(item){
+  const sel = document.getElementById('fServProp'), hist = document.getElementById('fPrecoHist');
+  if (DEMO || !podeEscritorio()) return;
+  if (sel) sel.disabled = true;   // até saber o que vale hoje: gravar antes disso apagaria a escolha
+  try{
+    const [us, h] = await Promise.all([
+      sel ? get('catalogo_itens?select=id,codigo,servico_proposta&servico_proposta=not.is.null') : [],
+      hist ? rpc('tf_catalogo_precos', { p_item_id: item.id }) : []]);
+    if (sel && sel.isConnected){
+      (us || []).forEach(u => { const o = [...sel.options].find(x => x.value === u.servico_proposta);
+        if (o && (!item || u.id !== item.id)) o.textContent += ' · hoje no ' + u.codigo; });
+      const meu = item && (us || []).find(u => u.id === item.id);
+      sel.value = meu ? meu.servico_proposta : ''; sel.dataset.antes = sel.value; sel.disabled = false;
+    }
+    if (hist && hist.isConnected && (h || []).length)
+      hist.innerHTML = '<p class="nota"><b>Preços anteriores:</b> ' + h.map(x => (x.antes == null ? 'sem preço' : esc(BRL(x.antes)))
+        + ' até ' + esc(dataBR(x.desde)) + (x.geral ? ' (reajuste geral de ' + esc(pctReaj(x.percentual)) + ')' : '')).join(' · ') + '</p>';
+  }catch(e){ if (sel && sel.isConnected) sel.title = 'Não deu para ler: ' + e.message; }
+}
+const pctReaj = p => Number(p).toLocaleString('pt-BR', { maximumFractionDigits: 3 }) + '%';
+
+/** O reajuste geral: percentual e data, a lista conferida (dá para tirar item e acertar preço) e a confirmação. */
+async function telaReajuste(){
+  const d = document.getElementById('catDet');
+  if (!d || !sessao.admin) return;
+  catEdit = null; d.classList.remove('soLeitura');
+  document.querySelectorAll('#catLista .linhaCli.on').forEach(b => b.classList.remove('on'));
+  d.innerHTML = '<h3>Reajuste geral de preços</h3>'
+    + '<p class="nota">Muda o preço de referência dos itens do Catálogo. <b>Não muda</b> contrato, proposta já registrada, medição nem o custo de referência.</p>'
+    + '<div class="tripla"><div class="campo"><label for="rjPct">Percentual (%)</label><input id="rjPct" type="text" inputmode="decimal" autocomplete="off" placeholder="Ex.: 8"></div>'
+    + '<div class="campo"><label for="rjDia">Vale desde</label><input id="rjDia" type="date" max="' + isoHoje() + '" value="' + isoHoje() + '"></div>'
+    + '<div class="campo"><label for="rjArr">Arredondar para</label><select id="rjArr"><option value="0.01">centavos</option><option value="1">R$ 1</option>'
+    + '<option value="5">R$ 5</option><option value="10">R$ 10</option></select></div></div>'
+    + '<div class="linhaBtns"><button class="btn" id="rjVer">Montar a lista</button><button class="btn" id="rjSair">Voltar ao Catálogo</button></div>'
+    + '<div id="rjLista"></div><div id="rjAntes"></div>';
+  document.getElementById('rjSair').addEventListener('click', () => formCatalogo(null));
+  document.getElementById('rjVer').addEventListener('click', function(){ _semDuploEnvio_(this, montarListaReajuste); });
+  pintarReajustesFeitos();
+}
+
+async function montarListaReajuste(){
+  const pct = _numBR(document.getElementById('rjPct').value), dia = document.getElementById('rjDia').value;
+  const passo = Number(document.getElementById('rjArr').value), el = document.getElementById('rjLista');
+  if (!isFinite(pct) || !pct || pct < -50 || pct > 100){ toast('Digite o percentual, de -50 a 100. Ex.: 8 ou 7,5.','err'); return; }
+  if (!dia || dia > isoHoje()){ toast('A data é a de hoje ou uma passada: o reajuste vale na hora.','err'); return; }
+  let itens;
+  try{ itens = await get('v_catalogo?select=id,codigo,descricao,familia,preco_referencia&ativo=is.true&preco_referencia=gt.0&order=familia_ordem,codigo&limit=1000'); }
+  catch(e){ toast(e.message,'err'); return; }
+  if (!itens.length){ el.innerHTML = '<p class="nota">Nenhum item em uso tem preço de referência.</p>'; return; }
+  const novo = p => Math.max(passo, Math.round(Math.round(Number(p) * (1 + pct / 100) * 100) / 100 / passo) * passo);
+  let fam = null;
+  el.innerHTML = '<div class="secTit">Confira os preços</div><p class="nota">Desmarque o que não muda. O preço novo pode ser acertado à mão, item por item.</p>'
+    + '<div class="rjCx"><table class="tbl"><thead><tr><th></th><th>Item</th><th class="num">Hoje</th><th class="num">Novo</th></tr></thead><tbody>'
+    + itens.map((i, k) => (i.familia !== fam ? (fam = i.familia, '<tr class="rjFam"><td><input type="checkbox" checked data-rjfam="' + esc(i.familia) + '" aria-label="Todos de ' + esc(i.familia) + '"></td><td colspan="3"><b>' + esc(i.familia) + '</b></td></tr>') : '')
+        + '<tr><td><input type="checkbox" checked data-rj="' + k + '" aria-label="Reajustar ' + esc(i.descricao) + '"></td><td>' + esc(i.descricao) + '<br><small class="nota">' + esc(i.codigo) + '</small></td>'
+        + '<td class="num">' + esc(BRL(i.preco_referencia)) + '</td><td class="num"><input type="text" inputmode="decimal" autocomplete="off" data-rjn="' + k + '" value="' + esc(_dinBR(novo(i.preco_referencia))) + '" aria-label="Preço novo de ' + esc(i.descricao) + '"></td></tr>').join('')
+    + '</tbody></table></div><button class="btn pri" id="rjGravar" style="width:100%;margin-top:10px"></button>';
+  const bt = document.getElementById('rjGravar');
+  const caixas = () => [...el.querySelectorAll('[data-rj]')];
+  const conta = () => { const n = caixas().filter(c => c.checked).length; bt.textContent = 'Reajustar ' + n + ' item(ns)'; bt.disabled = !n;
+    caixas().forEach(c => { el.querySelector('[data-rjn="' + c.dataset.rj + '"]').disabled = !c.checked; });
+    el.querySelectorAll('[data-rjfam]').forEach(f => { const m = caixas().filter(c => itens[Number(c.dataset.rj)].familia === f.dataset.rjfam), n = m.filter(c => c.checked).length;
+      f.checked = n === m.length; f.indeterminate = n > 0 && n < m.length; }); };
+  el.querySelectorAll('[data-rjfam]').forEach(f => f.addEventListener('change', () => {
+    caixas().forEach(c => { if (itens[Number(c.dataset.rj)].familia === f.dataset.rjfam) c.checked = f.checked; }); conta(); }));
+  caixas().forEach(c => c.addEventListener('change', conta));
+  // mudou o percentual, a data ou o arredondamento: a lista de antes não vale mais
+  ['rjPct', 'rjDia', 'rjArr'].forEach(id => { document.getElementById(id).oninput = () => { el.innerHTML = ''; }; });
+  conta();
+  bt.addEventListener('click', function(){ _semDuploEnvio_(this, async () => {
+    const lista = [];
+    for (const c of caixas().filter(x => x.checked)){
+      const i = itens[Number(c.dataset.rj)], v = _numBR(el.querySelector('[data-rjn="' + c.dataset.rj + '"]').value);
+      if (!(v > 0)){ toast('Confira o preço novo de "' + i.descricao + '".','err'); return; }
+      lista.push({ id: i.id, antes: Number(i.preco_referencia), depois: v, nome: i.descricao });
+    }
+    const muda = lista.filter(x => Math.abs(x.depois / x.antes - 1 - pct / 100) > 0.05 && Math.abs(x.depois - x.antes * (1 + pct / 100)) > passo);
+    if (!await confirmar('Reajustar o Catálogo?', '<p><b>' + lista.length + ' item(ns)</b> com o reajuste de <b>' + esc(pctReaj(pct)) + '</b>, valendo desde <b>' + esc(dataBR(dia)) + '</b>.</p>'
+        + (muda.length ? '<p>Longe do percentual: ' + muda.slice(0, 5).map(x => esc(x.nome) + ' (' + esc(BRL(x.antes)) + ' para ' + esc(BRL(x.depois)) + ')').join('; ') + (muda.length > 5 ? ' e mais ' + (muda.length - 5) : '') + '.</p>' : '')
+        + '<p>As próximas propostas já nascem com o preço novo. Contratos e propostas registradas não mudam.</p>', 'Reajustar')) return;
+    try{
+      const r = await rpc('tf_catalogo_reajustar', { p_percentual: pct, p_desde: dia, p_itens: lista.map(x => ({ id: x.id, antes: x.antes, depois: x.depois })) });
+      toast(r.itens + ' preço(s) reajustado(s).','ok');
+      el.innerHTML = ''; document.getElementById('rjPct').value = '';
+      await listarCatalogo(); pintarReajustesFeitos();
+    }catch(e){ toast(e.message,'err'); }
+  }); });
+}
+
+async function pintarReajustesFeitos(){
+  const el = document.getElementById('rjAntes');
+  if (!el) return;
+  let rs = [];
+  try{ rs = await rpc('tf_catalogo_reajustes', {}); }catch(e){ el.innerHTML = '<p class="nota">' + esc(e.message) + '</p>'; return; }
+  if (!el.isConnected || !(rs || []).length) return;
+  const ultimo = rs.find(r => !r.desfeito_em);
+  el.innerHTML = '<div class="secTit">Reajustes já feitos</div>' + rs.map(r => '<p class="nota"><b>' + esc(pctReaj(r.percentual)) + '</b> desde ' + esc(dataBR(r.desde))
+      + ' · ' + r.itens + ' item(ns) · ' + esc(r.quem || '') + (r.desfeito_em ? ' · <b>desfeito</b>' : '')
+      + (r === ultimo ? ' <button type="button" class="btn mini" style="margin-left:6px" id="rjDesfaz">Desfazer</button>' : '') + '</p>').join('');
+  const b = document.getElementById('rjDesfaz');
+  if (b) b.addEventListener('click', () => _semDuploEnvio_(b, async () => {
+    if (!await confirmar('Desfazer o reajuste?', '<p>Os itens voltam ao preço de antes. O item que alguém mudou depois do reajuste fica como está.</p>', 'Desfazer')) return;
+    try{
+      const r = await rpc('tf_catalogo_reajuste_desfazer', { p_id: ultimo.id });
+      toast(r.voltaram + ' preço(s) voltaram ao de antes' + (r.ficaram ? '; ' + r.ficaram + ' mudado(s) depois ficaram como estão' : '') + '.','ok');
+      await listarCatalogo(); pintarReajustesFeitos();
+    }catch(e){ toast(e.message,'err'); }
+  }));
 }
 
 async function arquivarCatalogo(item){
@@ -3651,10 +3794,16 @@ function lerContatos(id){
   return get('contatos?select=id,nome,email,telefone,cargo,papeis,ativo&cliente_id=eq.' + id
     + (_ctInativos ? '' : '&ativo=eq.true') + '&order=ativo.desc,nome');
 }
-function lerEquips(id){
+async function lerEquips(id){
+  // CAD16 (S380): as unidades vão junto (lista vazia = o cliente tem uma só)
+  const [equips, unidades] = await Promise.all([lerSoEquips(id), rpc('tf_cliente_unidades', { p_cliente_id: id })]);
+  equips.unidades = unidades || [];
+  return equips;
+}
+function lerSoEquips(id){
   return get('equipamentos?select=id,tag,tipo,localizacao,pmta,nome,ativo,venc_insp_interna,'
     + 'venc_insp_externa,venc_calib_manometro,venc_calib_valvula,tapweb_em,'
-    + 'tapweb_desativado_em,volume_m3,categoria_nr13,fluido,observacoes,nr13_situacao,nr13_documento,nr13_motivo,situacao,desativado_em&cliente_id=eq.' + id
+    + 'tapweb_desativado_em,volume_m3,categoria_nr13,fluido,observacoes,nr13_situacao,nr13_documento,nr13_motivo,situacao,desativado_em,unidade_id&cliente_id=eq.' + id
     + (_eqArquivados ? '' : '&or=(ativo.is.true,situacao.not.is.null)') +   // CAD15: o desativado e o condenado ficam na ficha; o só arquivado, com a caixa
      '&order=ativo.desc,tag');
 }
@@ -4196,7 +4345,7 @@ async function lerPlanilhaTapWeb(file){
   return { itens, problemas, faltando, ignoradas, rejeitadas };
 }
 
-async function importarTapWeb(cli, file, botao){
+async function importarTapWeb(cli, file, uni){
   let lido;
   toast('Lendo a planilha…');                     // S206 (issue 157, item 7): mostra que está lendo
   try{ lido = await lerPlanilhaTapWeb(file); }
@@ -4204,7 +4353,7 @@ async function importarTapWeb(cli, file, botao){
 
   let p;
   try{ p = await rpc('tf_importar_equipamentos_tapweb',
-         { p_cliente_id: cli.id, p_itens: lido.itens, p_confirmado: false }); }
+         { p_cliente_id: cli.id, p_itens: lido.itens, p_confirmado: false, p_unidade: uni }); }
   catch(e){ toast(e.message, 'err'); return; }
 
   // ── quando pedir uma segunda confirmação, mais explícita ─────────────────
@@ -4287,7 +4436,7 @@ async function importarTapWeb(cli, file, botao){
 
   try{
     const g = await rpc('tf_importar_equipamentos_tapweb',
-      { p_cliente_id: cli.id, p_itens: lido.itens, p_confirmado: true });
+      { p_cliente_id: cli.id, p_itens: lido.itens, p_confirmado: true, p_unidade: uni });
     toast(g.novos + ' novo(s), ' + g.atualizados + ' atualizado(s), '
         + (g.arquivados ? g.arquivados + ' arquivado(s), ' : '') + g.zerados + ' sem data.', 'ok');
     recarregarEquips(cli);
@@ -4298,12 +4447,18 @@ function pintarEquipamentos(cli, equips){
   const el = document.getElementById('clEquips');
   if (!el) return;
   const comTapWeb = equips.filter(x => x.tapweb_em).length;
-  let h = '<div class="secTit">Equipamentos</div>';
+  const unis = equips.unidades || [], uniDe = x => x.unidade_id || cli.id;
+  let h = secaoUnidades(unis, cli) + '<div class="secTit">Equipamentos</div>';
   if (!equips.length){
     h += '<p class="nota">Nenhum equipamento. Sem TAG cadastrada, o inspetor lança o item '
       +  'sem vínculo com o vaso.</p>';
   }
-  equips.forEach(x => {
+  let grupo = null;
+  (unis.length ? unis.flatMap(u => equips.filter(x => uniDe(x) === u.id)) : equips).forEach(x => {
+    if (unis.length && grupo !== uniDe(x)){
+      grupo = uniDe(x);
+      h += '<p class="nota" data-unigrupo="' + esc(grupo) + '" style="margin:10px 0 2px"><b>' + esc((unis.find(u => u.id === grupo) || {}).nome || '') + '</b></p>';
+    }
     const venc = SERVICOS_NR13.filter(sv => x[sv.campo]);
     h += '<div class="linhaCt' + (x.ativo === false ? ' off' : '') + '"><div><b>' + esc(x.tag) + '</b>'
       + (x.ativo === false && !x.situacao ? ' <span class="mini">arquivado</span>' : '')
@@ -4361,6 +4516,7 @@ function pintarEquipamentos(cli, equips){
     +  (comTapWeb
         ? '<p class="nota"><b>' + comTapWeb + '</b> de ' + equips.length
           + ' equipamento(s) já vieram de uma planilha do TapWeb.</p>' : '')
+    +  (unis.length ? campoUnidade('eqTWUni', unis, null, 'A planilha é de qual unidade?') : '')
     +  '<input id="eqTW" type="file" accept=".xlsx,.csv,text/csv" style="font-size:12px">'
     +  '<p class="dica">Aceita <b>.xlsx</b> e <b>.csv</b>. Se o seu arquivo for .xls antigo, '
     +  'abra no Excel e salve como .xlsx.</p>';
@@ -4374,6 +4530,7 @@ function pintarEquipamentos(cli, equips){
   // quem está aqui. Campo que só se preenche por um caminho que ainda não
   // existe é campo que nasce vazio para sempre.
   h += '<div class="secTit">Acrescentar um equipamento</div>'
+    +  (unis.length ? campoUnidade('eqUni', unis, null) : '')
     +  '<div class="campo"><label for="eqN">Nome (opcional)</label>'
     +  '<input id="eqN" type="text" placeholder="Ex.: Pulmão da linha 2"></div>'
     +  '<div class="dupla"><div class="campo"><label for="eqT">TAG</label>'
@@ -4392,8 +4549,9 @@ function pintarEquipamentos(cli, equips){
 
   document.getElementById('eqArq').addEventListener('change', e => { _eqArquivados = e.target.checked; recarregarEquips(cli); });
   ligarSituacao('eq');
+  ligarUnidades(cli, unis);
   el.querySelectorAll('[data-eqs]').forEach(b => b.addEventListener('click', () => modalSituacao(cli, equips.find(x => x.id === b.dataset.eqs))));
-  el.querySelectorAll('[data-eqed]').forEach(b => b.addEventListener('click', () => modalEquipamento(cli, equips.find(x => x.id === b.dataset.eqed))));
+  el.querySelectorAll('[data-eqed]').forEach(b => b.addEventListener('click', () => modalEquipamento(cli, equips.find(x => x.id === b.dataset.eqed), unis)));
   el.querySelectorAll('[data-eqarq]').forEach(b => b.addEventListener('click', () => _semDuploEnvio_(b, async () => {
     const x = equips.find(y => y.id === b.dataset.eqarq) || {};
     if (!await confirmar('Arquivar ' + (x.tag || 'o equipamento') + '?', '<p>O equipamento sai das listas (OS nova, contrato, TapDoc). '
@@ -4418,13 +4576,18 @@ function pintarEquipamentos(cli, equips){
   if (tw) tw.addEventListener('change', async () => {
     const f = tw.files && tw.files[0];
     tw.value = '';
-    if (f) await importarTapWeb(cli, f, tw);
+    if (!f) return;
+    const uni = unis.length ? document.getElementById('eqTWUni').value : null;
+    if (unis.length && !uni){ toast('Escolha antes de qual unidade é a planilha.','err'); return; }
+    await importarTapWeb(cli, f, uni);
   });
 
   document.getElementById('eqAdd').addEventListener('click', function(){
     _semDuploEnvio_(this, async () => {
       const tag = document.getElementById('eqT').value.trim();
       if (!tag){ toast('Informe a TAG.','err'); return; }
+      const uni = unis.length ? document.getElementById('eqUni').value : null;
+      if (unis.length && !uni){ toast('Escolha em qual unidade o equipamento fica.','err'); return; }
       const obj = { cliente_id: cli.id, tag, tipo: document.getElementById('eqK').value,
         nome: document.getElementById('eqN').value.trim() || null,
         localizacao: document.getElementById('eqL').value.trim() || null,
@@ -4434,11 +4597,11 @@ function pintarEquipamentos(cli, equips){
         // S206 (issue 148): pela função tf_equipamento_incluir (desde a 213 nenhuma tela nova grava direto nos vasos)
         if (DEMO) demoAddEquip(obj);
         else await rpc('tf_equipamento_incluir', { p_cliente_id: cli.id, p_dados: { tag: obj.tag, tipo: obj.tipo, nome: obj.nome,
-                                                   localizacao: obj.localizacao, pmta: obj.pmta, ...sit } });
+                                                   localizacao: obj.localizacao, pmta: obj.pmta, unidade: uni, ...sit } });
         toast('Equipamento cadastrado.','ok'); recarregarEquips(cli);
       }catch(err){
         toast(/duplicate|unique|ux_equip/i.test(err.message)
-          ? 'Este cliente já tem um equipamento com essa TAG.' : err.message, 'err');
+          ? 'Este cliente já tem um equipamento com essa TAG' + (unis.length ? ' nesta unidade.' : '.') : err.message, 'err');
       }
     });
   });
@@ -4490,8 +4653,9 @@ function modalSituacao(cli, x){
 
 /* S206 (issue 148): editar o equipamento (TAG, nome, tipo, local e PMTA) pela tf_equipamento_alterar. O vaso com
    inspeção em andamento no TapDoc só troca de TAG depois do aviso confirmado. */
-function modalEquipamento(cli, x){
+function modalEquipamento(cli, x, unis){
   if (!x) return;
+  const uniAtual = x.unidade_id || cli.id;
   const TIPOS = [['vaso','Vaso de pressão'],['caldeira','Caldeira'],['tanque','Tanque'],['tubulacao','Tubulação'],['outro','Outro']];
   abrirModal('Equipamento ' + x.tag,
       '<div class="dupla"><div class="campo"><label for="emT">TAG</label><input id="emT" type="text" maxlength="60" value="' + esc(x.tag || '') + '"></div>'
@@ -4500,12 +4664,14 @@ function modalEquipamento(cli, x){
     + '<div class="campo"><label for="emN">Nome (opcional)</label><input id="emN" type="text" value="' + esc(x.nome || '') + '"></div>'
     + '<div class="dupla"><div class="campo"><label for="emL">Local</label><input id="emL" type="text" value="' + esc(x.localizacao || '') + '"></div>'
     + '<div class="campo"><label for="emP">PMTA (bar)</label><input id="emP" type="text" inputmode="decimal" data-valor="num" value="' + esc(x.pmta == null ? '' : String(x.pmta).replace('.', ',')) + '"></div></div>'
+    + (unis && unis.length ? campoUnidade('emUni', unis, uniAtual) : '')
     + '<p class="nota">A TAG é como o vaso aparece em tudo (OS, TapDoc, laudo). Os laudos já emitidos ficam como estão.</p>',
     [{ label:'Cancelar', onClick: fecharModal },
      { label:'Salvar', pri:true, onClick: async () => {
         const g = id => (document.getElementById(id) || {}).value || '';
         const pm = g('emP').trim() ? Nucleo.util.lerValor(g('emP')) : null;
         if (pm !== null && !Number.isFinite(pm)){ Nucleo.janela.erro('A PMTA precisa ser um número.', document.getElementById('emP')); return; }
+        const uni = g('emUni');
         const dados = { tag: g('emT').trim(), tipo: g('emK'), nome: g('emN').trim() || null, localizacao: g('emL').trim() || null, pmta: pm };
         try{
           if (DEMO) throw new Error('Modo demonstração: nada é gravado.');
@@ -4514,10 +4680,66 @@ function modalEquipamento(cli, x){
             fecharModal();
             if (!await confirmar('Trocar a TAG de ' + x.tag + '?', '<p>' + esc(r.mensagem || '') + '</p>', 'Trocar a TAG')) return;
             r = await rpc('tf_equipamento_alterar', { p_id: x.id, p_dados: dados, p_confirmar: true });
-          } else fecharModal();
+          }
+          // a unidade por último: se ela for recusada (TAG ocupada lá, laudo no portal), o resto já ficou salvo e a janela diz por quê
+          if (uni && uni !== uniAtual) r = await rpc('tf_equipamento_unidade', { p_id: x.id, p_unidade: uni });
+          fecharModal();
           toast(r && r.status === 'igual' ? 'Nada mudou.' : 'Equipamento salvo.','ok'); recarregarEquips(cli);
-        }catch(e){ Nucleo.janela.erro(e.message); }
+        }catch(e){ if (document.getElementById('emT')) Nucleo.janela.erro(e.message); else toast(e.message, 'err'); recarregarEquips(cli); }
      }}]);
+}
+
+/* CAD16 (S380, issue 507): dois lugares com o mesmo CNPJ (ex.: a fábrica e os silos) são um cliente só, com unidades. As regras
+   (TAG única dentro da unidade, unidade com equipamento não se exclui) moram no banco (231). Cliente de uma unidade não vê diferença. */
+function campoUnidade(id, unis, atual, rotulo){
+  return '<div class="campo"><label for="' + id + '">' + (rotulo || 'Unidade') + '</label><select id="' + id + '">'
+    + (atual ? '' : '<option value="">Escolha…</option>')
+    + unis.map(u => '<option value="' + esc(u.id) + '"' + (u.id === atual ? ' selected' : '') + '>' + esc(u.nome) + '</option>').join('') + '</select></div>';
+}
+// S384 (issue 522, AA11): quem acessa a unidade no portal do cliente, e o lugar dela na árvore. Cliente de uma unidade só: ela tem o código dele.
+const atalhoArvore = id => sessao.admin ? '<a class="btn mini" href="../tapweb/#unidade=' + esc(id) + '" title="Quem acessa esta unidade no portal do cliente, e o lugar dela na árvore">Acessos no TapWeb</a>' : '';
+function secaoUnidades(unis, cli){
+  return '<div class="secTit">Unidades</div>'
+    + (unis.length
+      ? unis.map(u => '<div class="linhaCt" data-uni="' + esc(u.id) + '"><div><b>' + esc(u.nome) + '</b>' + (u.principal ? ' <span class="mini">principal</span>' : '')
+          + '<small style="display:block;color:var(--ink-3);font-size:12px">' + u.vasos + ' equipamento(s) em uso' + (u.fora_de_uso ? ' · ' + u.fora_de_uso + ' fora de uso' : '') + '</small></div>'
+          + '<div class="papeis">' + atalhoArvore(u.id) + '<button class="btn mini" type="button" data-uniren="' + esc(u.id) + '">Renomear</button>'
+          + (u.principal ? '' : '<button class="btn mini" type="button" data-uniexc="' + esc(u.id) + '">Excluir</button>') + '</div></div>').join('')
+      : '<p class="nota">Uma só. Se este mesmo CNPJ tem dois lugares separados (ex.: a fábrica e os silos), crie a outra unidade: cada uma tem os seus equipamentos.</p>')
+    + '<button class="btn mini" type="button" id="uniNova">+ Unidade</button>' + (unis.length ? '' : ' ' + atalhoArvore(cli.id));
+}
+function ligarUnidades(cli, unis){
+  const salvar = async (id, nome, principal) => {
+    if (DEMO) throw new Error('Modo demonstração: nada é gravado.');
+    await rpc('tf_unidade_salvar', { p_cliente_id: cli.id, p_id: id, p_nome: nome, p_principal: principal });
+    fecharModal(); toast('Unidade salva.','ok'); recarregarEquips(cli);
+  };
+  const val = id => ((document.getElementById(id) || {}).value || '').trim();
+  document.getElementById('uniNova').addEventListener('click', () => {
+    abrirModal('Unidade nova de ' + nomeCliente(cli),
+      (unis.length ? '' : '<div class="campo"><label for="unP">Nome da que já existe (fica com os equipamentos de hoje)</label><input id="unP" type="text" maxlength="80" placeholder="Ex.: Fábrica" autocomplete="off"></div>')
+      + '<div class="campo"><label for="unN">Nome da unidade nova</label><input id="unN" type="text" maxlength="80" placeholder="Ex.: Silos" autocomplete="off"></div>'
+      + '<p class="nota">Só para dois lugares com o <b>mesmo CNPJ</b>. Filial com CNPJ próprio é outro cliente. Propostas, OS e notas continuam do cliente.</p>',
+      [{ label:'Cancelar', onClick: fecharModal },
+       { label:'Salvar', pri:true, onClick: async () => { try{ await salvar(null, val('unN'), unis.length ? null : val('unP')); }catch(e){ Nucleo.janela.erro(e.message); } }}]);
+  });
+  document.querySelectorAll('#clEquips [data-uniren]').forEach(b => b.addEventListener('click', () => {
+    const u = unis.find(x => x.id === b.dataset.uniren);
+    abrirModal('Renomear a unidade', '<div class="campo"><label for="unN">Nome</label><input id="unN" type="text" maxlength="80" value="' + esc(u.nome) + '" autocomplete="off"></div>'
+      + '<p class="nota">O nome novo aparece nas listas e nos próximos relatórios. Os laudos já emitidos ficam como estão.</p>',
+      [{ label:'Cancelar', onClick: fecharModal },
+       { label:'Salvar', pri:true, onClick: async () => { try{ await salvar(u.id, val('unN'), null); }catch(e){ Nucleo.janela.erro(e.message); } }}]);
+  }));
+  document.querySelectorAll('#clEquips [data-uniexc]').forEach(b => b.addEventListener('click', () => _semDuploEnvio_(b, async () => {
+    const u = unis.find(x => x.id === b.dataset.uniexc);
+    if (!await confirmar('Excluir a unidade ' + u.nome + '?', '<p>Só dá para excluir a unidade sem nenhum equipamento. '
+        + 'Se ela está ligada ao TapWeb antigo, desfaça antes a ligação (TapWeb › TapWeb antigo).</p>', 'Excluir')) return;
+    try{
+      if (DEMO) throw new Error('Modo demonstração: nada é gravado.');
+      await rpc('tf_unidade_excluir', { p_id: u.id });
+      toast('Unidade excluída.','ok'); recarregarEquips(cli);
+    }catch(e){ toast(e.message,'err'); }
+  })));
 }
 
 let D_CLI = null, D_CT = null, D_EQ = null;   // S206 (issue 158): sem os dados de OS de exemplo do Manager (D_IT, D_PR)

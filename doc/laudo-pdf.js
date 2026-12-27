@@ -11,6 +11,7 @@
  * A conta da espessura mínima e da PMTA é a do motor (motor-calculo-nr13.js);
  * aqui ela só é ESCRITA com os números (a memória de cálculo do laudo).
  *
+ * S380 · issue 507 (27/12/2026): cliente com mais de uma unidade: a unidade do vaso ao lado do nome (capa, cabeçalho, objetivo e seção 4).
  * S353 · issue 437, parte 6 (23/12/2026): a lista da seção 11 sai de recsDoLaudo(d), a mesma que o portal do cliente recebe (recsPortal); o PDF é o mesmo.
  * S343b · S342 · issue 437, parte 3 (22/12/2026): o quadro do QR "Conferir este laudo" (opc.conferir) depois da assinatura do PLH.
  * S193 · S297 · issue 344, parte 3 (07/12/2026): o nome, o contato e o site do rodapé (o "emissora") vêm do empresa.js v2,
@@ -56,6 +57,11 @@
 // S268 · issue 309 (Bruno, 02/12): a mesma logo em branco (fundo transparente), para a faixa azul-escura do rodapé do laudo
 // S263 · issue 295: o visual novo do relatório e do prontuário (o mesmo dos certificados do S261)
 const AZN = '#1F5FA0', NAVY = '#12355B', CZN = '#4A5A70', LINN = '#C9D3E0', ZEBN = '#F2F6FB';
+/** S380 · issue 507 (ponto 6): o nome do cliente; no cliente com mais de uma unidade, com a unidade do vaso ao lado. */
+function nomeCli(e, curto) {
+  const n = (curto ? (e.nome_fantasia || e.razao_social) : (e.razao_social || e.nome_fantasia)) || '';
+  return n + (e.unidade ? (n ? ' ' : '') + '(' + (/^unidade\b/i.test(e.unidade) ? '' : 'unidade ') + e.unidade + ')' : '');
+}
 // S294 · VD6: a empresa que emite (nome, logos, selo, rodapé, procedimento) vem de doc/empresa.js, nunca daqui
 function EMP() { if (raiz.EmpresaDoc) return raiz.EmpresaDoc; try { if (typeof module !== 'undefined' && module.require) return module.require('./empresa.js'); } catch (e) {} return {}; }
 function imgEmp(src, o, alt) { return src ? Object.assign({ image: src }, o) : Object.assign({ text: alt || '' }, o, { bold: true }); }
@@ -490,7 +496,7 @@ function documentosAfericao(d, opc) {
         cel('Resultado', ok ? 'CONFORME' : 'NÃO CONFORME', ok ? VERDE : VERM, ok ? '#E8F5EC' : '#FDECEA')]] },
       layout: { hLineWidth: () => 0.8, vLineWidth: () => 0.8, hLineColor: () => LIN, vLineColor: () => LIN, paddingLeft: () => 10, paddingRight: () => 10, paddingTop: () => 4, paddingBottom: () => 4 } });
     // o solicitante e o instrumento, lado a lado
-    const solic = [linha('Cliente', emp.razao_social || emp.nome_fantasia), linha('Vaso de pressão', [V.tag, V.numero_tap ? 'Número TAP ' + V.numero_tap : null].filter(Boolean).join(' · '))];
+    const solic = [linha('Cliente', nomeCli(emp)), linha('Vaso de pressão', [V.tag, V.numero_tap ? 'Número TAP ' + V.numero_tap : null].filter(Boolean).join(' · '))];
     const instr = [linha(vv ? 'Válvula' : 'Manômetro', [TIPOS_ACESS[a.tipo] || a.tipo, a.tag, !vazio(a.marca) ? 'marca ' + a.marca : null,
         vv && !vazio(a.numero_serie) ? 'nº de série ' + a.numero_serie : null, a.conexao ? 'conexão ' + a.conexao : null].filter(Boolean).join(' · ')),   // S178 · issue 216
       linha(vv ? 'Unidade' : 'Escala de indicação', vv ? un : (f.faixa_fim != null ? fmt(f.faixa_ini || 0, 1) + ' a ' + fmt(f.faixa_fim, 1) + ' ' + un + (f.resolucao ? ' · resolução ' + fmt(f.resolucao, 2) : '') : '—'))];
@@ -936,7 +942,7 @@ function montar(d, opc) {
   const tipoCapa = PRT ? (XP.capa || 'RECONSTITUIÇÃO DE PRONTUÁRIO') : (M.capa_tipo || {})[I.tipo] || 'INSPEÇÃO';   // S166 · DP11 (quadro 8)
   const cidadeUF = [cidadeLaudo(emp.cidade), emp.uf].filter(Boolean).join(' – ');
   const capaCx = (r, v) => ({ stack: [{ text: r, style: 'capaRot' }, { text: v == null || v === '' ? '—' : String(v), style: 'capaVal' }] });
-  const capaLin = [['Cliente', emp.razao_social || emp.nome_fantasia], ['CNPJ', emp.cnpj],
+  const capaLin = [['Cliente', nomeCli(emp)], ['CNPJ', emp.cnpj],
     ['Local', [V.localizacao ? String(V.localizacao).replace(/[.\s]+$/, '') : null, cidadeUF].filter(x => !vazio(x)).join(' · ')],
     ['ART', (d.art || {}).numero]].filter(([, v]) => !vazio(v));
   const capa = [
@@ -977,7 +983,7 @@ function montar(d, opc) {
   sec('1', T.objetivo || 'OBJETIVO');
   // S178 · issue 228: a portaria da NR-13 num texto só ("nr13_portaria", nos Textos do laudo); o objetivo e a referência a citam por {{nr13}}
   const NR13 = { nr13: M.nr13_portaria || NR13_PORTARIA };
-  par(PRT ? txt(XP.objetivo, Object.assign({ tag: V.tag || '—', tap: numeroTap ? ', Número TAP ' + numeroTap : '', empresa: emp.razao_social || emp.nome_fantasia || '—', relatorio: relatorioP }, NR13)) : txt(M.objetivo, NR13));
+  par(PRT ? txt(XP.objetivo, Object.assign({ tag: V.tag || '—', tap: numeroTap ? ', Número TAP ' + numeroTap : '', empresa: nomeCli(emp) || '—', relatorio: relatorioP }, NR13)) : txt(M.objetivo, NR13));
   sec('2', T.referencias || 'REFERÊNCIAS'); lista((M.referencias || []).map(r => txt(r, NR13)));
   sec('3', T.abreviacoes || 'LISTA DE ABREVIAÇÕES'); lista(M.abreviacoes);
   // ── 4 · a empresa (S143 · item 78: ramo, CNAE e grau de risco do cadastro; linha vazia não sai) ──
@@ -986,6 +992,7 @@ function montar(d, opc) {
   const resp = emp.responsavel || null;
   tabelaRV([
     ['Razão social', emp.razao_social],
+    ...(emp.unidade ? [['Unidade', emp.unidade]] : []),
     ['CNPJ', emp.cnpj],
     ['Ramo de atividade', emp.ramo_atividade || emp.cnae_descricao],
     ['CNAE', emp.cnae],
@@ -1764,7 +1771,7 @@ function montar(d, opc) {
         logoCli ? { image: logoCli, fit: [104, 46], width: 110 } : imgEmp(EMP().logo, { fit: [104, 46], width: 110 }, EMP().marca || EMP().nome),
         { width: '*', alignment: 'center', margin: [0, 9, 0, 0], stack: [
           { text: (PRT ? 'Prontuário Nº ' + numeroP : 'Relatório nº ' + numero) + ' · TAG ' + (V.tag || '—'), style: 'cabNum' },
-          { text: [emp.nome_fantasia || emp.razao_social, 'ART: ' + ((d.art || {}).numero || '—'), numeroTap ? 'Número TAP ' + numeroTap : null, dataTopo].filter(x => !vazio(x)).join(' · '), style: 'cabTxt' }] },
+          { text: [nomeCli(emp, true), 'ART: ' + ((d.art || {}).numero || '—'), numeroTap ? 'Número TAP ' + numeroTap : null, dataTopo].filter(x => !vazio(x)).join(' · '), style: 'cabTxt' }] },
         { width: 'auto', margin: [0, 14, 0, 0], table: { body: [[{ text: 'Página ' + pag + ' de ' + total, style: 'cabPag', fillColor: NAVY, noWrap: true }]] },
           layout: { hLineWidth: () => 0, vLineWidth: () => 0, paddingLeft: () => 8, paddingRight: () => 8, paddingTop: () => 3, paddingBottom: () => 3 } }], columnGap: 10 },
         { canvas: [{ type: 'line', x1: 0, y1: 0, x2: 595.28 - 95, y2: 0, lineWidth: 1.5, lineColor: AZN }], margin: [0, 6, 0, 0] }]
