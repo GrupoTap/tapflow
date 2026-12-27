@@ -752,6 +752,9 @@ button.mini{padding:6px 12px;font-weight:600}
 .npAteLin{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:8px 0 0}
 .npAteLin label{font-size:13px} .npAteLin select,.npAteLin input{padding:7px 8px;font:inherit;border:1px solid var(--rule);border-radius:6px;background:var(--surface)}
 .npAteLin .btn{flex:1 1 220px}
+/* S382 · issue 512: a tabela e a última vez, só na tela do vendedor */
+.pInfo{font-size:12px;line-height:1.45;color:var(--ink-2);margin-top:4px;max-width:460px}
+.pInfo b{font-weight:600} .pInfo .reaj{color:var(--warn);font-weight:600}
 
 /* ── S389 · issue 513: as Recomendações em aberto (as três etiquetas de tipo com a mesma cor, por decisão) ── */
 .recCards{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-bottom:14px}
@@ -1199,6 +1202,7 @@ const SUPABASE_URL      = _CFG.SUPABASE_URL || '';
 const SUPABASE_ANON_KEY = _CFG.SUPABASE_ANON_KEY || '';
 const DEMO = !SUPABASE_URL || !SUPABASE_ANON_KEY;
 const APP_VERSION = 'CRM24';   // TapCRM 24 (S389, issue 513, 1ª de 2 rodadas): "Recomendações em aberto" (menu Comercial): o que os laudos recomendaram e o cliente ainda não deu baixa no portal, por cliente, por vaso e por assunto; "Não vamos ofertar"; os assuntos em Configurações.
+// const APP_VERSION = 'CRM23';   // TapCRM 23 (S382, issue 512): a linha da proposta nasce com o preço de tabela (Catálogo); ao lado, só para o vendedor, a última vez daquele serviço no cliente e o reajuste da tabela.
 // const APP_VERSION = 'CRM22';   // TapCRM 22 (S380, issue 507): cliente com várias unidades mostra a unidade ao lado da TAG na proposta, na carteira, nas renovações e no histórico do cliente.
 // const APP_VERSION = 'CRM21';   // TapCRM 21 (S381, issues 515, 516 e 511): "Renovações a abrir" (menu Comercial), o histórico do cliente na ficha do negócio e "Marcar o que vence até…" na proposta; banco 710
 // const APP_VERSION = 'CRM20';   // TapCRM 20 (S370, issue 492): propostas.js PR4 (a biblioteca do Word sai do nosso próprio site)
@@ -3424,6 +3428,7 @@ async function montarProposta(n, props){
   try{ equip = await rpc('tf_equipamentos_para_proposta', { p_cliente_id: n.cliente_id }); }
   catch(e){ equip = []; }
   _propEquip = equip || [];
+  await carregarPrecosProp(n);   // S382 · issue 512
 
   // ── ITEM 2 (S28): EDITAR A PROPOSTA ATUAL, EM VEZ DE REDIGITAR ─────────────
   // A montagem abria sempre vazia: dar 3% numa proposta de 10 linhas era
@@ -3604,13 +3609,18 @@ async function montarProposta(n, props){
           const outro = (k === 'int' ? INSP_EXT : INSP_INT) + tag;
           const ix = _propItens.findIndex(i => (i.equipamento_id || null) === eq
                        && norm(String(i.descricao||'')).trim() === norm(outro).trim());
-          if (ix >= 0){ _propItens[ix].descricao = amb; juntados++; return; }
+          if (ix >= 0){
+            // S382: preço de tabela que ninguém mexeu passa para o da inspeção completa; o digitado fica
+            const l = _propItens[ix], daTabela = l.preco_unitario == null || l.preco_unitario === precoTabela(l.descricao);
+            l.descricao = amb; if (daTabela) l.preco_unitario = precoTabela(amb);
+            juntados++; return;
+          }
         }
         if (jaTem(eq, amb)){ repetidos++; return; }
       }
       if (jaTem(c.dataset.eq, desc)){ repetidos++; return; }
       _propItens.push({ equipamento_id: c.dataset.eq, descricao: desc,
-        quantidade: 1, preco_unitario: null, desconto_pct: 0, e_servico: false });
+        quantidade: 1, preco_unitario: precoTabela(desc), desconto_pct: 0, e_servico: false });
       postos++;
     });
     if (repetidos) toast(repetidos + ' já estava(m) na proposta.','err');
@@ -3716,6 +3726,63 @@ async function montarProposta(n, props){
     ['npNum', 'npVal'].forEach(id => { const x = document.getElementById(id); if (x) x.addEventListener('input', guardarRascProp); });
   }
   pintarItensProposta();
+}
+
+// ════════════════════════════════════════════════════════════════════════════
+// S382 · issue 512 — O PREÇO DE TABELA E A ÚLTIMA VEZ (711, tf_crm_precos_proposta)
+// A linha nasce com o preço de TABELA de hoje (Catálogo), nunca com o negociado. O que aparece embaixo do nome é só para
+// quem monta a proposta: não vai no "Como o cliente vê" nem no Word/PDF (eles leem só descrição, quantidade e preço).
+// ════════════════════════════════════════════════════════════════════════════
+let PRECOS_PROP = null, _catPorNome = new Map();
+const SERV_TABELA = { ambas:'Inspeção Interna e Externa', interna:'Inspeção Interna', externa:'Inspeção Externa', nr13:'Inspeção NR-13',
+                      manometro:'Calibração de Manômetro', valvula:'Calibração de Válvula' };
+/** A mesma conta de tf__crm_chave_preco (711): o serviço por vaso pela chave; o resto pelo texto inteiro. */
+function chavePreco(desc){
+  const x = norm(String(desc || '')).replace(/\s+/g, ' ').trim(), ini = x.split(' — ')[0];
+  const k = Object.keys(SERV_TABELA).find(s => norm(SERV_TABELA[s]) === ini);
+  return k || 'd:' + x;
+}
+async function carregarPrecosProp(n){
+  PRECOS_PROP = null; _catalogoCache = null; _catPorNome = new Map();
+  if (!podeEditarPropostaNeg()) return;
+  try{
+    const [p, cat] = await Promise.all([
+      DEMO ? { servicos: { ambas:{ codigo:'SRV-0101', preco:1080 }, valvula:{ codigo:'SRV-0102', preco:180 } }, ultimas: [] }
+           : rpc('tf_crm_precos_proposta', { p_negocio_id: n.id }), catalogoParaEscolha()]);
+    PRECOS_PROP = p;
+    // o nome que dois itens do Catálogo têm não diz qual é o preço
+    (cat || []).forEach(c => { const k = chavePreco(c.descricao); _catPorNome.set(k, _catPorNome.has(k) ? null : c); });
+  }catch(e){ toast('Os preços de tabela não vieram: ' + e.message, 'err'); }
+}
+/** O preço de tabela de hoje da linha, ou null quando o Catálogo não diz. */
+function precoTabela(desc){
+  if (!PRECOS_PROP) return null;
+  const k = chavePreco(desc);
+  const v = k.startsWith('d:') ? (_catPorNome.get(k) || {}).preco_referencia : ((PRECOS_PROP.servicos || {})[k] || {}).preco;
+  return Number(v) > 0 ? Number(v) : null;
+}
+function htmlPrecoInfo(i){
+  if (!PRECOS_PROP) return '';
+  const k = chavePreco(i.descricao), tab = precoTabela(i.descricao), us = (PRECOS_PROP.ultimas || []).filter(u => u.chave === k);
+  const mesmo = i.equipamento_id && us.find(u => u.eq === i.equipamento_id), u = mesmo || us.find(x => !x.eq);
+  const partes = [];
+  if (tab != null) partes.push('Tabela de hoje: <b>' + BRL(tab) + '</b>');
+  if (u){
+    const ref = Number(u.tabela) || Number(u.cheio) || 0, f = Number(u.fechado) || 0;
+    const pct = ref > 0 && f < ref ? (1 - f / ref) * 100 : 0;
+    partes.push('Última vez' + (i.equipamento_id && !mesmo ? ' (em outro vaso)' : '') + ', em ' + esc(dataBR(u.dia)) + ' (proposta ' + esc(u.numero) + '): '
+      + (Number(u.tabela) ? 'tabela ' + BRL(u.tabela) + ', ' : pct ? 'preço ' + BRL(u.cheio) + ', ' : '')
+      + 'fechou a <b>' + BRL(f) + '</b>' + (pct >= 0.05 ? ' (' + pct.toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + '% de desconto)' : ''));
+    if (u.era && tab != null) partes.push('<span class="reaj">Tabela reajustada em ' + esc(dataBR(u.desde)) + ': era ' + BRL(u.era) + ', hoje ' + BRL(tab) + '</span>');
+  }
+  return partes.length ? '<div class="pInfo" title="Só você vê: não sai no documento">' + partes.join('<br>') + '</div>' : '';
+}
+/** Os serviços por vaso que o Catálogo ainda não diz quanto custam. */
+function htmlSemTabela(){
+  if (!PRECOS_PROP) return '';
+  const faltam = [...new Set(_propItens.map(i => chavePreco(i.descricao)))].filter(k => SERV_TABELA[k] && !(Number(((PRECOS_PROP.servicos || {})[k] || {}).preco) > 0));
+  return faltam.length ? '<p class="nota" id="npSemTab">Sem preço de tabela: <b>' + faltam.map(k => esc(SERV_TABELA[k])).join(', ')
+    + '</b>. Em Cadastros › Catálogo, abra o item desse serviço, ponha o preço e escolha em "Preço de tabela na proposta".</p>' : '';
 }
 
 let _catalogoCache = null;
@@ -3836,7 +3903,8 @@ function pintarItensProposta(){
         + '<td>' + (ro ? esc(i.descricao)
             : '<input class="mini" style="width:100%;min-width:220px" type="text" maxlength="300" data-nome="'
               + k + '" value="' + esc(i.descricao) + '" aria-label="Nome do item">')
-        +   (i.equipamento_id ? '' : ' <span class="mini">digitado</span>') + '</td>'
+        +   (i.equipamento_id ? '' : ' <span class="mini">digitado</span>')
+        +   (ro ? '' : htmlPrecoInfo(i)) + '</td>'
         // ── ITEM 3 (S31): a quantidade vira campo ────────────────────────
         // O documento diz que QTD "ficou travada quando os outros foram
         // liberados". Não é o caso: ela NUNCA foi campo nesta tabela, nem em
@@ -3868,7 +3936,7 @@ function pintarItensProposta(){
           + '<button class="btn mini" type="button" data-tira="' + k + '">tirar</button>') + '</td>'
         + '</tr>').join('')
     + '</tbody></table></div>'
-    + (ro ? '' : htmlParesInspecao())
+    + (ro ? '' : htmlSemTabela() + htmlParesInspecao())
     + (ro ? '<p class="nota">Só leitura: quem monta proposta é o comercial, compras ou o técnico administrativo.</p>' : '')
     + '<p class="nota" style="text-align:right;font-size:14px">'
     +   (descontado > 0 ? '<span style="color:var(--ink-3)">Sem desconto: ' + BRL(bruto)
@@ -3974,14 +4042,17 @@ function juntarParInspecao(ch){
   const a = _propItens[p.int], b = _propItens[p.ext];
   const bruto = [a, b].reduce((s, i) => s + (Number(i.preco_unitario) || 0) * (Number(i.quantidade) || 0), 0);
   const tot = totalItem(a) + totalItem(b);
+  // S382: as duas ainda no preço de tabela, sem desconto: a linha única nasce com a tabela da inspeção completa
+  const pura = i => !Number(i.desconto_pct) && (i.preco_unitario == null || i.preco_unitario === precoTabela(i.descricao));
+  const tabAmb = pura(a) && pura(b) ? precoTabela(INSP_AMB + p.tag) : null;
   const novo = { equipamento_id: a.equipamento_id, descricao: INSP_AMB + p.tag, quantidade: 1,
-    preco_unitario: bruto > 0 ? Math.round(bruto * 100) / 100 : null,
-    desconto_pct: bruto > 0 ? Math.round((1 - tot / bruto) * 1e6) / 1e4 : 0,
+    preco_unitario: tabAmb != null ? tabAmb : bruto > 0 ? Math.round(bruto * 100) / 100 : null,
+    desconto_pct: tabAmb == null && bruto > 0 ? Math.round((1 - tot / bruto) * 1e6) / 1e4 : 0,
     custo_unitario: a.custo_unitario ?? null, e_servico: !!a.e_servico };
   const primeiro = Math.min(p.int, p.ext), segundo = Math.max(p.int, p.ext);
   _propItens.splice(segundo, 1);
   _propItens.splice(primeiro, 1, novo);
-  toast(p.tag + ': Interna e Externa numa linha só, com o mesmo total. Confira o preço.', 'ok');
+  toast(p.tag + ': Interna e Externa numa linha só, ' + (tabAmb != null ? 'com o preço de tabela' : 'com o mesmo total') + '. Confira o preço.', 'ok');
 }
 
 async function virarCliente(n, confirmado){
