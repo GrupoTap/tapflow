@@ -145,7 +145,8 @@ input[type=checkbox],input[type=radio]{width:18px;height:18px;accent-color:var(-
 </div>
 <script>
 'use strict';
-const APP_VERSION = 'W12';   // W12 (S377, issue 437 parte 5): na aba Documentação, as fichas dos outros serviços (tubulação, mangueiras, tanques…) e a logo do cliente
+const APP_VERSION = 'W13';   // W13 (S378, issue 506): na aba TapWeb antigo, os vasos desativados, condenados e fora da NR-13 do TapHub também aparecem para ligar, com a situação dos dois lados
+// const APP_VERSION = 'W12';   // W12 (S377, issue 437 parte 5): na aba Documentação, as fichas dos outros serviços (tubulação, mangueiras, tanques…) e a logo do cliente
 // const APP_VERSION = 'W11';   // W11 (S371, issue 437 parte 6, RS10): no acesso de cada pessoa, Recomendações, Registro e Relatório como itens de "O que vê", o nível (só ver, dar baixa e anotar, ou aprovar) e o histórico das mudanças
 // const APP_VERSION = 'W10';   // W10 (S370, issue 495): o texto do acesso diz que quem vê só alguns setores vê a Localização dos vasos deles (Bruno, 24/12)
 // const APP_VERSION = 'W9';   // W9 (S369, issues 490 e 491): na aba TapWeb antigo, as pessoas que a importação trouxe e esperam o sim do administrador (pessoa nova, senha trocada, acesso a mais)
@@ -1109,6 +1110,9 @@ async function telaAntigoCliente(minha){
   if ($('anDesNova')) $('anDesNova').addEventListener('click', () => desfazerCliente($('anDesNova'), id, c.nome));
 }
 const numsVaso = x => [x.numero_tap && 'TAP ' + x.numero_tap, x.numero_serie && 'série ' + x.numero_serie].filter(Boolean).join(' · ') || 'sem TAP nem série';
+// W13: o TapHub diz 'fora' e o portal 'fora_nr13'; o que está em uso não leva selo
+const SIT_FORA = { desativado:'Desativado', condenado:'Condenado', fora:'Fora da NR-13', fora_nr13:'Fora da NR-13' };
+const sitTxt = x => SIT_FORA[x.situacao] || '', sitVaso = x => sitTxt(x) ? ' <span class="selo">' + sitTxt(x) + '</span>' : '';
 async function telaAntigoVasos(minha, titulo, l){
   const r = await ponte({ acao:'ligacao_vasos', cliente:AN.cliente }); if (minha !== vez) return;
   const velho = id => r.antigos.find(a => a.id === id);
@@ -1123,8 +1127,8 @@ async function telaAntigoVasos(minha, titulo, l){
     + (sem.length && livres.length ? '<button type="button" class="btn" id="anSem">' + plural(sem.length, 'sem parecido não estava lá', 'sem parecido não estavam lá') + '</button>' : '') + '</div></div>'
     + (!L.length ? '<p class="vazio">Este cliente não tem vaso cadastrado no TapHub.</p>' : '<table><thead><tr><th scope="col">Vaso no TapHub</th><th scope="col">No TapWeb antigo</th><th scope="col">Situação</th><th scope="col">Ação</th></tr></thead><tbody>'
       + L.map(x => { const v = x.v, s = S[x.ordem], a = x.lig || (x.prov && velho(x.prov.id));
-        return '<tr data-vlig="' + esc(v.hub_id) + '"><th scope="row">' + esc(v.tag) + '<div class="peq suave">' + esc([v.nome, numsVaso(v)].filter(Boolean).join(' · ')) + '</div></th><td data-r="No TapWeb antigo">'
-          + (a ? esc(a.tag) + '<div class="peq suave">' + esc([a.nome, numsVaso(a), a.setor].filter(Boolean).join(' · ')) + '</div>' : x.novo ? '<span class="suave">não estava lá</span>'
+        return '<tr data-vlig="' + esc(v.hub_id) + '"><th scope="row">' + esc(v.tag) + sitVaso(v) + '<div class="peq suave">' + esc([v.nome, numsVaso(v)].filter(Boolean).join(' · ')) + '</div></th><td data-r="No TapWeb antigo">'
+          + (a ? esc(a.tag) + sitVaso(a) + '<div class="peq suave">' + esc([a.nome, numsVaso(a), a.setor].filter(Boolean).join(' · ')) + '</div>' : x.novo ? '<span class="suave">não estava lá</span>'
             : x.sug.length ? x.sug.map(y => { const o = velho(y.id) || {}; return esc(o.tag) + ' <span class="peq suave">(' + esc(y.motivo) + ')</span>'; }).join('<br>') : '<span class="suave">—</span>') + '</td>'
           + '<td><span class="selo ' + (x.novo ? '' : s[1]) + '">' + (x.novo ? 'Vaso novo' : s[0]) + '</span>' + (x.prov ? '<div class="peq suave">' + esc(x.prov.motivo) + '</div>' : '') + '</td><td><div class="acoes">'
           + (x.ordem === 3 ? '<button type="button" class="btn" data-vdes="' + esc(v.hub_id) + '">Desfazer</button>' : '<button type="button" class="btn" data-vcon="' + esc(v.hub_id) + '">Conferir</button>') + '</div></td></tr>'; }).join('') + '</tbody></table>') + '</div>'
@@ -1145,9 +1149,9 @@ async function telaAntigoVasos(minha, titulo, l){
 function janelaVasoAntigo(x, r, gravar){
   const livres = r.antigos.filter(a => !a.hub_id), mot = {}; x.sug.forEach(s => { mot[s.id] = s; });
   const ops = livres.filter(a => mot[a.id]).concat(livres.filter(a => !mot[a.id]));
-  Nucleo.janela.abrir('Conferir ' + x.v.tag, '<div class="form"><p style="margin:0"><b>' + esc(x.v.tag) + '</b> · ' + esc([x.v.nome, numsVaso(x.v)].filter(Boolean).join(' · ')) + '</p>'
+  Nucleo.janela.abrir('Conferir ' + x.v.tag, '<div class="form"><p style="margin:0"><b>' + esc(x.v.tag) + '</b> · ' + esc([x.v.nome, numsVaso(x.v), sitTxt(x.v)].filter(Boolean).join(' · ')) + '</p>'
     + '<label class="c" for="anVaso">Qual é ele no TapWeb antigo?</label><select id="anVaso"><option value="">Escolha…</option><option value="nao">Não estava no TapWeb antigo</option>'
-    + ops.map(a => '<option value="' + esc(a.id) + '">' + esc(a.tag + ' · ' + numsVaso(a) + (a.aqui ? '' : ' · ' + a.unidade) + (mot[a.id] ? ' (' + mot[a.id].motivo + ')' : '')) + '</option>').join('') + '</select>' + campoMotivo + '</div>',
+    + ops.map(a => '<option value="' + esc(a.id) + '">' + esc(a.tag + ' · ' + numsVaso(a) + (sitTxt(a) ? ' · ' + sitTxt(a).toLowerCase() : '') + (a.aqui ? '' : ' · ' + a.unidade) + (mot[a.id] ? ' (' + mot[a.id].motivo + ')' : '')) + '</option>').join('') + '</select>' + campoMotivo + '</div>',
     [{ label:'Cancelar', onClick:() => Nucleo.janela.fechar() }, { label:'Salvar', pri:true, onClick: async () => {
       const e = $('anVaso').value; if (!e){ Nucleo.janela.erro('Escolha o vaso ou "Não estava no TapWeb antigo".'); return; }
       try{ await gravar([{ vaso:x.v.hub_id, id:e === 'nao' ? null : e, motivo:$('anMot').value.trim() }]); }catch(err){ Nucleo.janela.erro(erroDe(err)); return; }
