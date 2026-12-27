@@ -116,7 +116,7 @@ tr.lin:hover td{background:var(--surface-2)}
 .alerta ul{margin:4px 0 0;padding-left:20px}
 label.f{display:block;font-size:12.5px;font-weight:600;color:var(--ink-2);margin-top:10px}
 label.f small{font-weight:400;color:var(--ink-3)}
-select.recPortal{min-width:150px;margin:0;padding:5px 6px;font-size:13px}.recPortalTd{min-width:150px}
+select.recPortal{min-width:150px;margin:0;padding:5px 6px;font-size:13px}.recPortalTd{min-width:150px}input.recItem{display:block;width:100%;min-width:150px;box-sizing:border-box;margin:4px 0 0;padding:5px 6px;font-size:13px}select.recPortal.so-pdf + input.recItem{display:none}
 input.t,select.t,textarea.t{display:block;width:100%;margin-top:3px;padding:8px 10px;border:1px solid var(--rule);border-radius:5px;background:#fff;font-size:14.5px}
 textarea.t{min-height:60px;resize:vertical}
 .g2{display:grid;grid-template-columns:1fr 1fr;gap:0 12px}
@@ -282,7 +282,8 @@ table.afLeit input{width:72px} table.afLeit td,table.afLeit th{padding:3px 6px;t
 
 <script>
 'use strict';
-const VERSAO = 'TapDoc E116';   // S372 · issue 472: vaso de cliente do portal, sem o link do TapWeb antigo, sai com o QR da ficha no portal novo (placa-pdf.js P6, banco 229)
+const VERSAO = 'TapDoc E118';   // S388 · issue 518: o item da norma de cada recomendação que vai para o portal do cliente, sugerido pelo texto e confirmado pelo PLH junto com o tipo (banco 233)
+// const VERSAO = 'TapDoc E116';   // S372 · issue 472: vaso de cliente do portal, sem o link do TapWeb antigo, sai com o QR da ficha no portal novo (placa-pdf.js P6, banco 229)
 // const VERSAO = 'TapDoc E115';   // S370 · issues 492 (o leitor de PDF sai do nosso próprio site, nucleo/vendor) e 497 (documentos-pdf.js D20: a data que falta é a de Brasília)
 // const VERSAO = 'TapDoc E114';   // S355 · issue 462: "Ver o rascunho do laudo" na revisão · issue 463: os pontos de trás na linha da borda (mapa-3d M5) · issue 461: as recomendações prontas de acessórios (R12 a R24) na revisão, em dois grupos (recomendacoes.js RC2, banco 498)
 // const VERSAO = 'TapDoc E113';   // S353 · issue 437, parte 6 (Bruno, 23/12): o PLH confirma o tipo de cada recomendação que vai para o portal do cliente (banco 497), na aprovação da revisão ou na aba Laudo
@@ -4132,7 +4133,7 @@ async function telaRevisao(id, manter){
   REV.afs = afs; REV.M = M;
   REV_TEXTOS = TX; REV_PRONTOS = TX.prontos || null;
   REV.pasta = pasta; REV.pront = pront; REV.qr = qr;
-  REV.recPortal = RT; REV.recTipos = (antAgora && antAgora.recTipos) || {};   // E113
+  REV.recPortal = RT; REV.recTipos = (antAgora && antAgora.recTipos) || {}; REV.recItens = (antAgora && antAgora.recItens) || {};   // E113 · E118
   REV.cald = CD ? CD.c : null; REV.caldMat = CD ? CD.L : []; REV.caldEsc = (antAgora && antAgora.caldEsc) || {};   // E96 · a escolha do PLH digitada fica ao gravar
   if (desenqDe(id)) return pintarDesenqVer();   // E67 · issue 245, parte 1a: só o que o celular coletou (a conferência é a parte 1b)
   if (soAfer(id)) return pintarAfericaoConf();   // E59 · issue 242 (AF3, P3)
@@ -4827,7 +4828,31 @@ function recPortalSug(x){
   if (/^(regra|acessorio|cald):/.test(k) || x.tipo === 'seguranca' || /NR.?13|v[áa]lvula|man[ôo]metro/i.test(txt)) return 'normativa';
   return 'boa_pratica';
 }
-const recPortalSel = (chave, val) => '<select class="t recPortal" data-rctipo="' + esc(chave) + '" aria-label="Tipo no portal do cliente">'
+// ── E118 · S388 · issue 518: o item da norma que a recomendação atende (o "Item Normativo" do Plano de Ação). O PLH confirma junto com o tipo; não sai no PDF ──
+/** Os itens que o próprio texto cita: 'NR-13 13.5.4.9 e 13.5.1.2 "a"'. */
+function recItemDoTexto(txt){
+  const al = '["“”\']?([a-z])["“”\']?', achou = [];
+  for (const m of txt.matchAll(/(?<![\d.])(\d{1,2})(?:\.\d{1,2}){2,}(?![\d])/g)){
+    if (+m[1] < 1 || +m[1] > 38) continue;   // só número de norma regulamentadora
+    const a = txt.slice(0, m.index).match(new RegExp('al[íi]nea\\s+' + al + '\\s+d[oa]\\s+(?:sub)?item\\s+$', 'i')) || txt.slice(m.index + m[0].length).match(new RegExp('^,?\\s*al[íi]nea\\s+' + al + '(?![a-zà-ú])', 'i'));
+    const it = { nr:'NR-' + m[1], item:m[0] + (a ? ' "' + a[1].toLowerCase() + '"' : '') };
+    if (!achou.some(y => y.item === it.item)) achou.push(it);
+  }
+  return achou.map((x, i) => (i ? ' e ' : '') + (i && achou[i - 1].nr === x.nr ? '' : x.nr + ' ') + x.item).join('').slice(0, 120);
+}
+/** A sugestão: o que o texto cita; sem citação, o do acessório (vaso 13.5.1.2, caldeira 13.4.1.2; calibrar, 13.3.6). Só ajuda, quem decide é o PLH. */
+function recItemSug(x, cald){
+  const txt = String(x.texto || ''), do_texto = recItemDoTexto(txt); if (do_texto) return do_texto;
+  const ac = /man[ôo]metro|manovacu[ôo]metro/i.test(txt) ? (cald ? 'b' : 'd') : /quebra.?v[áa]cuo/i.test(txt) ? (cald ? '' : 'b') : /v[áa]lvulas? de (seguran[çc]a|al[íi]vio)/i.test(txt) ? 'a' : '';
+  if (!ac) return '';
+  if (/calibra|aferi/i.test(txt) && !/substitu|troca|instala/i.test(txt)) return 'NR-13 13.3.6';
+  return /substitu|troca|instala|reajusta/i.test(txt) ? 'NR-13 ' + (cald ? '13.4.1.2' : '13.5.1.2') + ' "' + ac + '"' : '';
+}
+const recItemInp = (chave, val) => '<input class="t recItem" data-rcitem="' + esc(chave) + '" maxlength="120" value="' + esc(val) + '" placeholder="Item da norma (se houver)" aria-label="Item da norma no portal do cliente">';
+/** Os itens para gravar: a "Só no PDF" não leva; vazio = o PLH viu e não há item. */
+const recItensDe = (tipos, de) => { const o = {}; Object.keys(tipos).forEach(k => { if (tipos[k] !== 'so_pdf') o[k] = String(de(k) || '').trim(); }); return o; };
+const recItensResumo = itens => { const n = Object.values(itens).filter(Boolean).length; return n ? n + ' com o item da norma' : ''; };
+const recPortalSel = (chave, val) => '<select class="t recPortal' + (val === 'so_pdf' ? ' so-pdf' : '') + '" data-rctipo="' + esc(chave) + '" aria-label="Tipo no portal do cliente">'
   + REC_PORTAL.map(x => '<option value="' + x[0] + '"' + (x[0] === val ? ' selected' : '') + '>' + x[1] + '</option>').join('') + '</select>';
 const recPortalResumo = tipos => { const V = Object.values(tipos); return REC_PORTAL.map(x => [V.filter(y => y === x[0]).length, x]).filter(x => x[0])
   .map(([n, x]) => n + ' ' + (n === 1 && x[0] !== 'so_pdf' ? x[1].toLowerCase() : x[2])).join(', ') || 'nenhuma'; };
@@ -4837,19 +4862,25 @@ function revRecTipos(){
   if (!REV.cald) revRecLista().filter(x => x.marcada && !(x.fixa && !x.editada)).forEach(x => { out[x.chave] = a[x.chave] || g[x.chave] || recPortalSug(x); });
   return out;
 }
+/** E118: o item de cada uma: o digitado agora, o já confirmado ou a sugestão. */
+function revRecItens(){
+  const g = (REV.recPortal || {}).itens || {}, a = REV.recItens || {}, L = {};
+  if (!REV.cald) revRecLista().forEach(x => { L[x.chave] = x; });
+  return k => a[k] != null ? a[k] : g[k] != null ? g[k] : L[k] ? recItemSug(L[k]) : '';
+}
 const ORIG_REC = { fixa:'da norma', regra:'da resposta', pronta:'pronta', livre:'escrita aqui' };
 function revRecListaHtml(pode, plhAprova){
-  const L = revRecLista(), n = L.filter(x => x.marcada).length, tp = revRecTipos();
+  const L = revRecLista(), n = L.filter(x => x.marcada).length, tp = revRecTipos(), it = revRecItens();
   return '<h3 style="margin-top:14px">O que vai no laudo · seção 11 (' + n + ')</h3><p class="muted" style="margin:0 0 4px">Desmarque o que não vale para este vaso. "Editar" muda o texto só neste laudo. '
     + 'As prontas se marcam em "Textos prontos"; as escritas aqui, na lista de baixo. Toda recomendação começa com "Que…".</p>'
     + (REV.cald ? '<p class="muted" style="margin:0 0 4px">O tipo de cada uma no portal do cliente se confirma na aba Laudo.</p>'
-      : '<p class="muted" style="margin:0 0 4px"><b>No portal:</b> o tipo que o cliente vê no portal dele. O sistema sugere e o PLH confirma ao aprovar; "Só no PDF" não vai para o portal.</p>')
+      : '<p class="muted" style="margin:0 0 4px"><b>No portal:</b> o tipo que o cliente vê no portal dele. O sistema sugere e o PLH confirma ao aprovar; "Só no PDF" não vai para o portal. Embaixo do tipo, o item da norma que ela atende (ex.: NR-13 13.5.1.3); em branco se não houver.</p>')
     + '<table id="revRecLista"><tr><th></th><th>Recomendação</th><th>Origem</th>' + (REV.cald ? '' : '<th>No portal</th>') + '<th></th></tr>'
     + L.map(x => '<tr data-rc="' + esc(x.chave) + '"' + (x.marcada ? '' : ' style="opacity:.6"') + '><td style="width:30px">'
       + (x.origem === 'fixa' || x.origem === 'regra' ? '<input type="checkbox" data-rcfora="' + esc(x.chave) + '"' + (x.marcada ? ' checked' : '') + (pode ? '' : ' disabled') + ' title="vai no laudo">' : '✓')
       + '</td><td>' + (x.marcada ? esc(x.texto) : '<s>' + esc(x.texto) + '</s>') + (x.editada ? ' <span class="chip s-em_conferencia">editada</span>' : '') + '</td><td class="muted">' + (TIPO_REC[x.tipo] || x.tipo) + ' · ' + ORIG_REC[x.origem]
       + (x.prazo ? ' · até ' + dataBR(x.prazo) : '') + '</td>' + (REV.cald ? '' : '<td class="recPortalTd">' + (!x.marcada ? '—' : !tp[x.chave] ? '<span class="muted">frase da norma, só no PDF</span>'
-        : plhAprova ? recPortalSel(x.chave, tp[x.chave]) : '<span class="muted">' + recPortalRot(tp[x.chave]) + '</span>') + '</td>') + '<td>' + (pode && x.origem !== 'livre' ? '<button class="btn mini" data-rced="' + esc(x.chave) + '">Editar</button>' : '') + '</td></tr>').join('') + '</table>';
+        : plhAprova ? recPortalSel(x.chave, tp[x.chave]) + recItemInp(x.chave, it(x.chave)) : '<span class="muted">' + recPortalRot(tp[x.chave]) + (tp[x.chave] !== 'so_pdf' && it(x.chave) ? '<br>' + esc(it(x.chave)) : '') + '</span>') + '</td>') + '<td>' + (pode && x.origem !== 'livre' ? '<button class="btn mini" data-rced="' + esc(x.chave) + '">Editar</button>' : '') + '</td></tr>').join('') + '</table>';
 }
 // E34 · issue 20: toda recomendação começa com "Que…"
 const comecaComQue = t => /^Que[\s,]/.test(String(t || '').trim());   // E101 · issue 418: "Que, ao realizar…" também começa com "Que"
@@ -5941,7 +5972,8 @@ function ligarRevisao(){
   // E34 · issue 12: tirar, voltar e editar as recomendações da lista (só neste laudo; inspecoes.rec_ajustes)
   const ajAtual = () => { const a = R.inspecao.rec_ajustes || {}; return { fora:(a.fora || []).slice(), textos:Object.assign({}, a.textos || {}) }; };
   const gravarAj = a => rpc('tf_insp_rec_ajustes_gravar', { p_id:id, p_ajustes:a }).then(() => recarregar(), erro);
-  T.querySelectorAll('[data-rctipo]').forEach(s => s.addEventListener('change', () => { REV.recTipos[s.dataset.rctipo] = s.value; }));   // E113 · grava ao aprovar
+  T.querySelectorAll('[data-rctipo]').forEach(s => s.addEventListener('change', () => { REV.recTipos[s.dataset.rctipo] = s.value; s.classList.toggle('so-pdf', s.value === 'so_pdf'); }));   // E113 · grava ao aprovar
+  T.querySelectorAll('[data-rcitem]').forEach(s => s.addEventListener('input', () => { REV.recItens[s.dataset.rcitem] = s.value; }));   // E118
   T.querySelectorAll('[data-rcfora]').forEach(c => c.addEventListener('change', () => {
     const a = ajAtual(), k = c.dataset.rcfora; a.fora = a.fora.filter(x => x !== k).concat(c.checked ? [] : [k]); gravarAj(a);
   }));
@@ -6110,18 +6142,18 @@ function ligarRevisao(){
         + pops.map(c => '"' + esc(c.justificativa_operacao) + '"').join('; ') + '.'
         + (espera ? ' O texto novo ainda espera a sua aprovação em TapDoc › Textos do laudo ("PMTA abaixo da pressão de operação (issue 60)"): até lá, o laudo deste vaso não é emitido.' : '') + '</p>';
     }
-    const tipos = revRecTipos(), nPortal = Object.values(tipos).filter(x => x !== 'so_pdf').length;   // E113
+    const tipos = revRecTipos(), itens = recItensDe(tipos, revRecItens()), nPortal = Object.values(tipos).filter(x => x !== 'so_pdf').length;   // E113
     if (!await N.janela.confirmar('Aprovar e liberar', '<p>Grava o cálculo oficial (categoria ' + esc(r.categoria) + ') e libera a inspeção para o laudo.</p>'
       // E45 · issue 58: as duas datas, e se são as da norma ou as menores
       + '<p>Próxima inspeção externa: <b>' + dataBR(r.proxima_externa) + '</b> · interna: <b>' + (r.proxima_interna ? dataBR(r.proxima_interna) : '—') + '</b><br>'
       + (r.datas_pelo_plh ? '<b>Datas definidas pelo PLH</b> (mais curtas que as da NR-13). Motivo: ' + esc(r.justificativa_datas || '') : 'São as datas <b>da NR-13</b> (sem redução de prazo).') + '</p>'
       + popTxt
-      + '<p id="cfPortal">Recomendações no portal do cliente: <b>' + (nPortal ? esc(recPortalResumo(tipos)) : 'nenhuma') + '</b>. Os tipos ainda mudam depois, na aba Laudo.</p>'   // E113 · RS2
+      + '<p id="cfPortal">Recomendações no portal do cliente: <b>' + (nPortal ? esc(recPortalResumo(tipos)) : 'nenhuma') + '</b>' + (recItensResumo(itens) ? ' (' + recItensResumo(itens) + ')' : '') + '. Os tipos e os itens ainda mudam depois, na aba Laudo.</p>'   // E113 · RS2
       + (REV.pasta ? '<p>O cliente ' + (REV.pasta.valor ? '<b>já tem</b>' : '<b>ainda não tem</b>') + ' a pasta deste vaso: o Registro de Segurança sai '
           + (REV.pasta.valor ? 'só com a anotação' : 'em livro completo') + '. Depois de aprovar, isso não muda (só reabrindo).</p>' : '')   // E36 · DP8
       + (REV.pront ? '<p>Reconstituir o prontuário: <b>' + (REV.pront.valor ? 'sim' : 'não') + '</b>' + (REV.pront.valor ? ' — sai o Prontuário (Reconstituído), com número P, junto com o relatório'
           + (REV.pront.textos_prontuario ? '' : ' (depois que o PLH aprovar os textos dele)') : ' — o Prontuário não sai nesta inspeção') + '. Depois de aprovar, isso não muda (só reabrindo).</p>' : ''), 'Aprovar')) return;   // E37 · DP10: o PLH vê a marca
-    try{ await rpc('tf_insp_rec_tipos_gravar', { p_id:id, p_tipos:tipos }); await rpc('tf_insp_revisao_aprovar', { p_id:id, p_r:r }); U.toast('Aprovada e liberada.', 'ok'); location.hash = 'aba=rev'; }catch(e){ problemaRev(e); }
+    try{ await rpc('tf_insp_rec_tipos_gravar', { p_id:id, p_tipos:tipos, p_itens:itens }); await rpc('tf_insp_revisao_aprovar', { p_id:id, p_r:r }); U.toast('Aprovada e liberada.', 'ok'); location.hash = 'aba=rev'; }catch(e){ problemaRev(e); }
   }));
 }
 // E33 · issue 15: o erro que trava a revisão (do banco ou da conta) leva até a parte com problema, com o nome da tela no lugar do nome de sistema
@@ -7576,22 +7608,27 @@ async function ldRecsPintar(){
     L = gravada ? l.recomendacoes : LaudoPDF.recsPortal(l ? (await rpc('tf_laudo_ver', { p_laudo:l.id })).dados : LD.d);
   }catch(e){ if (vigente(vez) && $('ldRecs') === cx) falhou(e); return; }
   if (!vigente(vez) || $('ldRecs') !== cx) return;
-  const plh = (LD.d.eu || {}).plh, linhas = LD.d.recomendacoes || [], tipos = RT.tipos || {}, falta = !RT.em || L.some(x => !tipos[x.chave]);
+  const plh = (LD.d.eu || {}).plh, linhas = LD.d.recomendacoes || [], tipos = RT.tipos || {}, itens = RT.itens || {}, falta = !RT.em || L.some(x => !tipos[x.chave]);
   const de = x => tipos[x.chave] || recPortalSug(Object.assign({ tipo:(linhas.find(r => 'r:' + r.id === x.chave) || {}).tipo }, x));
+  const itemDe = x => itens[x.chave] != null ? itens[x.chave] : recItemSug(x, !!LD.d.caldeira);   // E118
+  const semItem = falta ? 0 : L.filter(x => tipos[x.chave] !== 'so_pdf' && itens[x.chave] == null && itemDe(x)).length;   // o tipo já confirmado, o item ainda só sugerido
   cx.innerHTML = '<div class="linha" style="justify-content:space-between"><b>Recomendações no portal do cliente (' + L.length + ')</b><span class="chip ' + (falta ? 's-em_conferencia' : 's-pronto') + '" id="ldRecsSit">'
     + (falta ? 'falta o PLH confirmar os tipos' : 'tipos confirmados') + '</span></div>'
-    + '<p class="muted" style="margin:4px 0 8px">' + (RT.em ? 'Confirmados por ' + esc(RT.por || '—') + ' em ' + quandoBR(RT.em) + '. ' : '') + 'As frases fixas da norma ficam só no PDF. O tipo não aparece no laudo: mudar aqui não muda o PDF.'
-    + (falta ? ' Sem a confirmação, os PDFs vão para o portal, mas as recomendações não.' : '') + '</p>'
-    + (L.length ? '<table class="cartoes"><tr><th>Recomendação</th><th>Prazo sugerido</th><th>Tipo no portal</th></tr>' + L.map(x => '<tr><td>' + esc(x.texto) + '</td><td data-r="Prazo sugerido">' + (x.prazo ? dataBR(x.prazo) : '—')
-      + '</td><td data-r="Tipo no portal" class="recPortalTd">' + (plh ? recPortalSel(x.chave, de(x)) : esc(recPortalRot(de(x))) + (tipos[x.chave] ? '' : ' <span class="muted">(sugestão)</span>')) + '</td></tr>').join('') + '</table>'
+    + '<p class="muted" style="margin:4px 0 8px">' + (RT.em ? 'Confirmados por ' + esc(RT.por || '—') + ' em ' + quandoBR(RT.em) + '. ' : '') + 'As frases fixas da norma ficam só no PDF. O tipo e o item da norma não aparecem no laudo: mudar aqui não muda o PDF.'
+    + (falta ? ' Sem a confirmação, os PDFs vão para o portal, mas as recomendações não.' : '') + (semItem ? ' <b id="ldRecsItem">O item da norma de ' + (semItem === 1 ? '1 recomendação' : semItem + ' recomendações') + ' ainda é só sugestão: ' + (plh ? 'confira e grave.' : 'falta o PLH confirmar.') + '</b>' : '') + '</p>'
+    + (L.length ? '<table class="cartoes"><tr><th>Recomendação</th><th>Prazo sugerido</th><th>Tipo e item da norma no portal</th></tr>' + L.map(x => '<tr><td>' + esc(x.texto) + '</td><td data-r="Prazo sugerido">' + (x.prazo ? dataBR(x.prazo) : '—')
+      + '</td><td data-r="Tipo e item da norma" class="recPortalTd">' + (plh ? recPortalSel(x.chave, de(x)) + recItemInp(x.chave, itemDe(x)) : esc(recPortalRot(de(x))) + (tipos[x.chave] ? '' : ' <span class="muted">(sugestão)</span>')
+        + (de(x) !== 'so_pdf' && itemDe(x) ? '<br>' + esc(itemDe(x)) + (itens[x.chave] != null ? '' : ' <span class="muted">(sugestão)</span>') : '')) + '</td></tr>').join('') + '</table>'
       : '<p class="muted">Este laudo só tem as frases da norma: nenhuma recomendação vai para o portal.</p>')
-    + (plh ? '<div class="linha" style="margin-top:8px"><button class="btn' + (falta ? ' pri' : '') + '" id="ldRecsGravar">' + (falta ? 'Confirmar os tipos' : 'Gravar a mudança') + '</button><span class="muted">O cliente vê depois que o escritório publicar no TapWeb.</span></div>' : '');
+    + (plh ? '<div class="linha" style="margin-top:8px"><button class="btn' + (falta || semItem ? ' pri' : '') + '" id="ldRecsGravar">' + (falta ? 'Confirmar os tipos' : 'Gravar a mudança') + '</button><span class="muted">O cliente vê depois que o escritório publicar no TapWeb.</span></div>' : '');
+  cx.querySelectorAll('[data-rctipo]').forEach(s => s.addEventListener('change', () => s.classList.toggle('so-pdf', s.value === 'so_pdf')));
   const b = $('ldRecsGravar'); if (b) b.addEventListener('click', () => U.semDuploEnvio(b, async () => {
     const novos = {}; cx.querySelectorAll('[data-rctipo]').forEach(s => { novos[s.dataset.rctipo] = s.value; });
+    const novosIt = recItensDe(novos, k => (Array.from(cx.querySelectorAll('[data-rcitem]')).find(s => s.dataset.rcitem === k) || {}).value);
     try{
       if (RT.laudo && !gravada){ await rpc('tf_laudo_recs_gravar', { p_laudo:RT.laudo.id, p_recs:L }); gravada = true; }
-      const r = await rpc('tf_insp_rec_tipos_gravar', { p_id:LD.id, p_tipos:novos });
-      U.toast(r.mudou ? 'Tipos gravados: ' + recPortalResumo(novos) + '.' : 'Nada mudou.', 'ok');
+      const r = await rpc('tf_insp_rec_tipos_gravar', { p_id:LD.id, p_tipos:novos, p_itens:novosIt });
+      U.toast(r.mudou ? 'Tipos gravados: ' + [recPortalResumo(novos), recItensResumo(novosIt)].filter(Boolean).join(' · ') + '.' : 'Nada mudou.', 'ok');
       if (vigente(vez)) await ldRecsPintar();
     }catch(e){ erro(e); }
   }));
