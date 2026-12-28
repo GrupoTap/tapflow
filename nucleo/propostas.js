@@ -1,5 +1,5 @@
 /* ============================================================================
- * nucleo/propostas.js — PR5 · as PROPOSTAS, comuns ao Manager (aba Proposta da OS)
+ * nucleo/propostas.js — PR6 · as PROPOSTAS, comuns ao Manager (aba Proposta da OS)
  * e ao TapCRM (crm/, ficha do negócio)
  * ----------------------------------------------------------------------------
  * Decisão do Bruno (C2, 03/11/2026): as propostas ficam num arquivo só, para
@@ -776,12 +776,39 @@ function htmlAnexoGerador(est, idChk){
 const anexoParaGerar = est => (est.modelo && est.modelo.tem_tabela && est.porAnexo !== false
   && est.anexo && !est.anexo.erro && (est.anexo.linhas || []).length) ? est.anexo : null;
 
-async function docxGerar({ bytes, valores, tabela, totalTexto, tirarLogoCliente, logoCliente, planos, anexo }){
+/* PR6 (S392, issue 513): as recomendações que a proposta atende, no lugar da chave «Anexo_Recomendações» (o modelo 34).
+   `r` = [{ item, vaso, texto, data }], já na ordem do papel. Só entra o que o cliente pode ver: nem custo, nem parceiro. */
+const CHAVE_RECS = 'Anexo_Recomendações';
+const RECS_COLS = [['item', 'Serviço', 2500], ['vaso', 'Equipamento', 1500], ['texto', 'Recomendação do relatório', 4300], ['data', 'Inspeção', 1200]];
+function _recsXml(r){
+  const cel = (t, w, o) => '<w:tc><w:tcPr><w:tcW w:w="' + w + '" w:type="dxa"/>'
+    + (o.fill ? '<w:shd w:val="clear" w:color="auto" w:fill="' + o.fill + '"/>' : '') + '<w:vAlign w:val="center"/></w:tcPr>'
+    + '<w:p><w:pPr><w:spacing w:before="40" w:after="40" w:line="240" w:lineRule="auto"/><w:ind w:left="0" w:right="0" w:firstLine="0"/><w:jc w:val="'
+    + (o.jc || 'left') + '"/></w:pPr><w:r><w:rPr>' + (o.b ? '<w:b/><w:bCs/>' : '') + '<w:sz w:val="18"/><w:szCs w:val="18"/></w:rPr>'
+    + '<w:t xml:space="preserve">' + _xmlEsc(t || '') + '</w:t></w:r></w:p></w:tc>';
+  const borda = ['top','left','bottom','right','insideH','insideV']
+    .map(k => '<w:' + k + ' w:val="single" w:sz="4" w:space="0" w:color="808080"/>').join('');
+  return '<w:tbl><w:tblPr><w:tblW w:w="5000" w:type="pct"/><w:jc w:val="center"/><w:tblBorders>' + borda + '</w:tblBorders>'
+    + '<w:tblLayout w:type="fixed"/><w:tblCellMar><w:left w:w="80" w:type="dxa"/><w:right w:w="80" w:type="dxa"/></w:tblCellMar></w:tblPr>'
+    + '<w:tblGrid>' + RECS_COLS.map(c => '<w:gridCol w:w="' + c[2] + '"/>').join('') + '</w:tblGrid>'
+    + '<w:tr><w:trPr><w:cantSplit/><w:tblHeader/></w:trPr>' + RECS_COLS.map(c => cel(c[1], c[2], { b: true, fill: 'D9E2EC', jc: 'center' })).join('') + '</w:tr>'
+    + r.map(l => '<w:tr><w:trPr><w:cantSplit/></w:trPr>' + RECS_COLS.map(([k, , w]) => cel(l[k], w, { b: k === 'vaso', jc: k === 'vaso' || k === 'data' ? 'center' : 'left' })).join('') + '</w:tr>').join('')
+    + '</w:tbl><w:p/>';
+}
+/** Troca o parágrafo inteiro da chave pela tabela. Sem recomendação, a chave fica e sai em "ficaram sem valor". */
+function inserirRecs(xml, r){
+  const pos = xml.indexOf('«' + CHAVE_RECS + '»');
+  if (pos < 0 || !r || !r.length) return xml;
+  const ini = Math.max(xml.lastIndexOf('<w:p>', pos), xml.lastIndexOf('<w:p ', pos)), fim = xml.indexOf('</w:p>', pos) + 6;
+  return xml.slice(0, ini) + _recsXml(r) + xml.slice(fim);
+}
+
+async function docxGerar({ bytes, valores, tabela, totalTexto, tirarLogoCliente, logoCliente, planos, anexo, recs }){
   const JSZipLib = await carregarJSZip();
   const zip = await JSZipLib.loadAsync(bytes);
   const alvos = Object.keys(zip.files).filter(n => /^word\/.*\.xml$/.test(n) && !zip.files[n].dir);
   const faltaram = new Set();
-  let logosTiradas = 0, logosPostas = 0, planosEscritos = 0, anexoVasos = 0;
+  let logosTiradas = 0, logosPostas = 0, planosEscritos = 0, anexoVasos = 0, recsPostas = 0;
 
   for (const nome of alvos){
     let t = await zip.file(nome).async('string');
@@ -801,6 +828,10 @@ async function docxGerar({ bytes, valores, tabela, totalTexto, tirarLogoCliente,
       for (const k in valores){
         const tag = '«' + k + '»';
         if (t.indexOf(tag) !== -1){ t = t.split(tag).join(_xmlEsc(valores[k] ?? '')); mexeu = true; }
+      }
+      if (nome === 'word/document.xml'){
+        const comRecs = inserirRecs(t, recs);
+        if (comRecs !== t){ t = comRecs; recsPostas = recs.length; mexeu = true; }
       }
       // o que sobrou com « » é chave que ninguém preencheu
       for (const m of t.matchAll(/«([^«»]{1,60})»/g)) faltaram.add(m[1].trim());
@@ -843,7 +874,7 @@ async function docxGerar({ bytes, valores, tabela, totalTexto, tirarLogoCliente,
 
   const blob = await zip.generateAsync({ type:'blob',
     mimeType:'application/vnd.openxmlformats-officedocument.wordprocessingml.document' });
-  return { blob, faltaram: [...faltaram], logosTiradas, logosPostas, planosEscritos, anexoVasos };
+  return { blob, faltaram: [...faltaram], logosTiradas, logosPostas, planosEscritos, anexoVasos, recsPostas };
 }
 
 /** Espelho de `tf__proposta_rotulo`: v1 é o número puro; v2 é "Rev. 01". */
