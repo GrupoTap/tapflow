@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>TapFlow · S380</title>
+<title>TapFlow · S400</title>
 <meta name="theme-color" content="#1B6FA9">
 <!-- ── favicon ────────────────────────────────────────────────────────────────────────
      O "E" da Engetap DENTRO do arquivo, como data-URI. Por que embutido e não
@@ -1092,6 +1092,10 @@ button.mini{padding:6px 12px;font-weight:600}
   font-variant-numeric:tabular-nums;margin-top:2px}
 .totais .v.pos{color:var(--ok)} .totais .v.neg{color:var(--crit)}
 
+/* S400 · Saúde do processo: o nome que abre a lista ou a OS */
+.sdLink{font:inherit;font-weight:600;color:var(--accent);background:none;border:0;padding:0;cursor:pointer;text-align:left}
+.sdLink:hover{text-decoration:underline}
+
 /* ── cadastros ────────────────────────────────────── */
 
 .painel{background:var(--surface);border:1px solid var(--rule);border-radius:4px;
@@ -1622,6 +1626,8 @@ th.num .tfThFixo{text-align:right}
 <script src="../nucleo/documentos.js?v=D3"></script>
 <!-- S119 · CRM1 · C2: as propostas, comuns ao Manager e ao TapCRM (crm/). Mudou o ?v=? Troque no sw.js da raiz também. -->
 <script src="../nucleo/propostas.js?v=PR6"></script>
+<link rel="stylesheet" href="../nucleo/saude.css?v=SD1">
+<script src="../nucleo/saude.js?v=SD1"></script>
 </head>
 <body>
 
@@ -1727,7 +1733,7 @@ const SUPABASE_ANON_KEY = 'sb_publishable_W987XKBK3Oo2aQ7FJyq9_w_qWrSg_E4';   //
 // ordenação, listras/faixas, grupos por mês e menu "⋯"; Editar no Contas a
 // Receber e depois da baixa no Contas a Pagar; Relatórios com o mesmo
 // componente de período — precisa do 103_ajustes_s48.sql no banco.
-const APP_VERSION = 'S380';   // S380 (issue 507): cliente com várias unidades mostra o nome da unidade ao lado da TAG; no contrato, o vaso novo pede a unidade. S370: S370 (issue 492): a biblioteca de PDF sai do nosso próprio site (nucleo/vendor), não mais de um site de fora; propostas.js PR4
+const APP_VERSION = 'S400';   // S400 (issue 548): "Saúde do processo" (Operação), as réguas dela e o "Tempo esperado de cada tarefa" em Configurações. S380 (issue 507): cliente com várias unidades mostra o nome da unidade ao lado da TAG; no contrato, o vaso novo pede a unidade. S370: S370 (issue 492): a biblioteca de PDF sai do nosso próprio site (nucleo/vendor), não mais de um site de fora; propostas.js PR4
 // const APP_VERSION = 'S303';   // S303 (issue 356): na Agenda da equipe, a Semana mostra em cada célula a OS e a empresa (até 2, depois "+N"); a vista Dia diz o dia da semana junto da data
 // const APP_VERSION = 'S302';   // S302 (issue 355): o PDF da ART se anexa na ficha do contrato (Resumo › «Anexar o PDF da ART», «ver o PDF»); as visitas do contrato usam esse arquivo (banco 330)
 // const APP_VERSION = 'S295';   // S295 (issue 269 item 8): a medição do contrato mostra os itens a orçar (a sugestão do TapDoc: válvula ou manômetro reprovado), fora do valor, com "Tirar"; ao fechar vão ao negócio do TapCRM (banco 329)
@@ -7997,22 +8003,27 @@ async function pintarConfig(){
   // Endereço/estado antigo com abaCfg = 'perfis' cai em Usuários.
   // S134 (K3): ficam aqui só as abas do TapFlow; Usuários, Turno, Feriados, Google Drive, Exclusões e o
   // medidor do espaço foram para o TapHub (cadastros/); Planos e Serviços do negócio para o TapCRM.
-  if (!['tarefas','auto','alertas','docs'].includes(abaCfg)) abaCfg = 'tarefas';
+  if (!['tarefas','auto','alertas','docs','reguas','tempos'].includes(abaCfg)) abaCfg = 'tarefas';
   const abas = [['tarefas','Tarefas por perfil'],['auto','Responsáveis automáticos'],
-                ['alertas','Alertas do menu'],['docs','Documentos']];
+                ['alertas','Alertas do menu'],['docs','Documentos'],['reguas','Réguas da saúde']];
   const t = document.getElementById('cfgTabs');
-  abas.forEach(([id,rot]) => {
+  const aba = ([id,rot]) => {
     const b = document.createElement('button');
     b.className = 'fchip' + (abaCfg === id ? ' on' : '');
     b.textContent = rot;
     b.addEventListener('click', () => { abaCfg = id; pintarConfig(); });
     t.appendChild(b);
-  });
+  };
+  abas.forEach(aba);
+  // S400 (SP16): a aba só existe para a diretoria; o banco também recusa os outros
+  (DEMO ? Promise.resolve(true) : rpc('tf_diretoria', {})).then(d => { if (d === true && t.isConnected) aba(['tempos','Tempo esperado de cada tarefa']); }, () => {});
 
   if (abaCfg === 'tarefas')  return cfgTarefasPerfil();
   if (abaCfg === 'auto')     return cfgAutoDesig();   // S62
   if (abaCfg === 'docs')     return cfgDocumentos();
   if (abaCfg === 'alertas')  return cfgAlertas();
+  if (abaCfg === 'reguas')   return cfgReguasProc();     // S400
+  if (abaCfg === 'tempos')   return cfgTemposTarefa();   // S400
 }
 
 // ── S39 · ALERTAS DO MENU ───────────────────────────────────────────────────
@@ -9147,6 +9158,8 @@ const NAV = [
     { v:'todas', rot:'Todas as OS', ico:'lupa', mod:'os' },
     // S229 (issue 237 parte 4, FE11): só o escritório e o admin (sem indicador de funcionário em tela comum)
     { v:'fand', rot:'Fornecimento em andamento', ico:'forn', esc:true },
+    // S400 (issue 548): sem `mod` DE PROPÓSITO — o Bruno abriu a tela a toda a equipe, com os nomes (27/12/2026)
+    { v:'saude', rot:'Saúde do processo', ico:'saude' },
     { v:'cpr', rot:'Compras',    ico:'caixa', cont:'nCpr', mod:'compras' },
     { v:'ctr', rot:'Contratos',  ico:'pasta' },
     { v:'doc', rot:'Documentos', ico:'doc',                mod:'documentos' },
@@ -9201,6 +9214,7 @@ function navVisivel(){
 }
 
 const ICO = {
+  saude:'<path d="M2 12a6 6 0 0 1 12 0M8 12l3-4M2 14h12"/>',
   campo:'<path d="M2 13l4-9 4 5 2-3 3 7z"/><circle cx="12.5" cy="3.5" r="1.5"/>',
   gestao:'<rect x="2" y="3" width="4" height="10" rx="1"/><rect x="7" y="3" width="4" height="7" rx="1"/><rect x="12" y="3" width="2" height="12" rx="1"/>',
   funil:'<path d="M2 3h12l-4.5 5.5V14L6.5 12V8.5z"/>',
@@ -9268,7 +9282,7 @@ function montarNav(){
   filtrarNavArea();   // S87 · só o menu do módulo aberto
 }
 
-const ROTULO = { campo:'Equipes de Inspeção', adm:'Equipe Administrativa',
+const ROTULO = { saude:'Saúde do processo', campo:'Equipes de Inspeção', adm:'Equipe Administrativa',
   com:'Equipe Comercial', tec:'Equipe Técnico Administrativa', forn:'Fornecimento de Produtos',
   cpr:'Compras', age:'Agenda', ctr:'Contratos', doc:'Documentos', rel:'Relatórios', todas:'Todas as OS', fand:'Fornecimento em andamento',
   cad:'Clientes', dup:'Duplicados', cat:'Catálogo', cfg:'Configurações',
@@ -9419,6 +9433,7 @@ function irPara(v){
   if (v === 'age') return pintarAgenda();
   if (v === 'todas') return pintarTodasOS();   // S211 (113)
   if (v === 'fand') return pintarFornAndamento();   // S229 (237 parte 4)
+  if (v === 'saude') return pintarSaudeProc();   // S400 (548)
   if (v === 'cpr') return pintarCompras();
   if (v === 'ctr') return pintarContratos();
   if (v === 'doc') return pintarDocumentos();
@@ -11233,6 +11248,274 @@ async function todasAbrir(o){
   await abrirOSPorId(o.os_id);
   _abrirSoLeitura = false;
 }
+// ════════════════════════════════════════════════════════════════════════════
+// S400 · issue 548 (SP1 a SP16 do Bruno, 28/12/2026) — SAÚDE DO PROCESSO
+// ----------------------------------------------------------------------------
+// Nove sinais das OS que viram uma nota de 0 a 100, mais um que só informa. A conta, a cor e a nota são do banco (333 e 236);
+// o desenho é do nucleo/saude.js, comum à Saúde do comercial. Entrega no prazo, dias até o laudo, devolvidos e equipamentos usam
+// a conta e a meta do TapGestão. A tela é de TODA a equipe, com o quadro "Por pessoa" (escolha do Bruno, só desta tela).
+// O "Tempo esperado de cada tarefa" (Configurações) é só da diretoria, e quem tranca é o banco (tf_diretoria), não o menu.
+// ════════════════════════════════════════════════════════════════════════════
+const PROC_GRUPOS = [
+  ['Agenda', 'O serviço vendido está virando dia marcado?', ['agendar', 'sem_dia']],
+  ['Andamento', 'As OS estão andando?', ['prazo', 'vencidas', 'paradas']],
+  ['Laudo e entrega', 'O cliente recebe rápido e certo?', ['laudo', 'tapweb', 'devolvidos']],
+  ['Fechamento', 'O que entregamos virou nota?', ['sem_nota', 'equipamentos']],
+];
+const PROC_QUEM = [['todas', 'Todas'], ['insp', 'Inspeção'], ['forn', 'Fornecimento']];
+const PROC = { quem:'todas', dados:null, lista:'', tarefa:'', seq:0 };
+const procN = (n, casas) => n == null ? 'sem dado' : Number(n).toLocaleString('pt-BR', { maximumFractionDigits: casas == null ? 1 : casas });
+const procDias = n => n == null ? 'sem dado' : procN(n) + (Number(n) === 1 ? ' dia' : ' dias');
+const procQt = (n, um, varios) => procN(n) + ' ' + (Number(n) === 1 ? um : varios);
+
+/** Minutos de trabalho por extenso: até 8 h em horas e minutos; daí em diante em dias de trabalho (1 dia = 8 h). */
+function procTempo(m){
+  if (m == null) return '—';
+  m = Math.round(m);
+  if (m >= 480) return procDias(Math.round(m / 48) / 10);
+  const h = Math.floor(m / 60), r = m % 60;
+  return h ? h + ' h' + (r ? ' ' + r + ' min' : '') : r + ' min';
+}
+/** O contrário: "45", "45 min", "1 h 30", "1h30", "2 dias" → minutos; vazio → null; não entendi → NaN. */
+function procMinutos(t){
+  t = String(t || '').toLowerCase().replace(',', '.').trim();
+  if (!t) return null;
+  let m = /^(\d+(?:\.\d+)?)\s*(?:dias?|d)$/.exec(t);
+  if (m) return Math.round(m[1] * 480);
+  m = /^(\d+(?:\.\d+)?)\s*(?:horas?|h)$/.exec(t);
+  if (m) return Math.round(m[1] * 60);
+  m = /^(\d+)\s*(?:h|horas?|:)\s*(?:e\s*)?([0-5]?\d)\s*(?:min\w*|m)?$/.exec(t);
+  if (m) return m[1] * 60 + Number(m[2]);
+  m = /^(\d+)\s*(?:min\w*|m)?$/.exec(t);
+  return m ? Number(m[1]) : NaN;
+}
+
+/** Os textos de cada sinal, a partir do que o banco devolveu. */
+function procSinais(r){
+  const meta = (s, txt) => s.meta
+    ? { det:' · meta do TapGestão: ' + (s.meta.direcao === 'reduzir' ? 'até ' : 'pelo menos ') + txt(s.meta.meta), regra:'Régua do TapGestão: atenção até 10% longe da meta; alerta mais longe.' }
+    : { det:'', regra:'Sem meta no TapGestão para este ano: não entra na nota.' };
+  const pct = b => b.pct != null ? ' (' + procN(b.pct, 0) + '%)' : '';
+  const emOS = s => 'Atenção acima de ' + procN(s.regua.atencao) + '% das OS em andamento; alerta acima de ' + procN(s.regua.alerta) + '%.';
+  const emDias = s => 'Atenção acima de ' + procDias(s.regua.atencao) + '; alerta acima de ' + procN(s.regua.alerta) + '.';
+  const piloto = 'O TapDoc ainda está no piloto: este sinal começa a contar quando ele for ligado como oficial.';
+  const pc = v => procN(v) + '%';
+  const T = {
+    agendar: s => ({ nome:'Dias até marcar o serviço', valor:procDias(s.valor), detalhe:'Da abertura da OS até o serviço agendado · média de ' + procQt(s.base.n, 'OS', 'OS') + ' em 90 dias', regra:emDias(s), acao:'Ligue primeiro para os clientes das OS mais antigas.' }),
+    sem_dia: s => ({ nome:'OS sem dia marcado há mais de ' + procDias(s.regua.dias), valor:procN(s.valor), detalhe:'de ' + s.base.total + ' em andamento' + pct(s.base), regra:emOS(s), acao:'Marque o dia, ou anote por que o cliente ainda não pode.' }),
+    prazo: s => { const m = meta(s, pc), b = s.base; return { nome:'OS entregues no prazo', valor:s.valor == null ? 'sem dado' : pc(s.valor),
+      detalhe:(b.total ? b.n + ' de ' + b.total + ' concluídas em 90 dias' : 'Nenhuma OS com prazo foi concluída em 90 dias') + (b.abertas ? ' · ' + b.abertas + ' em aberto já ' + (b.abertas === 1 ? 'passou' : 'passaram') + ' do prazo' : '') + m.det, regra:m.regra, acao:'Comece pelas OS em aberto que já passaram do prazo.' }; },
+    vencidas: s => ({ nome:'Tarefas vencidas', valor:procN(s.valor), detalhe:'em ' + s.base.os + ' de ' + s.base.total + ' OS em andamento' + pct(s.base) + ' · o dia marcado passou e a tarefa não foi resolvida', regra:emOS(s), acao:'Conclua ou remarque: a Agenda só ajuda com o dia certo.' }),
+    paradas: s => ({ nome:'OS paradas há mais de ' + procDias(s.regua.dias), valor:procN(s.valor), detalhe:'de ' + s.base.total + ' em andamento' + pct(s.base) + ' · na mesma etapa, sem dia marcado e sem esperar o fornecedor', regra:emOS(s), acao:'Veja com quem está cada uma e o que falta para andar.' }),
+    laudo: s => { const m = meta(s, v => procN(v) + ' dias úteis'); return { nome:'Da inspeção ao laudo assinado', valor:s.valor == null ? 'sem dado' : procN(s.valor) + (Number(s.valor) === 1 ? ' dia útil' : ' dias úteis'),
+      detalhe:s.valor == null ? (s.piloto ? piloto : 'Nenhum laudo assinado em 90 dias') : 'Média de ' + procQt(s.base.n, 'laudo', 'laudos') + ' em 90 dias' + m.det, regra:m.regra, acao:'Comece as revisões pelo vaso inspecionado há mais tempo.' }; },
+    tapweb: s => ({ nome:'Do laudo assinado ao TapWeb', valor:procDias(s.valor), detalhe:s.valor == null ? 'Nenhum laudo assinado em 90 dias' : 'Média de ' + procQt(s.base.n, 'laudo', 'laudos') + ' em 90 dias' + (s.base.esperando ? ' · ' + procQt(s.base.esperando, 'ainda espera', 'ainda esperam') : ''), regra:emDias(s), acao:'Publique os laudos assinados que ainda esperam.' }),
+    devolvidos: s => { const m = meta(s, pc); return { nome:'Laudos devolvidos na revisão', valor:s.valor == null ? 'sem dado' : pc(s.valor),
+      detalhe:s.valor == null ? (s.piloto ? piloto : 'Nenhuma revisão concluída em 90 dias') : s.base.n + ' de ' + s.base.total + ' em 90 dias' + m.det, regra:m.regra, acao:'Veja o que mais volta e combine a correção com quem fez.' }; },
+    sem_nota: s => ({ nome:'OS entregues e sem nota', valor:procN(s.valor), detalhe:'Há mais de ' + procN(s.regua.dias) + ' dias úteis na tarefa Emitir boleto / nota fiscal' + (Number(s.base.valor_rs) ? ' · ' + BRL(s.base.valor_rs) : ''), regra:'Atenção acima de ' + procQt(s.regua.atencao, 'OS', 'OS') + '; alerta acima de ' + procN(s.regua.alerta) + '.', acao:'Emita a nota: é dinheiro já ganho.' }),
+    equipamentos: s => ({ nome:'Equipamentos inspecionados no mês', valor:procN(s.valor), detalhe:s.meta ? 'Meta do TapGestão: ' + procN(s.meta.meta) : 'Sem meta no TapGestão para este ano', regra:'Só informa: não entra na nota. Inclui as visitas de contrato, como no TapGestão.' }),
+  };
+  return (r.sinais || []).filter(s => T[s.id]).map(s => {
+    const na = s.sem === 'nao_se_aplica';
+    const t = na ? { nome:{ laudo:'Da inspeção ao laudo assinado', tapweb:'Do laudo assinado ao TapWeb', devolvidos:'Laudos devolvidos na revisão', equipamentos:'Equipamentos inspecionados no mês' }[s.id] || s.id,
+                     valor:'—', detalhe:'O fornecimento não tem esta parte.', regra:'Não entra na nota deste filtro.' } : T[s.id](s);
+    const temLista = !na && s.id !== 'equipamentos' && s.valor != null && (Number(s.valor) !== 0 || ['prazo', 'laudo', 'tapweb', 'agendar'].includes(s.id));
+    return Object.assign({ id:s.id, cor:s.cor || null, sem:na ? 'Não se aplica' : s.valor == null ? 'Sem dado' : null, lista:temLista }, t);
+  });
+}
+
+async function pintarSaudeProc(){
+  visao = 'saude';
+  document.getElementById('board').innerHTML = '<div class="tela" id="procTela"><div class="telaCab"><h2>Saúde do processo</h2>'
+    + '<p>Nove sinais tirados das OS, das tarefas e dos laudos: os últimos 90 dias e o que está aberto hoje. Clique num número para ver a lista. As visitas de contrato ficam de fora.</p>'
+    + '<div class="toFiltros"><div class="chips" id="procQuem" role="group" aria-label="Quais OS">'
+    + PROC_QUEM.map(([id, rot]) => '<button type="button" class="fchip" data-q="' + id + '">' + rot + '</button>').join('') + '</div></div></div>'
+    + '<div id="procCorpo"><p class="nota">Carregando…</p></div></div>';
+  document.querySelectorAll('#procQuem [data-q]').forEach(b => b.addEventListener('click', () => { PROC.quem = b.dataset.q; PROC.lista = PROC.tarefa = ''; procCarregar(); }));
+  await procCarregar();
+}
+async function procCarregar(){
+  const meu = ++PROC.seq;
+  document.querySelectorAll('#procQuem [data-q]').forEach(b => { b.classList.toggle('on', b.dataset.q === PROC.quem); b.setAttribute('aria-pressed', b.dataset.q === PROC.quem); });
+  let r = null, erro = '';
+  try{ r = DEMO ? demoSaudeProc(PROC.quem) : await rpc('tf_flow_saude', { p_quem:PROC.quem }); }
+  catch(e){ erro = e.message || 'sem conexão'; }
+  const cx = document.getElementById('procCorpo');
+  if (meu !== PROC.seq || visao !== 'saude' || !cx) return;   // só a abertura mais nova pinta
+  if (erro){ cx.innerHTML = '<div class="aviso">Não deu para ler a saúde do processo: ' + esc(erro) + '</div>'; return; }
+  PROC.dados = r;
+  procDesenhar(cx);
+}
+function procDesenhar(cx){
+  const r = PROC.dados, sinais = procSinais(r), etapas = r.etapas || [], max = Math.max(1, ...etapas.map(e => e.qtd)), par = (r.sinais.find(s => s.id === 'paradas') || {}).regua || {};
+  const num = (n, ruim) => '<td class="num sdCel' + (n && ruim ? ' al' : '') + '">' + (n || '—') + '</td>';
+  cx.innerHTML = '<div class="sdDupla">' + TapSaude.medidor(r.nota, sinais, r.historico) + TapSaude.acoes(sinais) + '</div>'
+    + '<div id="procLista"></div>' + TapSaude.grupos(PROC_GRUPOS, sinais)
+    + '<div class="sdDupla"><section class="sdBloco sdBarras"><h4>Onde as OS estão hoje</h4><p class="nota">' + procQt(etapas.reduce((n, e) => n + e.qtd, 0), 'OS', 'OS') + ' em andamento; em vermelho, as paradas há mais de ' + procDias(par.dias) + '</p>'
+    + etapas.map(e => '<div class="sdBarra"><div><span>' + esc(e.nome) + (e.paradas ? ' <b class="sdCel al">' + procQt(e.paradas, 'parada', 'paradas') + '</b>' : '') + '</span><b>' + e.qtd + '</b></div><i><i style="width:' + Math.round(e.qtd * 100 / max) + '%"></i></i></div>').join('') + '</section>'
+    + (r.pessoas ? '<section class="sdBloco"><h4>Por pessoa</h4><p class="nota">Vencidas e paradas são as de hoje; remarcadas e devolvidos, dos últimos 90 dias.</p>'
+        + (r.pessoas.length ? '<div style="overflow-x:auto"><table class="tbl" id="procPessoas"><thead><tr><th>Pessoa</th><th style="text-align:right">Tarefas vencidas</th><th style="text-align:right">OS paradas</th><th style="text-align:right">Remarcações</th><th style="text-align:right">Laudos devolvidos</th></tr></thead><tbody>'
+          + r.pessoas.map(p => '<tr><td><b>' + esc(p.nome || 'Sem responsável') + '</b></td>' + num(p.vencidas, true) + num(p.paradas, true) + num(p.remarcadas) + num(p.devolvidos) + '</tr>').join('') + '</tbody></table></div>' : '<p class="nota">Ninguém com pendência.</p>') + '</section>' : '') + '</div>'
+    + procTempos(r);
+  cx.querySelectorAll('[data-sd]').forEach(b => b.addEventListener('click', () => { PROC.lista = b.dataset.sd; procLista(true); }));
+  cx.querySelectorAll('[data-tar]').forEach(b => b.addEventListener('click', () => { PROC.tarefa = PROC.tarefa === b.dataset.tar ? '' : b.dataset.tar; procTarefa(); }));
+  const c = cx.querySelector('#procCfg'); if (c) c.addEventListener('click', () => { abaCfg = 'tempos'; irPara('cfg'); });
+  if (PROC.lista) procLista(false);
+  if (PROC.tarefa) procTarefa();
+}
+
+/** SP10 a SP15 · o tempo de cada tarefa. A cor só aparece depois dos 30 dias de medição (SP12). */
+function procTempos(r){
+  const todas = r.tempos || [], ls = todas.filter(t => t.feitas > 0), cor = r.hoje >= r.cor_em;
+  return '<section class="sdBloco" id="procTempos" style="margin-bottom:20px"><div style="display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center"><h4 style="margin:0;flex:1">Tempo de cada tarefa (90 dias)</h4>'
+    + (r.diretoria && sessao.admin ? '<button type="button" class="btn mini" id="procCfg">Definir o tempo esperado</button>' : '') + '</div>'
+    + '<p class="nota">O tempo do meio da equipe, só em horas de trabalho. <b>Esperou</b>: de a tarefa ficar disponível até o Iniciar. <b>Fazendo</b>: do Iniciar ao Concluir. 1 dia = 8 h de trabalho. Clique na tarefa para ver por pessoa.'
+    + (cor ? '' : ' Até ' + esc(dataBR(r.cor_em)) + ' a tela só mede, sem cor.') + '</p>'
+    + (ls.length ? '<div style="overflow-x:auto"><table class="tbl"><thead><tr><th>Tarefa</th><th>Conta por</th><th style="text-align:right">Feitas</th><th style="text-align:right">Esperou</th><th style="text-align:right">Fazendo</th><th style="text-align:right">Esperado</th><th style="text-align:right">Acima do esperado</th></tr></thead><tbody>'
+      + ls.map(t => '<tr><td><button type="button" class="sdLink" data-tar="' + esc(t.chave) + '" aria-expanded="false">' + esc(t.nome) + '</button></td><td>' + (t.conta === 'vaso' ? 'vaso' : 'OS') + '</td><td class="num">' + t.feitas + '</td>'
+        + '<td class="num sdCel' + (cor && t.espera_max && t.esperou > t.espera_max ? ' al' : '') + '">' + procTempo(t.esperou) + '</td><td class="num sdCel' + (cor && t.esperado && t.fazendo > t.esperado ? ' al' : '') + '">' + procTempo(t.fazendo) + '</td>'
+        + '<td class="num">' + procTempo(t.esperado) + '</td><td class="num sdCel' + (cor && t.acima_pct >= 50 ? ' al' : '') + '">' + (t.acima_pct == null ? '—' : procN(t.acima_pct, 0) + '%') + '</td></tr>').join('')
+      + '</tbody></table></div>' : '<p class="nota">Nenhuma tarefa concluída em 90 dias.</p>')
+    + (ls.length && ls.length < todas.length ? '<p class="nota">' + procQt(todas.length - ls.length, 'tarefa', 'tarefas') + ' sem nenhuma conclusão no período não ' + (todas.length - ls.length === 1 ? 'aparece' : 'aparecem') + ' aqui.</p>' : '')
+    + '<div id="procTarefa"></div></section>';
+}
+async function procTarefa(){
+  const el = document.getElementById('procTarefa'), k = PROC.tarefa;
+  document.querySelectorAll('#procTempos [data-tar]').forEach(b => b.setAttribute('aria-expanded', b.dataset.tar === k));
+  if (!el) return;
+  if (!k){ el.innerHTML = ''; return; }
+  el.innerHTML = '<p class="nota">Carregando…</p>';
+  let d, erro = '';
+  try{ d = DEMO ? demoTempoTarefa(k) : await rpc('tf_flow_tempo_tarefa', { p_chave:k, p_quem:PROC.quem }); }
+  catch(e){ erro = e.message || 'sem conexão'; }
+  if (PROC.tarefa !== k || !el.isConnected) return;
+  if (erro){ el.innerHTML = '<div class="aviso">Não deu para abrir a tarefa: ' + esc(erro) + '</div>'; return; }
+  const temPrev = d.pessoas.some(p => p.previsto != null);
+  el.innerHTML = '<h4 style="margin:16px 0 6px">' + esc(d.nome) + ', por pessoa</h4><div style="overflow-x:auto"><table class="tbl"><thead><tr><th>Pessoa</th><th style="text-align:right">Feitas</th><th style="text-align:right">Esperou</th><th style="text-align:right">Fazendo</th>'
+    + (temPrev ? '<th style="text-align:right">Previsto por quem fez</th>' : '') + '<th style="text-align:right">Vezes acima do esperado</th></tr></thead><tbody>'
+    + d.pessoas.map(p => '<tr><td><b>' + esc(p.nome || 'sem nome') + '</b></td><td class="num">' + p.feitas + '</td><td class="num">' + procTempo(p.esperou) + '</td><td class="num">' + procTempo(p.fazendo) + '</td>'
+      + (temPrev ? '<td class="num">' + procTempo(p.previsto) + '</td>' : '') + '<td class="num">' + (p.acima == null ? '—' : p.acima) + '</td></tr>').join('') + '</tbody></table></div>'
+    + (temPrev ? '<p class="nota">O previsto é o que a própria pessoa pôs na Agenda. Só confere: não entra em conta nenhuma.</p>' : '')
+    + ((d.acima || []).length ? '<h4 style="margin:16px 0 6px">As que passaram do esperado</h4><div style="overflow:auto;max-height:320px"><table class="tbl"><thead><tr><th>OS</th><th>Cliente</th><th>Vaso</th><th>Pessoa</th><th>Dia</th><th style="text-align:right">Fazendo</th><th style="text-align:right">Esperado</th></tr></thead><tbody>'
+      + d.acima.map(l => '<tr><td>' + procOS(l) + '</td><td>' + esc(l.cliente || '') + '</td><td>' + esc(l.tag || '—') + '</td><td>' + esc(l.pessoa || '') + '</td><td>' + esc(dataBR(l.dia)) + '</td><td class="num">' + procTempo(l.fazendo) + '</td><td class="num">' + procTempo(l.esperado) + '</td></tr>').join('') + '</tbody></table></div>' : '');
+  procLigarOS(el);
+}
+const procOS = l => '<button type="button" class="sdLink" data-os="' + esc(l.os_id) + '">' + esc(l.os) + '</button>';
+function procLigarOS(el){
+  el.querySelectorAll('[data-os]').forEach(b => b.addEventListener('click', async () => {
+    if (DEMO) return toast('Modo demonstração: a OS não abre daqui.', 'err');
+    let st = '';
+    try{ st = ((await get('ordens_servico?select=status&id=eq.' + b.dataset.os))[0] || {}).status; }catch(e){ return toast(e.message, 'err'); }
+    _abrirSoLeitura = st === 'concluida';   // a concluída abre só para ver, como em "Todas as OS"
+    await abrirOSPorId(b.dataset.os);
+    _abrirSoLeitura = false;
+  }));
+}
+
+/** A lista atrás de um número, logo abaixo do medidor. */
+async function procLista(rolar){
+  const el = document.getElementById('procLista'), id = PROC.lista, s = procSinais(PROC.dados).find(x => x.id === id);
+  if (!el || !s) return;
+  const topo = '<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center"><h3 style="margin:0;flex:1">' + esc(s.nome) + '</h3><button type="button" class="btn mini" data-fechar>Fechar a lista</button></div>';
+  const ligar = () => { el.querySelector('[data-fechar]').addEventListener('click', () => { PROC.lista = ''; el.innerHTML = ''; }); procLigarOS(el); };
+  el.innerHTML = '<div class="painel" style="margin-bottom:20px">' + topo + '<p class="nota">Carregando…</p></div>'; ligar();
+  if (rolar) el.scrollIntoView({ block:'start' });
+  let ls;
+  try{ ls = DEMO ? demoListaProc(id) : await rpc('tf_flow_saude_lista', { p_sinal:id, p_quem:PROC.quem }); }
+  catch(e){ if (PROC.lista === id && el.isConnected) el.querySelector('p.nota').textContent = e.message || 'Não foi possível ler a lista.'; return; }
+  if (PROC.lista !== id || !el.isConnected) return;
+  const dia = { agendar:'Agendada em', sem_dia:'Desde', prazo:'Prazo ou conclusão', vencidas:'Dia marcado', paradas:'Desde', laudo:'Assinado em', tapweb:'Laudo assinado em', devolvidos:'Dia', sem_nota:'Entregue em' }[id];
+  const dias = { agendar:'Dias até marcar', prazo:'Dias de atraso', vencidas:'Dias de atraso', laudo:'Dias úteis', tapweb:'Dias até entregar', sem_nota:'Dias úteis' }[id] || 'Há quantos dias';
+  const cols = [['OS', procOS], ['Cliente', l => esc(l.cliente || '')], ['Vaso', l => esc(l.tag || '')], ['Tarefa', l => esc(l.tarefa || '')], ['Com quem', l => esc(l.pessoa || '')],
+    [dia, l => l.dia ? esc(dataBR(l.dia)) : ''], [dias, l => l.dias == null ? '' : String(l.dias)], ['Valor', l => l.valor == null ? '' : esc(BRL(l.valor))], ['Situação', l => esc(l.situacao || '')]]
+    .filter(c => c[0] === 'OS' || ls.some(l => c[1](l)));
+  el.innerHTML = '<div class="painel" style="margin-bottom:20px">' + topo + '<p class="nota">' + procQt(ls.length, 'linha', 'linhas') + '</p>'
+    + (ls.length ? '<div style="overflow:auto;max-height:460px"><table class="tbl"><thead><tr>' + cols.map(c => '<th>' + c[0] + '</th>').join('') + '</tr></thead><tbody>'
+      + ls.map(l => '<tr>' + cols.map(c => '<td>' + c[1](l) + '</td>').join('') + '</tr>').join('') + '</tbody></table></div>' : '') + '</div>';
+  ligar();
+}
+
+/** SP4 · as réguas próprias (Configurações, só o administrador). */
+function cfgReguasProc(){
+  const c = document.getElementById('cfgCorpo');
+  if (DEMO){ c.innerHTML = '<p class="nota">No modo demonstração não há réguas para mudar.</p>'; return; }
+  const os = '% das OS em andamento';
+  return TapSaude.reguas(c, 'processo', { agendar:['Dias até marcar o serviço', 'dias'], sem_dia:['OS sem dia marcado', os, 'Contar depois de quantos dias'], vencidas:['Tarefas vencidas', os + ' com tarefa vencida'],
+    paradas:['OS paradas', os, 'Dias na mesma etapa'], tapweb:['Do laudo assinado ao TapWeb', 'dias'], sem_nota:['OS entregues e sem nota', 'quantidade de OS', 'Dias úteis depois da entrega'] },
+    { rpc, toast, aviso:'Valem para a tela Saúde do processo. Entrega no prazo, dias até o laudo e laudos devolvidos usam a meta do TapGestão (TapGestão › Metas).' });
+}
+
+/** SP16 · "Tempo esperado de cada tarefa": só a diretoria vê e muda. Quem recusa os outros é o banco. */
+async function cfgTemposTarefa(){
+  const c = document.getElementById('cfgCorpo');
+  c.innerHTML = '<p class="nota">Carregando…</p>';
+  let d;
+  try{ d = DEMO ? demoTemposCfg() : await rpc('tf_flow_tempos_ver'); }
+  catch(e){ if (abaCfg === 'tempos' && c.isConnected) c.innerHTML = '<div class="aviso">' + esc(e.message || 'Não foi possível abrir.') + '</div>'; return; }
+  if (abaCfg !== 'tempos' || !c.isConnected) return;
+  const campo = (t, k, v, rot) => '<td><input type="text" data-k="' + k + '" value="' + (v ? esc(procTempo(v)) : '') + '" placeholder="ex.: 45 min" aria-label="' + esc(rot + ': ' + t.nome) + '" style="width:120px"></td>';
+  c.innerHTML = '<div class="painel"><h3 style="margin-top:0">Tempo esperado de cada tarefa</h3><p class="nota">Só a diretoria vê e muda esta tela. O valor é por tarefa, igual para todos, e vale do momento em que é gravado em diante: o que já foi feito continua comparado com o de antes.'
+    + ' Escreva como preferir: 45 min, 1 h 30 min, 2 dias (1 dia = 8 h de trabalho). Vazio = sem comparação.' + (isoHoje() < d.cor_em ? ' Até ' + esc(dataBR(d.cor_em)) + ' a Saúde do processo só mede, sem cor.' : '') + '</p>'
+    + '<div style="overflow-x:auto"><table class="tbl" id="cfgTempos"><thead><tr><th>Tarefa</th><th>Conta por</th><th style="text-align:right">Feitas em 90 dias</th><th style="text-align:right">Tempo do meio da equipe</th><th style="text-align:right">8 de cada 10 vezes em até</th><th>Tempo esperado</th><th>Espera máxima para começar</th></tr></thead><tbody>'
+    + d.tarefas.map(t => '<tr data-c="' + esc(t.chave) + '"><td><b>' + esc(t.nome) + '</b></td><td>' + (t.conta === 'vaso' ? 'vaso' : 'OS') + '</td><td class="num">' + t.feitas + '</td><td class="num">' + procTempo(t.fazendo) + '</td><td class="num">' + procTempo(t.fazendo80) + '</td>'
+      + campo(t, 'esperado', t.esperado, 'Tempo esperado') + campo(t, 'espera_max', t.espera_max, 'Espera máxima') + '</tr>').join('') + '</tbody></table></div>'
+    + '<div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:14px"><button type="button" class="btn" id="tmpEquipe">Preencher com o tempo da equipe</button><button type="button" class="btn pri" id="tmpGravar">Gravar</button></div>'
+    + '<p class="nota">“Preencher com o tempo da equipe” põe o tempo do meio só nos campos vazios de Tempo esperado. Nada é gravado antes do Gravar.</p></div>'
+    + '<div class="painel" style="margin-top:14px"><h3 style="margin-top:0">Mudanças</h3>' + ((d.historico || []).length ? '<div style="overflow:auto;max-height:320px"><table class="tbl"><thead><tr><th>Quando</th><th>Quem</th><th>Tarefa</th><th>Tempo esperado</th><th>Espera máxima</th></tr></thead><tbody>'
+      + d.historico.map(h => { const de = (a, b) => a === b ? procTempo(b) : procTempo(a) + ' → ' + procTempo(b); return '<tr><td>' + esc(dataBR(h.em)) + '</td><td>' + esc(h.por || '') + '</td><td>' + esc(h.nome) + '</td><td>' + de(h.esperado_antes, h.esperado) + '</td><td>' + de(h.espera_antes, h.espera_max) + '</td></tr>'; }).join('')
+      + '</tbody></table></div>' : '<p class="nota">Nenhuma mudança ainda.</p>') + '</div>';
+  const linhas = [...c.querySelectorAll('#cfgTempos tr[data-c]')];
+  c.querySelector('#tmpEquipe').addEventListener('click', () => {
+    let n = 0;
+    linhas.forEach(tr => { const t = d.tarefas.find(x => x.chave === tr.dataset.c), i = tr.querySelector('[data-k="esperado"]'); if (!i.value.trim() && t.fazendo){ i.value = procTempo(t.fazendo); n++; } });
+    toast(n ? procQt(n, 'tarefa preenchida', 'tarefas preenchidas') + '. Confira e grave.' : 'Nenhum campo vazio com tempo medido.', n ? 'ok' : 'err');
+  });
+  c.querySelector('#tmpGravar').addEventListener('click', ev => _semDuploEnvio_(ev.currentTarget, async () => {
+    const itens = []; let ruim = null;
+    linhas.forEach(tr => {
+      const t = d.tarefas.find(x => x.chave === tr.dataset.c), v = {};
+      ['esperado', 'espera_max'].forEach(k => {
+        const i = tr.querySelector('[data-k="' + k + '"]');
+        // o campo que ninguém mexeu volta com o valor exato do banco ("1,1 dia" na tela pode ser 530 minutos)
+        v[k] = i.value === i.defaultValue ? t[k] : procMinutos(i.value);
+        const mal = Number.isNaN(v[k]) || v[k] === 0; i.classList.toggle('falta', mal); if (mal && !ruim) ruim = i;
+      });
+      if (v.esperado !== t.esperado || v.espera_max !== t.espera_max) itens.push({ chave:t.chave, esperado:v.esperado, espera_max:v.espera_max });
+    });
+    if (ruim){ ruim.focus(); return toast('Não entendi este tempo. Escreva, por exemplo, 45 min, 1 h 30 min ou 2 dias.', 'err'); }
+    if (!itens.length) return toast('Nada mudou.', 'err');
+    if (DEMO) return toast('Modo demonstração: nada é gravado.', 'err');
+    try{ await rpc('tf_flow_tempos_gravar', { p_itens:itens }); }
+    catch(e){ return toast(e.message, 'err'); }
+    toast('Gravado. Vale daqui para a frente.', 'ok');
+    await cfgTemposTarefa();
+  }));
+}
+
+// ── os exemplos do modo demonstração (inventados; os números batem entre si) ──
+function demoTempos(){
+  const t = (chave, nome, conta, feitas, esperou, fazendo, fazendo80, esperado, acima_pct) => ({ chave, nome, conta, feitas, medidas:feitas, esperou, fazendo, fazendo80, esperado, espera_max:null, acima_pct });
+  return [t('I:T03', 'Agendar serviço (data e hora)', 'os', 21, 960, 15, 25, 20, 24), t('V:campo', 'Executar a inspeção', 'vaso', 64, null, 80, 110, 90, 31), t('V:rev1', 'Revisão 1', 'vaso', 60, 720, 70, 120, 45, 62),
+    t('V:rev2', 'Revisão 2', 'vaso', 58, 300, 25, 40, 30, 19), t('V:plh', 'Assinar o laudo (PLH)', 'vaso', 55, 240, 10, 15, 15, 12), t('T16', 'Emitir boleto / nota fiscal', 'os', 18, 480, 12, 20, 15, 22), t('I:T04', 'Emitir ART', 'os', 0, null, null, null, null, null)];
+}
+function demoSaudeProc(quem){
+  const r = (atencao, alerta, dias) => ({ atencao, alerta, dias:dias || null }), m = (direcao, meta) => ({ direcao, meta }), forn = quem === 'forn', na = id => ({ id, sem:'nao_se_aplica' });
+  return { hoje:isoHoje(), quem, nota:forn ? 67 : 50, historico:quem === 'todas' ? [] : null, diretoria:true, cor_em:'2020-01-01', sinais:[
+    { id:'agendar', valor:6.4, cor:'at', base:{ n:21, esperando:0 }, regua:r(5, 10) }, { id:'sem_dia', valor:3, cor:'ok', base:{ os:3, total:40, pct:7.5 }, regua:r(10, 25, 7) },
+    { id:'prazo', valor:87.5, cor:'at', base:{ n:21, total:24, abertas:2 }, meta:m('aumentar', 95) }, { id:'vencidas', valor:16, cor:'al', base:{ os:13, total:40, pct:32.5 }, regua:r(15, 30) }, { id:'paradas', valor:9, cor:'at', base:{ os:9, total:40, pct:22.5 }, regua:r(15, 30, 10) },
+    ...(forn ? [na('laudo'), na('tapweb'), na('devolvidos')] : [{ id:'laudo', valor:7.2, cor:'al', base:{ n:55, total:55 }, meta:m('reduzir', 5) }, { id:'tapweb', valor:1.8, cor:'ok', base:{ n:55, esperando:4 }, regua:r(2, 5) }, { id:'devolvidos', valor:9.1, cor:'al', base:{ n:5, total:55 }, meta:m('reduzir', 5) }]),
+    { id:'sem_nota', valor:2, cor:'ok', base:{ valor_rs:7300 }, regua:r(2, 7, 2) }, forn ? na('equipamentos') : { id:'equipamentos', valor:31, meta:m('aumentar', 38) }],
+    etapas:[{ nome:'Agendar', qtd:7, paradas:2 }, { nome:'Em campo', qtd:9, paradas:0 }, { nome:'Revisão do laudo', qtd:14, paradas:6 }, { nome:'Entrega ao cliente', qtd:6, paradas:1 }, { nome:'Faturamento', qtd:4, paradas:0 }],
+    pessoas:quem !== 'todas' ? null : [{ nome:'Pessoa A', vencidas:9, paradas:5, remarcadas:7, devolvidos:0 }, { nome:'Pessoa B', vencidas:5, paradas:3, remarcadas:4, devolvidos:3 }, { nome:'Pessoa C', vencidas:2, paradas:1, remarcadas:0, devolvidos:2 }],
+    tempos:demoTempos() };
+}
+function demoListaProc(id){ return [1, 2, 3].map(n => ({ os_id:'d' + n, os:'OS-2600' + n, cliente:'Cliente ' + n, tag:['laudo', 'tapweb', 'devolvidos'].includes(id) ? 'VP-0' + n : null, tarefa:null, pessoa:'Pessoa A', dia:isoHoje(), dias:n + 10, valor:null, situacao:null })); }
+function demoTempoTarefa(k){
+  const t = demoTempos().find(x => x.chave === k);
+  return { nome:t.nome, conta:t.conta, pessoas:[{ nome:'Pessoa A', feitas:Math.ceil(t.feitas / 2), esperou:t.esperou, fazendo:t.fazendo, previsto:t.conta === 'os' ? 60 : null, acima:4 }, { nome:'Pessoa B', feitas:Math.floor(t.feitas / 2), esperou:t.esperou, fazendo:t.fazendo80, previsto:null, acima:9 }], acima:[] };
+}
+function demoTemposCfg(){ return { inicio:'2020-01-01', cor_em:'2020-01-31', tarefas:demoTempos(), historico:[{ em:isoHoje(), por:'Diretoria', chave:'V:rev1', nome:'Revisão 1', esperado_antes:60, esperado:45, espera_antes:null, espera_max:null }] }; }
+
 // ════════════════════════════════════════════════════════════════════════════
 // S229 · FORNECIMENTO EM ANDAMENTO (issue 237 parte 4; desenho FE11 e FE17, banco 320)
 // ----------------------------------------------------------------------------
