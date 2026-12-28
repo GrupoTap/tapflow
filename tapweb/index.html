@@ -216,6 +216,7 @@ td .btn{min-height:34px;border-radius:8px;padding:4px 12px;font-size:13px}
 <script>
 'use strict';
 const APP_VERSION = 'W21';   // W21 (S395, issue 538): a mesma cara do portal do cliente: a logo inteira, o menu que recolhe, a barra com o cliente e os botões redondos, os filtros fora da caixa, os cartões com número, as pílulas, as pastas de um lado e a lista do outro, as páginas
+// const APP_VERSION = 'W18';   // W18 (S387, issue 520): no Registro de Segurança, encerrar o livro da caldeira inadequada para uso (NR-13 13.4.1.9), por folha avulsa
 // const APP_VERSION = 'W17';   // W17 (S385, issue 522): Acessos do cliente mostra o que o Master do cliente pediu, para liberar ou recusar (com o motivo, que ele lê); a lista de clientes e o menu dizem quantos pedidos esperam
 // const APP_VERSION = 'W16';   // W16 (S384, issue 522): Acessos do cliente em árvore: o cliente, as unidades (uma pode ficar dentro da outra) e os setores; cada pessoa tem um ou mais lugares, com o nível (Leitor, Editor ou Master) e os módulos em cada um; o histórico mostra também as mudanças da árvore
 // const APP_VERSION = 'W15';   // W15 (S390, issue 523): o acabamento visual do portal do cliente nesta tela (letra Inter guardada em fontes/, caixas leves, etiquetas com cor igual à do portal, vencido e à vencer em destaque); menus, lugares e funções não mudam
@@ -1075,7 +1076,7 @@ async function telaRegistro(minha){
   if (minha !== vez) return;
   RG.dados = r;
   if (!r.vasos.some(v => v.id === RG.vaso)) RG.vaso = '';
-  $('gVaso').innerHTML = '<option value="">Todos</option>' + r.vasos.map(v => '<option value="' + esc(v.id) + '"' + (v.id === RG.vaso ? ' selected' : '') + '>' + esc(v.tag + ' · ' + v.unidade) + '</option>').join('');
+  $('gVaso').innerHTML = '<option value="">Todos</option>' + r.vasos.map(v => '<option value="' + esc(v.id) + '"' + (v.id === RG.vaso ? ' selected' : '') + '>' + esc(v.tag + ' · ' + v.unidade + (v.encerrado ? ' (encerrado)' : '')) + '</option>').join('');
   $('gVaso').disabled = false;
   $('gVaso').addEventListener('change', () => { RG.vaso = $('gVaso').value; listarRegistro(); });
   $('gBusca').addEventListener('input', () => { RG.busca = $('gBusca').value; listarRegistro(); });
@@ -1101,9 +1102,9 @@ function listarRegistro(){
         + '<td>' + (a.sem_efeito_em ? '<span class="selo vermelho">Sem efeito</span><div class="peq suave">' + esc(a.motivo || '') + '</div>'
           : a.situacao === 'esperando' ? '<span class="selo amarelo">Esperando</span>'
           : a.situacao === 'reprovada' ? '<span class="selo vermelho">Reprovada</span><div class="peq suave">' + esc([a.decidida_por, a.motivo].filter(Boolean).join(': ')) + '</div>'
-          : '<span class="selo verde">No livro</span><div class="peq suave">desde ' + diaDe(a.entrou_em) + (a.decidida_por ? ', aprovada por ' + esc(a.decidida_por) : '') + '</div>') + '</td>'
+          : (v.encerrado === a.id ? '<span class="selo vermelho">Livro encerrado</span> ' : '') + '<span class="selo verde">No livro</span><div class="peq suave">desde ' + diaDe(a.entrou_em) + (a.decidida_por ? ', aprovada por ' + esc(a.decidida_por) : '') + '</div>') + '</td>'
         + '<td><div class="acoes">' + (arq ? btAcao('garq', a.id, a.origem === 'cliente' ? 'Abrir o anexo' : 'Abrir a folha') : '')
-        + (a.situacao === 'no_livro' && a.origem !== 'cliente' && !a.sem_efeito_em ? btAcao('gcor', a.id, 'Corrigir') : '') + (a.avulsa && !a.sem_efeito_em ? btAcao('gret', a.id, 'Deixar sem efeito') : '') + '</div></td></tr>'; }).join('') + '</tbody></table>';
+        + (a.situacao === 'no_livro' && a.origem !== 'cliente' && !a.sem_efeito_em && !v.encerrado ? btAcao('gcor', a.id, 'Corrigir') : '') + (a.avulsa && !a.sem_efeito_em ? btAcao('gret', a.id, 'Deixar sem efeito') : '') + '</div></td></tr>'; }).join('') + '</tbody></table>';
   const de = id => r.anotacoes.find(a => a.id === id), liga = (k, fn) => $('gLista').querySelectorAll('[data-' + k + ']').forEach(b => b.addEventListener('click', () => fn(b, de(b.dataset[k]))));
   liga('garq', (b, a) => _semDuploEnvio_(b, () => abrirArquivo({ acao:'livro_arquivo', empresa:RG.empresa, id:a.id })));
   liga('gcor', (b, a) => janelaFolha(a));
@@ -1120,16 +1121,21 @@ function janelaFolha(a){
     + '<label class="c" for="foTit">Título (é o que o cliente lê)</label><input type="text" id="foTit" maxlength="160" value="' + esc(a ? 'Correção da nº ' + a.numero : '') + '">'
     + '<label class="c" for="foTxt">Resumo do que a folha diz</label><textarea id="foTxt" rows="4" maxlength="9000" ' + CX + '></textarea>'
     + '<label class="c" for="foPor">Quem assinou (opcional)</label><input type="text" id="foPor" maxlength="160">'
-    + '<p class="peq suave" style="margin:8px 0 0">Entra no livro na hora e não dá para apagar depois, só deixar sem efeito.</p></div>',
+    + '<div id="foEnc" hidden><label style="display:flex;gap:8px;align-items:flex-start;margin-top:10px"><input type="checkbox" id="foEncerra" style="width:auto;margin-top:3px"><span><b>Encerrar o livro.</b> A caldeira foi considerada inadequada para uso (NR-13, 13.4.1.9). O livro fica só para leitura.</span></label></div>'
+    + '<p class="peq suave" id="foNota" style="margin:8px 0 0">Entra no livro na hora e não dá para apagar depois, só deixar sem efeito.</p></div>',
     [{ label:'Cancelar', onClick:() => Nucleo.janela.fechar() }, { label:'Pôr no livro', pri:true, onClick: async () => {
       const arq = $('foArq').files[0], v = r.vasos.find(x => x.id === $('foVaso').value);
-      const dados = { vaso:v && v.hub_id, data:$('foData').value, titulo:$('foTit').value.trim(), texto:$('foTxt').value.trim(), assinado_por:$('foPor').value.trim() || null, corrige:a ? a.id : null };
-      const falta = !v ? 'Escolha o vaso.' : !arq ? 'Escolha o PDF da folha assinada.' : arq.size > PDF_MAX ? 'O PDF passa de 10 MB. Diminua o arquivo e tente de novo.' : !dados.data || dados.data > hojeISO() ? 'Confira a data da folha.'
+      const dados = { vaso:v && v.hub_id, data:$('foData').value, titulo:$('foTit').value.trim(), texto:$('foTxt').value.trim(), assinado_por:$('foPor').value.trim() || null, corrige:a ? a.id : null, encerra:!$('foEnc').hidden && $('foEncerra').checked };
+      const falta = !v ? 'Escolha o vaso.' : v.encerrado ? 'O livro deste equipamento está encerrado. Para voltar a escrever nele, deixe sem efeito a folha do encerramento.' : !arq ? 'Escolha o PDF da folha assinada.' : arq.size > PDF_MAX ? 'O PDF passa de 10 MB. Diminua o arquivo e tente de novo.' : !dados.data || dados.data > hojeISO() ? 'Confira a data da folha.'
         : dados.titulo.length < 3 ? 'Escreva o título da folha.' : dados.texto.length < 5 ? 'Escreva o resumo do que a folha diz.' : '';
       if (falta){ Nucleo.janela.erro(falta); return; }
       try{ await ponte({ acao:'livro_folha', empresa:RG.empresa, dados, pdf:await lerPdf(arq) }); }catch(e){ Nucleo.janela.erro(erroDe(e)); return; }
-      Nucleo.janela.fechar(); toast('Folha no livro de ' + v.tag + '. O cliente já a vê.', 'ok'); await pintar();
+      Nucleo.janela.fechar(); toast(dados.encerra ? 'Livro de ' + v.tag + ' encerrado.' : 'Folha no livro de ' + v.tag + '. O cliente já a vê.', 'ok'); await pintar();
     } }]);
+  // o encerramento formal é só do livro da caldeira; quem diz qual é caldeira é o portal
+  const verCaldeira = () => { const v = r.vasos.find(x => x.id === $('foVaso').value); $('foEnc').hidden = !!a || !v || !v.caldeira || !!v.encerrado; if ($('foEnc').hidden) $('foEncerra').checked = false; };
+  $('foVaso').addEventListener('change', verCaldeira); verCaldeira();
+  $('foEncerra').addEventListener('change', () => { if ($('foEncerra').checked && !$('foTit').value.trim()) $('foTit').value = 'Encerramento do Registro de Segurança'; });
 }
 async function retirarFolha(btn, a){
   const c = await Nucleo.janela.confirmar('Deixar a nº ' + a.numero + ' sem efeito?', '<p>' + esc(a.titulo) + '</p><p>O PDF sai do portal. A anotação continua no livro, com o número dela e o aviso "sem efeito", porque o livro não tem página arrancada.</p>'
