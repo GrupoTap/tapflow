@@ -1,5 +1,5 @@
 /* ============================================================================
- * nucleo/propostas.js — PR6 · as PROPOSTAS, comuns ao Manager (aba Proposta da OS)
+ * nucleo/propostas.js — PR7 · as PROPOSTAS, comuns ao Manager (aba Proposta da OS)
  * e ao TapCRM (crm/, ficha do negócio)
  * ----------------------------------------------------------------------------
  * Decisão do Bruno (C2, 03/11/2026): as propostas ficam num arquivo só, para
@@ -375,7 +375,8 @@ const resumoDoc = ag => ({ subtotal: ag.subtotal, desconto: ag.desconto, pct: ag
 
 /** …e de uma proposta registrada (as que o tf_itens_proposta_doc lê, sem juntar). */
 async function linhasPorVasoProposta(propId){
-  const base = 'proposta_itens?select=descricao,quantidade,preco_unitario,desconto_pct,total,equipamento_id,ordem,os_item_id';
+  // PR7 (S393, issue 514): a linha de outro serviço (tubulação, mangueira…) também junta por serviço e preço, como a do vaso
+  const base = 'proposta_itens?select=descricao,quantidade,preco_unitario,desconto_pct,total,equipamento_id,portal_servico_id,ordem,os_item_id';
   const fim = '&proposta_id=eq.' + propId + '&order=ordem.nullslast,id';
   // a linha que veio da OS (fornecimento) leva a descrição e o vaso de lá; se o
   // embed não responder, vale o que a própria linha da proposta tem
@@ -384,7 +385,7 @@ async function linhasPorVasoProposta(propId){
   catch(e){ r = await get(base + fim); }
   return (r || []).filter(i => !(i.os_itens && i.os_itens.aprovado === false)).map(i => ({
     descricao: i.descricao || (i.os_itens && i.os_itens.descricao), qtd: i.quantidade, preco: i.preco_unitario,
-    desc: i.desconto_pct, total: i.total, equip: i.equipamento_id || (i.os_itens && i.os_itens.equipamento_id) }));
+    desc: i.desconto_pct, total: i.total, equip: i.equipamento_id || i.portal_servico_id || (i.os_itens && i.os_itens.equipamento_id) }));
 }
 
 /** A prévia da tabela do papel (gerador da OS e do negócio, e a vista do card). */
