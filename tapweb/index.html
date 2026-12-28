@@ -227,6 +227,7 @@ td .btn{min-height:34px;border-radius:8px;padding:4px 12px;font-size:13px}
 <script>
 'use strict';
 const APP_VERSION = 'W24';   // W24 (S396, issue 541): em Para publicar, cada cliente abre e fecha; fechado, só o cabeçalho com a conta de vasos; em Acessos do cliente, cliente de uma unidade só com o mesmo nome aparece uma vez na árvore (W22 = S388, W23 = S393)
+// const APP_VERSION = 'W22';   // W22 (S388, issue 518): o item da norma de cada recomendação, na lista e na recomendação escrita aqui
 // const APP_VERSION = 'W21';   // W21 (S395, issue 538): a mesma cara do portal do cliente: a logo inteira, o menu que recolhe, a barra com o cliente e os botões redondos, os filtros fora da caixa, os cartões com número, as pílulas, as pastas de um lado e a lista do outro, as páginas
 // const APP_VERSION = 'W18';   // W18 (S387, issue 520): no Registro de Segurança, encerrar o livro da caldeira inadequada para uso (NR-13 13.4.1.9), por folha avulsa
 // const APP_VERSION = 'W17';   // W17 (S385, issue 522): Acessos do cliente mostra o que o Master do cliente pediu, para liberar ou recusar (com o motivo, que ele lê); a lista de clientes e o menu dizem quantos pedidos esperam
@@ -1045,12 +1046,12 @@ async function telaRecomendacoes(minha){
 function listarRecs(){
   pilulas('rFil', FILTROS_REC, RC.dados.recomendacoes, RC.filtro, k => { RC.filtro = k; listarRecs(); });
   const so = x => String(x || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase(), q = so(RC.busca).trim();
-  const L = RC.dados.recomendacoes.filter(FILTROS_REC[RC.filtro][1]).filter(r => !q || so([r.tag, r.texto, r.responsavel, r.unidade].join(' ')).indexOf(q) >= 0), aqui = daPagina('rPag', L, [RC.empresa, RC.filtro, q].join('|'), listarRecs);
+  const L = RC.dados.recomendacoes.filter(FILTROS_REC[RC.filtro][1]).filter(r => !q || so([r.tag, r.texto, r.item_normativo, r.responsavel, r.unidade].join(' ')).indexOf(q) >= 0), aqui = daPagina('rPag', L, [RC.empresa, RC.filtro, q].join('|'), listarRecs);
   $('rLista').innerHTML = !L.length ? '<p class="vazio">' + (RC.dados.recomendacoes.length ? 'Nenhuma recomendação aqui.' : 'Nenhuma recomendação no portal desta empresa ainda.') + '</p>'
     : '<table><thead><tr><th scope="col">Vaso</th><th scope="col">Recomendação</th><th scope="col">Prazo e responsável</th><th scope="col">Situação</th><th scope="col">Ação</th></tr></thead><tbody>'
     + aqui.map(r => { const tp = TIPO_REC[r.tipo] || [r.tipo, ''], b = (k, txt) => '<button type="button" class="btn" data-' + k + '="' + esc(r.id) + '">' + txt + '</button>', pz = prazoRec(r);
       return '<tr data-rec="' + esc(r.id) + '"><th scope="row">' + esc(r.tag) + '<div class="peq suave">' + esc(r.unidade) + '</div></th>'
-        + '<td><span class="selo nome ' + tp[1] + '">' + esc(tp[0]) + '</span> <span class="peq suave">' + esc(ORIG_REC[r.origem] || r.origem) + (r.data_inspecao ? ' · inspeção de ' + dataBR(r.data_inspecao) : '') + (r.repetida_em ? ' · repetida em ' + dataBR(r.repetida_em) : '') + '</span><div style="margin-top:4px">' + esc(r.texto) + '</div></td>'
+        + '<td><span class="selo nome ' + tp[1] + '">' + esc(tp[0]) + '</span> <span class="peq suave">' + esc(ORIG_REC[r.origem] || r.origem) + (r.data_inspecao ? ' · inspeção de ' + dataBR(r.data_inspecao) : '') + (r.repetida_em ? ' · repetida em ' + dataBR(r.repetida_em) : '') + '</span><div style="margin-top:4px">' + esc(r.texto) + '</div>' + (r.item_normativo ? '<div class="peq suave" data-item>Item da norma: ' + esc(r.item_normativo) + '</div>' : '') + '</td>'
         + '<td data-r="Prazo e responsável">' + (r.tipo === 'informacao' ? '—' : pz ? dataBR(pz) + (r.prazo ? '' : ' <span class="peq suave">(sugerido no laudo)</span>') : 'Sem prazo') + '<div class="peq suave">' + esc(r.responsavel || (r.tipo === 'informacao' ? '' : 'sem responsável')) + '</div></td>'
         + '<td>' + (r.situacao === 'concluida' ? '<span class="selo verde">Concluída</span><div class="peq suave">em ' + dataBR(r.feita_em) + ' por ' + esc(r.feita_por || '—') + '</div>'
           : r.tipo === 'informacao' ? '<span class="selo">Só informação</span>' : !r.conta ? '<span class="selo">Vaso fora de uso</span>' : vencidaRec(r) ? '<span class="selo vermelho">Vencida</span>' : '<span class="selo amarelo">Pendente</span>') + '</td>'
@@ -1065,9 +1066,10 @@ function janelaRec(r){
     + '<label class="c" for="rcVaso">Vaso</label><select id="rcVaso"' + (r ? ' disabled' : '') + '>' + (r ? '' : '<option value="">Escolha…</option>') + RC.dados.vasos.map(v => '<option value="' + esc(v.hub_id) + '"' + (r && r.vaso === v.hub_id ? ' selected' : '') + '>' + esc(v.tag + (v.nome ? ' · ' + v.nome : '') + ' · ' + v.unidade) + '</option>').join('') + '</select>'
     + '<label class="c" for="rcTipo">Tipo</label><select id="rcTipo">' + (r ? '' : '<option value="">Escolha…</option>') + Object.keys(TIPO_REC).map(k => '<option value="' + k + '"' + (r && r.tipo === k ? ' selected' : '') + '>' + TIPO_REC[k][0] + (k === 'risco_grave' ? ' (só o PLH)' : '') + '</option>').join('') + '</select>'
     + '<label class="c" for="rcTexto">Recomendação</label><textarea id="rcTexto" rows="4" maxlength="4000" >' + esc(r ? r.texto : '') + '</textarea>'
+    + '<label class="c" for="rcItem">Item da norma (opcional; na dúvida, confirme com o PLH)</label><input type="text" id="rcItem" maxlength="120" placeholder="ex.: NR-13 13.5.1.3" value="' + esc(r && r.item_normativo || '') + '">'
     + '<label class="c" for="rcPrazo">Prazo sugerido (opcional)</label><input type="date" id="rcPrazo" value="' + esc(r && r.prazo_sugerido || '') + '"><p class="peq suave" style="margin:8px 0 0">O cliente vê assim que você salvar. Ela não entra no laudo.</p></div>',
     [{ label:'Cancelar', onClick:() => Nucleo.janela.fechar() }, { label:'Salvar', pri:true, onClick: async () => {
-      const dados = { hub_id:r ? r.hub_id : null, vaso:$('rcVaso').value, tipo:$('rcTipo').value, texto:$('rcTexto').value.trim(), prazo:$('rcPrazo').value || null };
+      const dados = { hub_id:r ? r.hub_id : null, vaso:$('rcVaso').value, tipo:$('rcTipo').value, texto:$('rcTexto').value.trim(), item:$('rcItem').value.trim() || null, prazo:$('rcPrazo').value || null };
       const falta = !dados.vaso ? 'Escolha o vaso.' : !dados.tipo ? 'Escolha o tipo.' : dados.texto.length < 5 ? 'Escreva a recomendação.' : '';
       if (falta){ Nucleo.janela.erro(falta); return; }
       try{ await ponte({ acao:'rec_gravar', empresa:RC.empresa, dados }); }catch(e){ Nucleo.janela.erro(erroDe(e)); return; }
