@@ -135,9 +135,10 @@
       }catch(e){ if (vivo() && minha === S.vez){ $('bkLista').innerHTML = ''; msg(erroDe(e), true); } }
     }
 
-    /** A contagem regressiva: o tempo gasto até aqui, por arquivo, vezes o que falta (o Registro de cada item conta como um). Refaz a conta a cada arquivo; entre um e outro, desce de segundo em segundo. */
+    /** A contagem regressiva: o tempo médio por arquivo, vezes o que falta (o Registro de cada item conta como um). Refaz a conta a cada arquivo; entre um e outro, desce de segundo em segundo.
+     *  S403: o 1º arquivo é o mais lento (abre a conexão e o gerador do Registro) e não entra na média; antes de 5 segundos e de 4 arquivos, "Calculando o tempo…". */
     function contagem(total){
-      const inicio = Date.now(); let feitos = 0, fim = 0;
+      const inicio = Date.now(); let feitos = 0, fim = 0, base = null;
       const mostrar = () => {
         const s = Math.round((fim - Date.now()) / 1000);
         $('bkFalta').textContent = !fim ? 'Calculando o tempo…' : s < 1 ? 'Quase pronto…' : 'Faltam cerca de ' + (s >= 3600 ? Math.floor(s / 3600) + ':' + String(Math.floor(s / 60) % 60).padStart(2, '0') : Math.floor(s / 60)) + ':' + String(s % 60).padStart(2, '0');
@@ -146,7 +147,8 @@
       const relogio = setInterval(() => { if (vivo()) mostrar(); }, 1000);
       $('bkAnd').hidden = false; mostrar();
       return {
-        mais(n = 1){ feitos = Math.min(total, feitos + n); const g = Date.now() - inicio; if (g > 3000 || feitos >= 12) fim = Date.now() + g / feitos * (total - feitos); if (vivo()) mostrar(); },
+        mais(n = 1){ const agora = Date.now(); feitos = Math.min(total, feitos + n); base = base || { quando:agora, feitos };
+          if (agora - inicio >= 5000 && feitos - base.feitos >= 3) fim = agora + (agora - base.quando) / (feitos - base.feitos) * (total - feitos); if (vivo()) mostrar(); },
         parar(){ clearInterval(relogio); if (vivo()) $('bkAnd').hidden = true; }
       };
     }
