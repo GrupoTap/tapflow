@@ -170,6 +170,9 @@ td .btn{min-height:34px;border-radius:8px;padding:4px 12px;font-size:13px}
 .gr th{background:#F3F6FB;font-size:13px;color:var(--accent)} .gr .suave{font-weight:400} .lnk.falta{color:#A85A00 !important;font-style:italic}
 .dado{display:flex;gap:8px 14px;align-items:center;margin-top:10px;padding:10px 14px;border:1px solid var(--rule);border-radius:10px} .dado>div{flex:1;min-width:0} .dado b{display:flex;align-items:center;gap:7px} .dado small{color:var(--ink-2);font-size:13px} .cart{padding:14px 18px;border-bottom:1px solid var(--rule)} .cart:last-child{border-bottom:0} .cart h3{margin:0;font-size:14px}
 .vinc{border:1px solid var(--rule);border-radius:10px;padding:4px 14px 12px;margin:10px 0 0} .vinc .topo-v{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:8px} .vinc .mods{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:0 12px;margin-left:27px}
+/* a ficha lida no QR (S408): feita para o celular, uma coluna; no computador os dados correm em colunas */
+.qr-topo h2{font-size:20px;overflow-wrap:anywhere} .qr-dados{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:12px 18px;margin:0;padding:14px 18px} .qr-dados dt{font-size:12.5px;color:var(--ink-2)} .qr-dados dd{margin:2px 0 0;font-weight:600;overflow-wrap:anywhere} .qr-dados .selo{margin-left:4px}
+.qr-lista{list-style:none;margin:0;padding:0} .qr-lista li{display:flex;gap:12px;align-items:center;justify-content:space-between;padding:12px 18px;border-top:1px solid var(--rule-2)} .qr-lista li:first-child{border-top:0} .qr-lista li>div{min-width:0} .qr-lista .btn{flex:none} .qr-txt{margin-top:4px;white-space:pre-line;overflow-wrap:anywhere}
 /* as janelas do núcleo, com a cara desta tela */
 .tfn-toast{border-radius:10px} .tfn-janela{border-radius:14px;overflow:hidden;box-shadow:0 20px 50px rgba(0,0,0,.35)}
 .tfn-janela .m-h{background:var(--janela);color:#fff;border-bottom:0;padding:10px 12px 10px 20px;min-height:54px} .tfn-janela .m-h h3{font-weight:600}
@@ -267,7 +270,8 @@ dialog.bk-perg{width:min(380px,calc(100vw - 28px));margin-top:76px} .bk-perg .bk
 </div>
 <script>
 'use strict';
-const APP_VERSION = 'W30';   // W30 (S405, issue 557): "Ver como o cliente", nos três pontinhos da pessoa, abre o portal de verdade em outra aba, só para olhar (modo assistência, portal 037); na árvore, o nome que não cabe continua na linha de baixo.
+const APP_VERSION = 'W31';   // W31 (S408, issue 564): a equipe abre aqui a ficha do equipamento lido no QR (#vaso=… ou #equipamento=…), de qualquer cliente, só para olhar
+// const APP_VERSION = 'W30';   // W30 (S405, issue 557): "Ver como o cliente", nos três pontinhos da pessoa, abre o portal de verdade em outra aba, só para olhar (modo assistência, portal 037); na árvore, o nome que não cabe continua na linha de baixo.
 // W29 (S406, issue 559): a busca não é mais preenchida pela extensão de senhas do navegador; na árvore dos acessos, a unidade sem o nome do cliente repetido no fim e a coluna mais larga. W28 (S404, issue 556): a lista de clientes mais baixa e com a logo; o cliente aberto com a logo no alto e no menu, que ganha dois blocos, o usuário, o Sair e o Trocar de módulo; os acessos numa árvore que abre e fecha, com a unidade, o setor e o nível de cada um à vista; o setor nas pastas da Documentação; e quem fez e quem aprovou o que foi importado
 // const APP_VERSION = 'W27';   // W27 (S403, issue 554): a contagem regressiva do Backup só aparece depois dos primeiros arquivos, já perto do certo
 // const APP_VERSION = 'W26';   // W26 (S402, issue 551): o Backup do TapWeb antigo: a nuvem na barra, com um cliente aberto, baixa os documentos dele num .zip (backup.js; portal 035)
@@ -1700,11 +1704,39 @@ function janelaVasoAntigo(x, r, gravar){
     } }]);
 }
 
+/* ── a ficha lida no QR (S408): o "Sou da Engetap" do portal chega aqui. Só para olhar; vale também para o cliente que ainda não está no portal pelo TapHub ── */
+const QR = { pedido:null };
+const quadroQr = (titulo, miolo) => '<div class="grupo"><div class="cab"><h2>' + titulo + '</h2></div>' + miolo + '</div>';
+async function telaQr(minha){
+  const pedido = QR.pedido, aviso = (t, x) => { $('corpo').innerHTML = alto('Ficha lida no QR') + '<div class="caixa"><h2>' + t + '</h2><p style="margin:0">' + x + '</p></div>'; };
+  $('corpo').innerHTML = '<p class="suave">Abrindo a ficha…</p>';
+  let r; try{ r = await ponte(Object.assign({ acao:'ficha_qr' }, pedido)); }
+  catch(e){ if (minha !== vez) return; if (/TapDoc/.test(erroDe(e))){ aviso('Seu usuário não abre esta ficha', 'A ficha dos clientes abre para quem tem o TapDoc. Se você precisa dela, fale com o administrador do TapHub.'); return; } throw e; }
+  if (minha !== vez) return;
+  if (!r.ficha){ aviso('Esta ficha ainda não está no portal', pedido.equipamento ? 'A placa sai antes de o laudo ser publicado. Depois de publicado, o mesmo QR abre a ficha.' : 'O equipamento foi retirado do portal, ou é um serviço que não veio do TapWeb antigo.'); return; }
+  const f = r.ficha, v = f.item, vc = f.vencimentos || {}, s = SIT_VASO[v.situacao] || [v.situacao, ''], usa = v.situacao === 'ativo' || v.situacao === 'nao_inspecionado', em = Date.now();
+  const num = (n, un) => n == null ? null : Number(n).toLocaleString('pt-BR', { maximumFractionDigits:4 }) + ' ' + un;
+  const dias = d => Math.round((new Date(d) - new Date(hojeISO())) / 864e5);
+  const quando = d => { if (!d) return ''; if (!usa) return ''; const n = dias(d); return n < 0 ? '<span class="selo vermelho">Vencida há ' + plural(-n, 'dia', 'dias') + '</span>' : n <= (v.dias_aviso == null ? 30 : v.dias_aviso) ? '<span class="selo amarelo">' + (n ? 'Vence em ' + plural(n, 'dia', 'dias') : 'Vence hoje') + '</span>' : '<span class="selo verde">Em dia</span>'; };
+  const dados = [['Unidade', f.unidade], ['Setor', v.setor], ['Localização', v.local], ['Serviço', v.outro_servico ? v.servico : null], ['Número TAP', v.numero_tap], ['Número de série', v.numero_serie], ['Categoria', v.categoria], ['Fluido', v.fluido], ['Classe do fluido', v.classe_fluido],
+    ['Grupo de risco', v.grupo_risco], ['Volume', num(v.volume_m3, 'm³')], ['PMTA', num(v.pmta_mpa, 'MPa')], ['PTH', num(v.pth_mpa, 'MPa')], ['Ano de fabricação', v.ano_fabricacao], ['Edição ASME', v.edicao_asme], ['Última inspeção', v.ultima_inspecao ? dataBR(v.ultima_inspecao) : null], ['Observação', v.nome]].filter(x => x[1] != null && x[1] !== '');
+  const nada = t => '<p class="vazio">' + t + '</p>', vence = r => r.prazo && r.prazo < hojeISO();
+  $('corpo').innerHTML = alto('Ficha lida no QR') + '<div class="caixa qr-topo"><p class="suave" style="margin:0">' + esc(f.empresa) + '</p><h2>' + esc(v.titulo || [v.tag, v.nome].filter(Boolean).join(' · ')) + '</h2><div class="acoes"><span class="selo ' + s[1] + '">' + esc(s[0]) + '</span>' + (v.pendencia_nr13 ? '<span class="selo amarelo">Pendências da NR-13</span>' : '') + '<span class="selo azul">Só para olhar</span></div>'
+    + (v.latitude != null ? '<div><a class="btn" target="_blank" rel="noopener" href="https://www.google.com/maps?q=' + Number(v.latitude) + ',' + Number(v.longitude) + '">Abrir no mapa</a></div>' : '') + '</div>'
+    + quadroQr('Vencimentos', '<dl class="qr-dados">' + DATAS_FICHA.map(d => '<div><dt>' + d[1] + '</dt><dd>' + dataBR(vc[d[0]]) + ' ' + quando(vc[d[0]]) + '</dd></div>').join('') + '</dl>')
+    + quadroQr('Documentos', !f.documentos.length ? nada('Nenhum documento deste equipamento no portal.') : '<ul class="qr-lista">' + f.documentos.map(d => '<li><div><b>' + esc(d.titulo || TIPOS[d.tipo] || (d.tipo === 'art' ? 'ART' : 'Documento')) + '</b><div class="peq suave">' + esc([d.numero && d.numero + (d.revisao ? ' Rev. ' + d.revisao : ''), d.data && dataBR(d.data)].filter(Boolean).join(' · ')) + '</div>' + (d.situacao === 'substituido' ? '<span class="selo amarelo">Substituído</span>' : '') + '</div>'
+      + (/^https?:/.test(d.url || '') ? '<a class="btn" data-pdf target="_blank" rel="noopener" href="' + esc(d.url) + '">Abrir PDF</a>' : '<span class="suave">Arquivo não encontrado</span>') + '</li>').join('') + '</ul>')
+    + quadroQr('Recomendações em aberto', !f.recomendacoes.length ? nada('Nenhuma recomendação em aberto.') : '<ul class="qr-lista">' + f.recomendacoes.map(x => { const tp = TIPO_REC[x.tipo] || [x.tipo, '']; return '<li><div><span class="selo ' + tp[1] + '">' + esc(tp[0]) + '</span>' + (usa && vence(x) ? ' <span class="selo vermelho">Vencida</span>' : '') + '<div class="qr-txt">' + esc(x.texto) + '</div><div class="peq suave">' + esc([x.prazo ? 'Prazo ' + dataBR(x.prazo) + (x.sugerido ? ' (sugerido)' : '') : 'Sem prazo', x.responsavel, x.item_normativo].filter(Boolean).join(' · ')) + '</div></div></li>'; }).join('') + '</ul>')
+    + quadroQr('Dados do equipamento', '<dl class="qr-dados">' + dados.map(d => '<div><dt>' + d[0] + '</dt><dd>' + esc(d[1]) + '</dd></div>').join('') + '</dl>')
+    + quadroQr('Registro de Segurança', !f.livro.length ? nada('Nenhuma anotação no livro.') : '<ul class="qr-lista">' + f.livro.map(a => '<li><div><b>Nº ' + esc(a.numero) + ' · ' + esc(a.titulo || 'Anotação') + '</b> <span class="peq suave">' + dataBR(a.data) + '</span>' + (a.sem_efeito ? ' <span class="selo">Sem efeito</span>' : '') + '<div class="qr-txt">' + esc(a.texto || '') + '</div></div></li>').join('') + '</ul>');
+  // o endereço de cada PDF vale 10 minutos: passou, a ficha é lida de novo
+  $('corpo').querySelectorAll('[data-pdf]').forEach(a => a.addEventListener('click', ev => { if (Date.now() - em > 540000){ ev.preventDefault(); toast('A ficha estava aberta há um tempo e foi atualizada. Toque de novo no PDF.'); pintar(); } }));
+}
 /* ── caminho e início ────────────────────────────────────────────────────── */
 /* ── o cliente aberto (W8): escolhido numa tela, vale para todas as telas do cliente ── */
 const ESTADO_DA_ABA = { acessos:() => E, documentacao:() => D, recomendacoes:() => RC, registro:() => RG, acompanhamento:() => AC, localizacao:() => LO };
 const NOME_DA_ABA = { publicar:'Para publicar', portal:'No portal', clientes:'Clientes', acessos:'Acessos do cliente', documentacao:'Documentação', recomendacoes:'Recomendações',
-  registro:'Registro de Segurança', acompanhamento:'Acompanhamento', localizacao:'Localização', antigo:'TapWeb antigo' };
+  registro:'Registro de Segurança', acompanhamento:'Acompanhamento', localizacao:'Localização', antigo:'TapWeb antigo', qr:'Ficha lida no QR' };
 const CLI = { id:null, busca:'' };
 try{ const g = sessionStorage.getItem('tapweb_cliente'); if (/^[0-9a-f-]{36}$/i.test(g || '')) CLI.id = g; }catch(e){}
 function abrirCliente(id){
@@ -1772,11 +1804,13 @@ async function pintar(){
   const m = $('menu'), ab = m.querySelector('[aria-selected=true]');   // no celular o menu rola de lado: a tela aberta fica à vista
   if (ab && m.scrollWidth > m.clientWidth) m.scrollLeft = ab.offsetLeft - m.offsetLeft - 12;
   if (CLI.id && ESTADO_DA_ABA[E.aba]) abrirCliente(CLI.id);
-  try{ await { clientes:telaClientes, publicar:telaPublicar, portal:telaPortal, acessos:telaAcessos, documentacao:telaDocumentacao, recomendacoes:telaRecomendacoes, registro:telaRegistro, acompanhamento:telaAcompanhamento, localizacao:telaLocalizacao, antigo:telaAntigo }[E.aba](minha); if (minha === vez){ moldura(); contarPedidos(); } }
+  try{ await { clientes:telaClientes, publicar:telaPublicar, portal:telaPortal, acessos:telaAcessos, documentacao:telaDocumentacao, recomendacoes:telaRecomendacoes, registro:telaRegistro, acompanhamento:telaAcompanhamento, localizacao:telaLocalizacao, antigo:telaAntigo, qr:telaQr }[E.aba](minha); if (minha === vez){ moldura(); contarPedidos(); } }
   catch(e){ if (minha === vez) $('corpo').innerHTML = '<div class="aviso erro">' + esc(erroDe(e)) + ' <button type="button" class="btn" id="btDeNovo">Tentar de novo</button></div>', $('btDeNovo').addEventListener('click', pintar); }
 }
 function lerEndereco(){
   const h = new URLSearchParams(location.hash.slice(1)), id = k => /^[0-9a-f-]{36}$/i.test(h.get(k) || '') ? h.get(k) : null;
+  QR.pedido = id('vaso') ? { vaso:id('vaso') } : id('equipamento') ? { equipamento:id('equipamento') } : null;
+  if (QR.pedido){ E.aba = 'qr'; return; }
   E.os = id('os'); AN.cliente = id('cliente'); if (id('unidade')){ AR.pedida = id('unidade'); E.aba = 'acessos'; }
   else if (id('empresa')){ abrirCliente(id('empresa')); E.aba = 'acessos'; }
   else E.aba = ['portal', 'clientes', 'acessos', 'documentacao', 'recomendacoes', 'registro', 'acompanhamento', 'localizacao', 'antigo'].indexOf(h.get('aba')) >= 0 ? h.get('aba') : 'publicar';
@@ -1796,7 +1830,9 @@ function recolher(sim){
 $('btRecolher').addEventListener('click', () => { const sim = !$('moldura').classList.contains('recolhida'); recolher(sim); try{ localStorage.setItem('tapweb_recolhido', sim ? '1' : ''); }catch(e){} });
 try{ if (localStorage.getItem('tapweb_recolhido')) recolher(true); }catch(e){}
 function erroGeral(html){ $('erroGeral').hidden = false; $('erroGeral').innerHTML = html; }
-function irParaHub(recado){ try{ sessionStorage.setItem('tf_recado', recado || ''); }catch(e){} location.href = '../?para=tapweb'; }
+// Quem chegou pelo QR e ainda não entrou: o endereço da ficha fica guardado nesta aba e volta depois da senha (S408)
+const DO_QR = /^#(vaso|equipamento)=[0-9a-f-]{36}$/i;
+function irParaHub(recado){ try{ if (DO_QR.test(location.hash)){ sessionStorage.setItem('tapweb_qr', location.hash); recado = recado || 'Entre para abrir a ficha do equipamento.'; } sessionStorage.setItem('tf_recado', recado || ''); }catch(e){} location.href = '../?para=tapweb'; }
 if ('serviceWorker' in navigator && NO_SERVIDOR){
   window.addEventListener('load', () => { navigator.serviceWorker.register('../sw.js', { scope:'../' }).catch(() => {}); });
 }
@@ -1817,6 +1853,7 @@ if ('serviceWorker' in navigator && NO_SERVIDOR){
   $('eu').textContent = s.nome || s.email || '';
   $('btSair').addEventListener('click', () => Nucleo.sairDaConta());   // o Sair do núcleo, o mesmo de todos os módulos
   $('conteudo').hidden = false; $('menu').hidden = false; $('rodapeMenu').hidden = false;
+  try{ const q = sessionStorage.getItem('tapweb_qr'); sessionStorage.removeItem('tapweb_qr'); if (!location.hash && DO_QR.test(q || '')) history.replaceState(null, '', q); }catch(e){}
   lerEndereco(); pintar();
 })();
 </script>
