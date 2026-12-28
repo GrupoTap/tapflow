@@ -188,7 +188,7 @@ dialog.bk{width:min(1000px,calc(100vw - 28px));max-height:calc(100dvh - 40px);ma
 .bk-roda{display:block;width:20px;height:20px;border:3px solid #F6D9A8;border-top-color:var(--laranja);border-radius:50%;animation:bk-gira .9s linear infinite} @keyframes bk-gira{to{transform:rotate(1turn)}}
 dialog.bk-perg{width:min(380px,calc(100vw - 28px));margin-top:76px} .bk-perg .bk-h{justify-content:center;text-align:center;padding:16px 20px;font-size:16px} .bk-perg .bk-h p{margin:0} .bk-perg .bk-p{justify-content:center} .bk-perg .sim{border-color:var(--crit);color:var(--crit);background:#fff} .bk-perg .sim:hover{background:var(--crit-soft)}
 @media (min-width:761px) and (max-width:1100px){.datas{grid-template-columns:max-content}}
-.arvore{grid-template-columns:minmax(250px,304px) minmax(0,1fr)} .arvore.sem-arvore{grid-template-columns:minmax(0,1fr)} .arvore.sem-arvore>nav{display:none}
+.arvore{grid-template-columns:clamp(270px,30%,420px) minmax(0,1fr)} .arvore.sem-arvore{grid-template-columns:minmax(0,1fr)} .arvore.sem-arvore>nav{display:none}
 /* uma pessoa em duas linhas (S396): em cima tudo dela; embaixo só o e-mail, que pode passar por baixo da coluna do lado. Na lista estreita os botões quebram */
 #listaPes{container-type:inline-size} .pessoas :is(th,td){vertical-align:top} .pessoas thead th{vertical-align:middle;white-space:nowrap} .l1{display:flex;gap:6px;align-items:center;min-height:30px;min-width:0;white-space:nowrap}
 .l1>.corta{overflow:hidden;text-overflow:ellipsis;min-width:0} .l1>.selo{flex:none;margin:0}
@@ -267,7 +267,7 @@ dialog.bk-perg{width:min(380px,calc(100vw - 28px));margin-top:76px} .bk-perg .bk
 </div>
 <script>
 'use strict';
-const APP_VERSION = 'W29';   // W29 (S406, issue 559): a busca não é mais preenchida pela extensão de senhas do navegador. W28 (S404, issue 556): a lista de clientes mais baixa e com a logo; o cliente aberto com a logo no alto e no menu, que ganha dois blocos, o usuário, o Sair e o Trocar de módulo; os acessos numa árvore que abre e fecha, com a unidade, o setor e o nível de cada um à vista; o setor nas pastas da Documentação; e quem fez e quem aprovou o que foi importado
+const APP_VERSION = 'W29';   // W29 (S406, issue 559): a busca não é mais preenchida pela extensão de senhas do navegador; na árvore dos acessos, a unidade sem o nome do cliente repetido no fim e a coluna mais larga. W28 (S404, issue 556): a lista de clientes mais baixa e com a logo; o cliente aberto com a logo no alto e no menu, que ganha dois blocos, o usuário, o Sair e o Trocar de módulo; os acessos numa árvore que abre e fecha, com a unidade, o setor e o nível de cada um à vista; o setor nas pastas da Documentação; e quem fez e quem aprovou o que foi importado
 // const APP_VERSION = 'W27';   // W27 (S403, issue 554): a contagem regressiva do Backup só aparece depois dos primeiros arquivos, já perto do certo
 // const APP_VERSION = 'W26';   // W26 (S402, issue 551): o Backup do TapWeb antigo: a nuvem na barra, com um cliente aberto, baixa os documentos dele num .zip (backup.js; portal 035)
 // const APP_VERSION = 'W25';   // W25 (S398, issue 545): "Convidar" manda o e-mail do primeiro acesso, e a janela diz se ele saiu (no ensaio, só a equipe recebe)
@@ -654,6 +654,12 @@ const dentroDe = (a, p, u) => p.vinculos.some(v => v.unidade && (v.unidade === u
 const noLugar = (a, p, u, s) => { const so = umaSo(a); return acessosEm(a, p, u || (so && so.id) || null, s || null).map(x => !u && so && !x.v.unidade ? { v:x.v, direto:true } : x); };
 const maiorPrimeiro = xs => [...xs].sort((x, y) => ORDEM_N.indexOf(y.v.nivel) - ORDEM_N.indexOf(x.v.nivel));
 /** S404: a árvore à esquerda. Com uma pessoa aberta, cada lugar mostra o nível dela ali: cheio = dado ali; tracejado = vem de cima; cinza = não entra. Na busca, só o que tem o texto no nome. */
+/** O nome da unidade na árvore, sem o cliente repetido no fim ("CMDGY - Aparecida de Goiânia - Grupo" dentro de "Grupo&Co"); se duas ficarem iguais, vale o nome inteiro (S406). */
+function nomeNaArvore(a, u){
+  const curto = x => { const m = /^(.*\S)\s+[-–·|]\s+([^-–·|]+)$/.exec(x.nome), fim = m ? semCaixa(m[2].trim()) : '', emp = semCaixa(a.empresa);
+    return fim.length > 2 && emp.indexOf(fim) === 0 && !/^[a-z0-9]/.test(emp.slice(fim.length)) ? m[1] : x.nome; };
+  const n = curto(u); return n !== u.nome && a.unidades.some(x => x.id !== u.id && semCaixa(curto(x)) === semCaixa(n)) ? u.nome : n;
+}
 function pintarArvore(a){
   const so = umaSo(a), pe = AR.pessoa && a.pessoas.find(p => p.id === AR.pessoa), q = semCaixa(AR.busca), acha = n => semCaixa(n).indexOf(q) >= 0;
   document.querySelector('.duas.arvore').classList.toggle('sem-arvore', !!so && !so.setores.length);   // um lugar só: a lista fica com a largura toda
@@ -671,7 +677,7 @@ function pintarArvore(a){
     } else { const n = conta(uid, sid); fim = '<span class="q" title="' + plural(n, 'pessoa entra', 'pessoas entram') + '">' + n + '</span>'; }
     return '<div class="ln' + (s ? ' setor' : '') + (sel ? ' sel' : '') + cls + '">'
       + (abre ? '<button type="button" class="abre" data-abre="' + esc(k) + '" aria-expanded="' + ab + '" aria-label="' + (ab ? 'Fechar ' : 'Abrir ') + esc(nome) + '"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="' + (ab ? 'm6 9 6 6 6-6' : 'm9 6 6 6-6 6') + '"/></svg></button>' : '<span class="abre"></span>')
-      + '<button type="button" class="no" data-no="' + esc(k) + '" aria-current="' + sel + '" title="' + esc(nome) + '">' + icoLug(s ? 'setor' : u ? 'unidade' : 'empresa') + '<span class="nm">' + esc(nome) + '</span>' + fim + '</button></div>';
+      + '<button type="button" class="no" data-no="' + esc(k) + '" aria-current="' + sel + '" title="' + esc(nome) + '">' + icoLug(s ? 'setor' : u ? 'unidade' : 'empresa') + '<span class="nm">' + esc(u && !s ? nomeNaArvore(a, u) : nome) + '</span>' + fim + '</button></div>';
   };
   const dentro = (pai, fundo) => {                                   // os setores e as unidades de dentro; unidade achada pelo nome mostra tudo o que tem
     const tudo = !filtra || (pai && acha(pai.nome)), filhas = so ? [] : a.unidades.filter(u => (u.pai || null) === (pai ? pai.id : null));
