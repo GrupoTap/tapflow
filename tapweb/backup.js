@@ -81,6 +81,8 @@
     j.innerHTML = '<div class="bk-h"><h2 id="bkTit">Backup</h2><button type="button" class="bk-x" aria-label="Fechar"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l14 14M19 5 5 19"/></svg></button></div>'
       + '<div class="bk-b"><div class="bk-f"><form class="bk-busca" role="search"><input type="search" id="bkBusca" placeholder="O que deseja procurar?" aria-label="O que deseja procurar?" autocomplete="off"><button aria-label="Procurar"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 21 21"/></svg></button></form>'
       + '<select id="bkUni" aria-label="Unidade" hidden></select></div><div id="bkLista"><p class="vazio">Carregando…</p></div><div class="paginas" id="bkPag"></div></div>'
+      + '<div class="bk-and" id="bkAnd" hidden><p class="bk-aviso"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5 22 20.5H2ZM12 10v5M12 17.6v.2"/></svg><span><b>Deixe esta janela aberta até o fim.</b> Se ela for fechada, o backup para. Você pode usar outras abas e programas enquanto isso.</span></p>'
+      + '<div class="bk-conta"><b id="bkFalta"></b><span id="bkQuanto"></span></div><progress id="bkBarra" max="1" value="0" aria-label="Andamento do backup"></progress></div>'
       + '<div class="bk-p"><p id="bkMsg" role="status"></p><button type="button" class="btn pri" id="bkBaixar" disabled>' + marca + '<span>Baixar Todos</span></button></div>';
     document.body.append(j); j.showModal();
     const vivo = () => j.isConnected, msg = (t, ruim) => { $('bkMsg').textContent = t || ''; $('bkMsg').className = ruim ? 'ruim' : ''; };
@@ -133,6 +135,21 @@
       }catch(e){ if (vivo() && minha === S.vez){ $('bkLista').innerHTML = ''; msg(erroDe(e), true); } }
     }
 
+    /** A contagem regressiva: o tempo gasto até aqui, por arquivo, vezes o que falta (o Registro de cada item conta como um). Refaz a conta a cada arquivo; entre um e outro, desce de segundo em segundo. */
+    function contagem(total){
+      const inicio = Date.now(); let feitos = 0, fim = 0;
+      const mostrar = () => {
+        const s = Math.round((fim - Date.now()) / 1000);
+        $('bkFalta').textContent = !fim ? 'Calculando o tempo…' : s < 1 ? 'Quase pronto…' : 'Faltam cerca de ' + (s >= 3600 ? Math.floor(s / 3600) + ':' + String(Math.floor(s / 60) % 60).padStart(2, '0') : Math.floor(s / 60)) + ':' + String(s % 60).padStart(2, '0');
+        $('bkQuanto').textContent = feitos + ' de ' + plural(total, 'arquivo', 'arquivos'); $('bkBarra').value = feitos / total;
+      };
+      const relogio = setInterval(() => { if (vivo()) mostrar(); }, 1000);
+      $('bkAnd').hidden = false; mostrar();
+      return {
+        mais(n = 1){ feitos = Math.min(total, feitos + n); const g = Date.now() - inicio; if (g > 3000 || feitos >= 12) fim = Date.now() + g / feitos * (total - feitos); if (vivo()) mostrar(); },
+        parar(){ clearInterval(relogio); if (vivo()) $('bkAnd').hidden = true; }
+      };
+    }
     async function pegar(url){
       for (let n = 1; ; n++){
         try{ const r = await fetch(url, { credentials:'omit', cache:'no-store' }); if (!r.ok) throw new Error('código ' + r.status); return await r.blob(); }
@@ -142,11 +159,11 @@
     async function baixar(){
       if (S.baixando) return;
       const vao = S.itens.filter(x => S.marcados.has(chave(x)));
-      if (!vao.length || !await perguntar('Deseja realmente fazer o backup dos dados?', 'Esse procedimento pode demorar') || !vivo()) return;
+      if (!vao.length || !await perguntar('Deseja realmente fazer o backup dos dados?', 'Deixe a janela aberta até o fim') || !vivo()) return;
       S.baixando = true; S.sit = {}; $('bkUni').disabled = true; msg(''); listar();
       const sair = ev => { ev.preventDefault(); ev.returnValue = ''; }; window.addEventListener('beforeunload', sair);
       const uni = S.dados.unidades.find(u => u.hub_id === S.unidade), hoje = new Date().toLocaleDateString('en-CA', { timeZone:'America/Sao_Paulo' }).replace(/-/g, '');
-      const nome = limpo('backup_ ' + uni.nome.toLowerCase() + '_' + hoje), faltou = [], usados = new Set(); let zip = new Zip(), parte = 1, feitos = 0;
+      const nome = limpo('backup_ ' + uni.nome.toLowerCase() + '_' + hoje), faltou = [], usados = new Set(), conta = contagem(vao.reduce((s, x) => s + (x.id ? 1 + x.arquivos : S.dados.soltos), 0)); let zip = new Zip(), parte = 1, feitos = 0;
       const guardar = ultima => { const a = document.createElement('a'); a.href = URL.createObjectURL(zip.fechar()); a.download = nome + (parte > 1 || !ultima ? '_parte' + parte : '') + '.zip';
         document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 600000); zip = new Zip(); parte++; };
       const por = async (caminho, blob) => { if (zip.n && (zip.pos + blob.size > LIMITE || zip.n > 60000)) guardar(false); await zip.por(caminho, blob); };
@@ -159,13 +176,14 @@
             if (x.id){
               const reg = unico(dela, 'Registro Segurança (' + limpo(x.tag) + ')', '.pdf');
               try{ await por(raiz + '/' + reg, await livroPdf(r.item, r.livro)); } catch(e){ console.error(e); faltou.push(raiz + '/' + reg); }
+              conta.mais();
             }
             const docs = r.documentos.map(d => ({ url:d.url, caminho:unico(dela, caminhoDe(d, x.tag), '.pdf') }));
             for (let i = 0; i < docs.length && !S.parar; i += 4){                       // de quatro em quatro, na ordem
-              const lote = docs.slice(i, i + 4), bs = await Promise.all(lote.map(d => d.url ? pegar(d.url).catch(() => null) : null));
+              const lote = docs.slice(i, i + 4), bs = await Promise.all(lote.map(d => (d.url ? pegar(d.url).catch(() => null) : Promise.resolve(null)).then(b => { conta.mais(); return b; })));
               for (let n = 0; n < lote.length; n++) if (bs[n]) await por(raiz + '/' + lote[n].caminho, bs[n]); else faltou.push(raiz + '/' + lote[n].caminho);
             }
-          }catch(e){ if (!vivo()) return; faltou.push(raiz + ' (o item inteiro: ' + erroDe(e) + ')'); }
+          }catch(e){ if (!vivo()) return; conta.mais(x.id ? 1 + x.arquivos : S.dados.soltos); faltou.push(raiz + ' (o item inteiro: ' + erroDe(e) + ')'); }
           if (S.parar || !vivo()) return;
           feitos++; situacao(k, faltou.length > antes ? 'falta' : 'ok');
         }
@@ -174,7 +192,7 @@
         const partes = parte - 1;
         msg(faltou.length ? 'Backup baixado, mas ' + plural(faltou.length, 'arquivo não veio', 'arquivos não vieram') + ': a lista está dentro do zip.' : 'Backup baixado' + (partes > 1 ? ' em ' + partes + ' arquivos .zip' : '') + '.', !!faltou.length);
       }catch(e){ if (vivo()) msg('Não consegui montar o backup: ' + erroDe(e), true); }
-      finally{ window.removeEventListener('beforeunload', sair); S.baixando = false; if (vivo()){ $('bkUni').disabled = false; listar(); } }
+      finally{ conta.parar(); window.removeEventListener('beforeunload', sair); S.baixando = false; if (vivo()){ $('bkUni').disabled = false; listar(); } }
     }
     ler();
   };
