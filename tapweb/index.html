@@ -80,6 +80,7 @@ h2{font-size:15px;font-weight:600;margin:0}
 .abas .fim{margin-top:12px;position:relative} .abas .fim::before{content:"";position:absolute;left:0;right:0;top:-7px;border-top:1px solid rgba(255,255,255,.18)}
 .aviso{border:1px solid var(--rule);background:var(--surface);border-radius:10px;padding:11px 14px;margin:0 0 14px;color:var(--ink-2)}
 .aviso.lembra{border-color:#F3DDB6;background:#FDF3E1;color:#6B3D00}
+.aviso.certo{border-color:#BFE3CB;background:#EAF7EE;color:#1B5E34}
 .aviso.erro{border-color:#F3C6CB;background:var(--crit-soft);color:var(--crit)}
 .ferramentas{display:flex;flex-wrap:wrap;gap:12px 14px;align-items:flex-end}
 .ferramentas label{display:flex;flex-direction:column;gap:5px;font-size:13px;font-weight:600;color:var(--ink-2);flex:0 1 300px;min-width:0} .ferramentas label.busca{flex:1 1 280px}
@@ -233,7 +234,8 @@ td .btn{min-height:34px;border-radius:8px;padding:4px 12px;font-size:13px}
 </div>
 <script>
 'use strict';
-const APP_VERSION = 'W24';   // W24 (S396, issue 541): em Para publicar, cada cliente abre e fecha; fechado, só o cabeçalho com a conta de vasos; em Acessos do cliente, cliente de uma unidade só com o mesmo nome aparece uma vez na árvore (W22 = S388, W23 = S393)
+const APP_VERSION = 'W25';   // W25 (S398, issue 545): "Convidar" manda o e-mail do primeiro acesso, e a janela diz se ele saiu (no ensaio, só a equipe recebe)
+// const APP_VERSION = 'W24';   // W24 (S396, issue 541): em Para publicar, cada cliente abre e fecha; fechado, só o cabeçalho com a conta de vasos; em Acessos do cliente, cliente de uma unidade só com o mesmo nome aparece uma vez na árvore (W22 = S388, W23 = S393)
 // const APP_VERSION = 'W22';   // W22 (S388, issue 518): o item da norma de cada recomendação, na lista e na recomendação escrita aqui
 // const APP_VERSION = 'W21';   // W21 (S395, issue 538): a mesma cara do portal do cliente: a logo inteira, o menu que recolhe, a barra com o cliente e os botões redondos, os filtros fora da caixa, os cartões com número, as pílulas, as pastas de um lado e a lista do outro, as páginas
 // const APP_VERSION = 'W18';   // W18 (S387, issue 520): no Registro de Segurança, encerrar o livro da caldeira inadequada para uso (NR-13 13.4.1.9), por folha avulsa
@@ -585,7 +587,7 @@ function pintarPedidos(a){
     + (ja.length ? '<details class="lugar-cab" id="pedJa"><summary>Pedidos já decididos (' + ja.length + ')</summary><table><thead><tr><th scope="col">Pessoa</th><th scope="col">O que o cliente pediu</th><th scope="col">Pedido por</th><th scope="col">Decisão</th></tr></thead><tbody>' + ja.map(p => { const s = SIT[p.situacao] || [p.situacao, ''];
         return '<tr>' + quem(p) + '<td>' + pediu(p) + '</td><td data-r="Pedido por">' + esc(p.pedido_por) + '</td><td><span class="selo ' + s[1] + '">' + esc(s[0]) + '</span><div class="peq suave">' + (p.decidido_em ? quandoH(p.decidido_em) : '') + '</div>' + (p.motivo ? '<div class="peq">' + esc(p.motivo) + '</div>' : '') + '</td></tr>'; }).join('') + '</tbody></table></details>' : '');
   const decidir = async (b, p, liberar) => {
-    const c = liberar ? await Nucleo.janela.confirmar('Liberar o acesso de ' + p.nome + '?', '<p>O e-mail é <b>' + esc(p.email) + '</b>. ' + (p.ja_tem ? 'A pessoa passa a ver, a mais:' : 'A pessoa passa a ver:') + '</p>' + pediu(p) + (p.ja_tem ? '' : '<p>Depois aparece o link do primeiro acesso, para mandar a ela.</p>'), 'Liberar')
+    const c = liberar ? await Nucleo.janela.confirmar('Liberar o acesso de ' + p.nome + '?', '<p>O e-mail é <b>' + esc(p.email) + '</b>. ' + (p.ja_tem ? 'A pessoa passa a ver, a mais:' : 'A pessoa passa a ver:') + '</p>' + pediu(p) + (p.ja_tem ? '' : '<p>Em seguida sai o convite do primeiro acesso, e a janela diz se o e-mail foi.</p>'), 'Liberar')
       : await Nucleo.janela.confirmar('Recusar o pedido de ' + p.nome + '?', '<p>Nada muda nos acessos. O cliente lê o motivo no portal.</p><div class="form"><label class="c" for="motPed">Motivo (o cliente vai ler)</label><input type="text" id="motPed" maxlength="500"></div>',
         'Recusar', true, { campo:'motPed', obrigatorio:'Escreva o motivo.', minimo:5 });
     if (!c) return;
@@ -803,15 +805,38 @@ function janelaHistorico(p){
       + '<ul style="margin:4px 0 0 18px">' + difAcesso(h.antes, h.depois).map(t => '<li>' + esc(t) + '</li>').join('') + '</ul></div>').join(''),
     [{ label:'Fechar', pri:true, onClick:() => Nucleo.janela.fechar() }]);
 }
-/** O link aparece uma vez só (o banco guarda só o resumo dele) e cancela o anterior. */
+/** S398: o que houve com o e-mail do convite, em palavras: [classe do aviso, texto]. No ensaio (até a virada), só a equipe recebe, e a janela diz isso. */
+function emailConvite(p, e){
+  const para = '<b>' + esc(e.para) + '</b>', ens = e.modo === 'ensaio', copie = ' Copie o link e mande você.';
+  if (e.situacao === 'enviando') return ['', ens ? 'Mandando o e-mail de ensaio para a equipe…' : 'Mandando o e-mail para ' + para + '…'];
+  if (e.situacao === 'enviado') return ens ? ['lembra', '<b>' + esc(p.nome) + ' não recebeu o e-mail.</b> O envio do portal está em ensaio: ele foi só para a equipe (' + esc(e.enviado_para) + ').'] : ['certo', 'E-mail enviado para ' + para + '.'];
+  if (e.situacao === 'teste') return ['lembra', 'Cliente de teste: nenhum e-mail sai. Para testar, copie o link.'];
+  if (e.situacao === 'desligado') return ['lembra', 'O e-mail do portal está desligado: nada foi enviado.' + copie];
+  if (e.situacao === 'demora') return ['lembra', 'Ainda não veio a confirmação de que o e-mail' + (ens ? ' de ensaio, só para a equipe,' : ' para ' + para) + ' saiu.' + (ens ? '' : ' Se preferir não esperar, copie o link.')];
+  return ['erro', (ens ? 'O e-mail de ensaio, só para a equipe, não saiu.' : 'O e-mail para ' + para + ' não saiu.') + ' O convite vale do mesmo jeito.' + (ens ? '' : copie)];
+}
+/** Convida: o link aparece uma vez só (o banco guarda só o resumo dele), cancela o anterior e vai por e-mail; "Copiar link" fica de reserva. */
 async function criarLink(p){
   let r; try{ r = await ponte({ acao:'convite', empresa:E.empresa, id:p.id, nome:p.nome }); }catch(e){ toast(erroDe(e), 'err'); return; }
-  const link = SITE + '/#/convite/' + r.codigo;
+  const link = SITE + '/#/convite/' + r.codigo, empresa = E.empresa;
   await pintar();   // a lista atrás da janela já mostra "Convite enviado"
-  Nucleo.janela.abrir('Link de ' + p.nome, '<p style="margin-top:0">Envie por WhatsApp ou e-mail, só para esta pessoa. Vale até <b>' + diaDe(r.vence_em) + '</b> (7 dias), serve uma vez, e é ela quem cria a senha. O link anterior, se havia, deixou de valer.</p>'
+  Nucleo.janela.abrir('Link de ' + p.nome, '<div id="mailConv" role="status"></div>'
+    + '<p style="margin-top:0">O link é só para esta pessoa, que cria a própria senha. Vale até <b>' + diaDe(r.vence_em) + '</b> (7 dias) e serve uma vez. O link anterior, se havia, deixou de valer.</p>'
     + '<input id="linkConv" readonly aria-label="Link do convite" value="' + esc(link) + '">',
     [{ label:'Copiar link', pri:true, onClick: async () => { try{ await navigator.clipboard.writeText(link); toast('Link copiado.', 'ok'); }catch(e){ $('linkConv').select(); toast('Copie o link marcado.', 'err'); } } },
      { label:'Fechar', onClick:() => Nucleo.janela.fechar() }]);
+  if (!r.email) return;   // a ponte de antes da S398 só cria o link
+  const aberta = () => $('linkConv') && $('linkConv').value === link;
+  const mostrar = e => { const [c, t] = emailConvite(p, e); $('mailConv').innerHTML = '<div class="aviso ' + c + '" data-mail="' + esc(e.situacao) + '">' + t + '</div>'; };
+  let e = r.email; mostrar(e);
+  for (const espera of [1000, 1500, 2500, 4000, 6000]){   // a resposta do serviço de e-mail costuma vir em 1 ou 2 segundos
+    if (e.situacao !== 'enviando') return;
+    await new Promise(ok => setTimeout(ok, espera)); if (!aberta()) return;
+    try{ e = (await ponte({ acao:'convite_email', empresa, id:p.id, email:e.id })).email; }catch(_){ /* sem internet um instante: pergunta de novo */ }
+    if (!aberta()) return;
+    if (e.situacao !== 'enviando') mostrar(e);
+  }
+  if (e.situacao === 'enviando') mostrar({ ...e, situacao:'demora' });
 }
 async function verComo(p){
   let r; try{ r = await ponte({ acao:'ver_como', empresa:E.empresa, id:p.id }); }catch(e){ toast(erroDe(e), 'err'); return; }
