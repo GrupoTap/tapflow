@@ -222,7 +222,7 @@ input.t.suspeita{border-color:var(--crit);background:var(--crit-soft);color:var(
 
 <script>
 'use strict';
-const VERSAO = 'TapDoc 52';   // 52 (S380 · issue 507): cliente com várias unidades: o nome da unidade ao lado da TAG, e o vaso fora da lista pede a unidade. 51 (S370 · issue 497): "Certificado vencido" da caldeira pelo dia de Brasília. 50 (S355 · issue 461): as recomendações prontas em dois grupos, do vaso e dos acessórios (recomendacoes.js RC2). 49 (S323 · issue 276, P2 das caldeiras): a caldeira no celular. Segue as telas do vaso (espelhos no lugar dos tampos, teste de pressão com a bomba) e ganha a tela "Caldeira": exame interno, alimentação e controle de nível, as válvulas (aferida pela Engetap, calibrada por terceiro ou sem calibração válida), a casa de caldeiras (13 perguntas) e o operador presente.
+const VERSAO = 'TapDoc 54';   // 54 (S426 · issue 590): na caldeira, o prazo já vem com o da inspeção dela (12 meses), e a válvula não passa disso (NR-13, 13.4.4.7). 53 (S425 · issue 586): o inspetor escolhe o prazo da próxima aferição (24 meses já preenchidos). 52 (S380 · issue 507): cliente com várias unidades: o nome da unidade ao lado da TAG, e o vaso fora da lista pede a unidade. 51 (S370 · issue 497): "Certificado vencido" da caldeira pelo dia de Brasília. 50 (S355 · issue 461): as recomendações prontas em dois grupos, do vaso e dos acessórios (recomendacoes.js RC2). 49 (S323 · issue 276, P2 das caldeiras): a caldeira no celular. Segue as telas do vaso (espelhos no lugar dos tampos, teste de pressão com a bomba) e ganha a tela "Caldeira": exame interno, alimentação e controle de nível, as válvulas (aferida pela Engetap, calibrada por terceiro ou sem calibração válida), a casa de caldeiras (13 perguntas) e o operador presente.
 // 405: uma linha curta com a faixa do material, para conferir com a plaqueta ou o certificado da chapa
 function linhaFaixa(m){
   if (!m || m.resist_min_mpa == null) return '';
@@ -3217,19 +3217,34 @@ const ultimoPad = () => LS.get('tfdoc_af_pad', null);
 // já vem marcada a última usada NO MESMO TIPO (válvula ou manômetro), se ela ainda está na lista do pacote (ativa).
 const chaveBan = tipo => 'tfdoc_af_ban_' + (tipo === 'valvula' ? 'valvula' : 'manometro');
 const ultimaBan = tipo => { const id = LS.get(chaveBan(tipo), null); return (E.bancadas || []).some(b => b.id === id) ? id : null; };
+// TapDoc 53 · issue 586 (Bruno, 29/12/2026): o prazo da próxima aferição é do inspetor; 24 meses já vêm preenchidos. O banco aceita de 1 a 120.
+const VAL_PADRAO = 24;
+// TapDoc 54 · issue 590: na caldeira, o prazo da inspeção dela (calib_meses, do servidor: 562); a válvula não passa dele, o manômetro pode
+const padraoMeses = v => caldV(v) ? Number(E.cald[v.inspecao.id].calib_meses) || 12 : VAL_PADRAO;
+const maxMeses = (af, v) => af && af.tipo === 'valvula' && caldV(v) ? padraoMeses(v) : 120;
+const valMeses = (af, v) => Math.min(Number(af.validade_meses) || VAL_PADRAO, maxMeses(af, v));
+const lerMeses = (t, max) => { const s = String(t || '').trim(), n = Number(s); return /^\d{1,3}$/.test(s) && n >= 1 && n <= (max || 120) ? n : null; };
+/** O dia da aferição (Brasília) + os meses, como o banco conta: 31/08 + 6 meses = 28/02. */
+function proximaAf(af, meses){
+  const [a, m, d] = new Date(af.realizada_em || Date.now()).toLocaleDateString('sv-SE', { timeZone:'America/Sao_Paulo' }).split('-').map(Number);
+  const x = new Date(Date.UTC(a, m - 1 + meses, 1)), fim = new Date(Date.UTC(x.getUTCFullYear(), x.getUTCMonth() + 1, 0)).getUTCDate();
+  return [Math.min(d, fim), x.getUTCMonth() + 1].map(n => String(n).padStart(2, '0')).join('/') + '/' + x.getUTCFullYear();
+}
+const txtProxima = (af, meses, v) => (meses ? 'Vence em ' + proximaAf(af, meses) + '.' : 'Informe de 1 a ' + maxMeses(af, v) + ' meses.')
+  + (maxMeses(af, v) < 120 ? ' Na caldeira, a válvula não passa de ' + maxMeses(af, v) + ' meses (NR-13).' : '');
 function novaAfericao(v, a){
   if (afDe(v, a)) return afDe(v, a);
   const vv = tipoAf(a) === 'valvula', un = a.unidade_campo || unidadeDe(v);
   const pad = (E.padroes || []).find(p => p.id === ultimoPad()) || (E.padroes || [])[0];
   const af = { id:uid(), tipo:vv ? 'valvula' : 'manometro', acessorio_id:a.id, unidade:UN_AF.includes(un) ? un : 'bar',
     padrao_id:pad ? pad.id : null, bancada_id:ultimaBan(vv ? 'valvula' : 'manometro'), lacre_retirado:null, lacre_colocado:null,
-    realizada_em:new Date().toISOString(),
+    validade_meses:padraoMeses(v), realizada_em:new Date().toISOString(),
     ajuste:vv && a.pressao_ajuste_mpa != null ? Number(fmt(window.MotorNR13.deMPa(a.pressao_ajuste_mpa, UN_AF.includes(un) ? un : 'bar'), 3).replace(',', '.')) : null,
     leituras:vv ? { aberturas:[null], assentamentos:[null] } : { pontos:[] } };   // TapDoc 40 · issue 279: 1 ciclo; "Repetir teste" acrescenta
   v.inspecao.afericoes = ((v.inspecao.afericoes) || []).concat([af]); salvar(); gravarAfericao(v, af);
   return af;
 }
-const AF_OK = ['tipo','acessorio_id','padrao_id','bancada_id','unidade','faixa_ini','faixa_fim','resolucao','ajuste','leituras','lacre_retirado','lacre_colocado','realizada_em'];   // S140 · item 56: sem validade_meses
+const AF_OK = ['tipo','acessorio_id','padrao_id','bancada_id','unidade','faixa_ini','faixa_fim','resolucao','ajuste','leituras','lacre_retirado','lacre_colocado','validade_meses','realizada_em'];
 function gravarAfericao(v, af){
   const d = pegar(af, AF_OK); d.inspecao_id = v.inspecao.id;
   enfileirar(v, 'afer-' + af.id, (af.tipo === 'valvula' ? 'teste de válvula' : 'aferição de manômetro'), { funcao:'tf_insp_afericao_gravar', payload:{ p_id:af.id, p_dados:d } });
@@ -3763,9 +3778,11 @@ function telaAfericao(v){
     h += '<div class="card" id="afSusp" hidden></div>';   // S162 · issue 23
     h += '<div class="card" id="afPorPonto"' + (pts.length && (r.pontos || []).length ? '' : ' hidden') + '>' + htmlPorPonto(r, pts, un, af) + '</div>';
   }
-  // S140 · item 56: sem a validade (não sai no relatório; o prazo é lembrete interno, mudado no escritório)
+  // TapDoc 53 · issue 586: o prazo da próxima aferição, no mesmo quadro do lacre (só o aprovado tem os dois). Não sai no certificado; é o vencimento do vaso
   // TapDoc 45 · issue 327: com a etapa 2 NÃO CONFORME, o campo some (não se lacra o reprovado); volta se o resultado virar CONFORME
-  h += '<div class="card" id="afLcCx"' + (r.naoLacra ? ' hidden' : '') + '>' + campoTexto('Número do lacre', 'afLc', af.lacre_colocado, 'inputmode="numeric"') + '</div>'
+  h += '<div class="card" id="afLcCx"' + (r.naoLacra ? ' hidden' : '') + '>' + campoTexto('Número do lacre', 'afLc', af.lacre_colocado, 'inputmode="numeric"')
+    + campoTexto('Próxima aferição em quantos meses?', 'afVal', valMeses(af, v), 'inputmode="numeric" maxlength="3"')
+    + '<p class="muted" id="afValTx" style="margin:4px 0 0">' + txtProxima(af, valMeses(af, v), v) + '</p></div>'
     + '<p class="muted" id="afLcNao"' + (r.naoLacra ? '' : ' hidden') + ' style="margin:0 0 8px">Reprovado: não lacrar.</p>';
   }   // S150 · fim da etapa 2
   h += '<div class="card" id="afResultado">' + htmlResAf(r, vv) + '</div>';
@@ -3812,6 +3829,10 @@ function telaAfericao(v){
   ligar('afBan', el => { af.bancada_id = el.value || null; if (af.bancada_id) LS.set(chaveBan(af.tipo), af.bancada_id); mudou(true); });   // TapDoc 35 · issue 243
   ligar('afUn', el => { af.unidade = el.value; mudou(true); });
   aoDigitar('afLc', el => { af.lacre_colocado = el.value.trim() || null; mudou(false); });   // item 59: o resultado vê o lacre na hora
+  // issue 586: em branco ou fora de 1 a 120, nada é gravado (o banco recusaria e a fila pararia); ao sair do campo, volta o que valia
+  aoDigitar('afVal', el => { const m = lerMeses(el.value, maxMeses(af, v)); $('afValTx').textContent = txtProxima(af, m, v); if (m && m !== af.validade_meses){ af.validade_meses = m; mudou(false); } });
+  ligar('afVal', el => { if (lerMeses(el.value, maxMeses(af, v))) return; el.value = valMeses(af, v); $('afValTx').textContent = txtProxima(af, valMeses(af, v), v);
+    U.toast('O prazo vai de 1 a ' + maxMeses(af, v) + ' meses: ficou ' + valMeses(af, v) + '.', 'err'); });
   if (vv){
     ligar('afReaj', el => { af.leituras.reajustada = el.checked; if (!el.checked) af.leituras.encontrada = null; mudou(true); });   // S150 · V2
     aoDigitar('afEnc', el => { af.leituras.encontrada = n(el.value); mudou(false); });
@@ -3833,7 +3854,7 @@ function telaAfericao(v){
       L.aberturas = L.aberturas.slice(0, k); L.assentamentos = L.assentamentos.slice(0, k); mudou(true);
     }, 'click');
     const cad = ['afEnc']; for (let k = 0; k < nCic; k++) cad.push('afAb' + k, 'afAs' + k);
-    encadear(cad.concat(['afLc']).map($).filter(Boolean));   // item 54
+    encadear(cad.concat(['afLc', 'afVal']).map($).filter(Boolean));   // item 54
   } else {
     const es = af.leituras.escala || (af.leituras.escala = {});
     aoDigitar('afIni', el => { af.faixa_ini = n(el.value); mudou(false); });
@@ -3843,7 +3864,7 @@ function telaAfericao(v){
     aoDigitar('afUi', el => { es.uti_ini = n(el.value); mudou(false); });
     aoDigitar('afUf', el => { es.uti_fim = n(el.value); mudou(false); });
     // item 54: o "Próximo" vai de "Indicado" em "Indicado", na ordem do ensaio (a coluna "Padrão" fica fora; toca-se nela para mudar)
-    encadear(Array.from($('tela').querySelectorAll('[data-c="indicado"]')).concat([$('afLc')]).filter(Boolean));
+    encadear(Array.from($('tela').querySelectorAll('[data-c="indicado"]')).concat([$('afLc'), $('afVal')]).filter(Boolean));
     // S173 · issue 46: os pontos que saem levam as leituras deles: com leitura, pergunta antes ("Gerar mesmo assim?")
     const pts = async lista => {
       const velhos = af.leituras.pontos || [];
