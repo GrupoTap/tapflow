@@ -282,7 +282,7 @@ table.afLeit input{width:72px} table.afLeit td,table.afLeit th{padding:3px 6px;t
 
 <script>
 'use strict';
-const VERSAO = 'TapDoc E119';   // S400 · issue 548: abrir a revisão marca o começo dela, para o tempo das tarefas na Saúde do processo (banco 333). E118 · S388 · issue 518: o item da norma de cada recomendação que vai para o portal do cliente, sugerido pelo texto e confirmado pelo PLH junto com o tipo (banco 233)
+const VERSAO = 'TapDoc E120';   // S415 · issue 576: "Estoque do cliente" (só para o cliente marcado na ficha): as válvulas e os manômetros calibrados que ele guarda, a troca que ele fez e informou, com o vencimento contado da instalação, e a lista "A voltar para calibração" (banco 560). E119 · S400 · issue 548: abrir a revisão marca o começo dela, para o tempo das tarefas na Saúde do processo (banco 333). E118 · S388 · issue 518: o item da norma de cada recomendação que vai para o portal do cliente, sugerido pelo texto e confirmado pelo PLH junto com o tipo (banco 233)
 // const VERSAO = 'TapDoc E117';   // S380 · issue 507: cliente com várias unidades: a unidade ao lado da TAG nas listas, no vaso novo e no relatório (laudo-pdf.js S380, documentos-pdf.js D21).
 // const VERSAO = 'TapDoc E116';   // S372 · issue 472: vaso de cliente do portal, sem o link do TapWeb antigo, sai com o QR da ficha no portal novo (placa-pdf.js P6, banco 229)
 // const VERSAO = 'TapDoc E115';   // S370 · issues 492 (o leitor de PDF sai do nosso próprio site, nucleo/vendor) e 497 (documentos-pdf.js D20: a data que falta é a de Brasília)
@@ -558,16 +558,17 @@ async function telaListas(aba){
   const pTex = rpc('tf_laudo_textos_ver').then(r => (r.propostas || []).filter(x => x.situacao === 'pendente').length).catch(() => 0);   // S146 · item 79
   // E60 · issue 237 (FE16): as trocas a registrar (e, para o PLH, as anotações a preparar)
   const pTroca = rpc('tf_insp_trocas_ver').then(r => (r.pendentes || []).length + (PLH ? (r.registradas || []).filter(t => t.situacao === 'registrada' && ['a_preparar','emitindo'].indexOf(t.reg_situacao) >= 0).length : 0)).catch(() => 0);
+  const pEst = rpc('tf_insp_estoque_resumo').catch(() => ({ clientes: 0, a_voltar: 0 }));   // E120 · issue 576 (TV2): só aparece com cliente marcado
   LISTAS = await rpc('tf_insp_preparacao_lista');
   const L = LISTAS, nPlh = (L.plh || []).filter(x => !x.decisao).length;
-  const [nRev, nLaudo, CAMPO, nTex, nTroca] = await Promise.all([pRev, pLaudo, pCampo, pTex, pTroca]);
+  const [nRev, nLaudo, CAMPO, nTex, nTroca, EST_R] = await Promise.all([pRev, pLaudo, pCampo, pTex, pTroca, pEst]);
   if (!vigente(vez)) return;   // E48 · issue 65, item 11: outra tela foi aberta enquanto as listas vinham
   OS_EM_CAMPO = {}; CAMPO.forEach(o => { OS_EM_CAMPO[o.numero] = true; });   // E62 · issue 267
   // E84 · issue 333 → E89 · issue 347 (S298): o menu em etapas. As quatro etapas do trabalho, numeradas e com o que cada uma é;
   // embaixo, menor, as pendências à parte e os cadastros. "Laudos" virou "Assinar e entregar"; as chaves das abas não mudaram.
   const ETAPAS = [['os','A preparar','vasos da OS antes de ir ao cliente', (L.os || []).length], ['campo','Em campo','a equipe está no cliente', CAMPO.length],
                   ['rev','A revisar','o escritório confere o que veio do campo', nRev], ['laudos','Assinar e entregar','o PLH gera e assina os laudos e os certificados', nLaudo.prep.size + nLaudo.ass.size, resumoAssinar(nLaudo)]];
-  const GRUPOS_MENU = [['Pendências', [['conf','Laudos anteriores', (L.a_conferir || []).length], ['plh','Divergências graves', nPlh], ['trocas','Trocas', nTroca], ['anot','Anotações no Registro', 0]]],
+  const GRUPOS_MENU = [['Pendências', [['conf','Laudos anteriores', (L.a_conferir || []).length], ['plh','Divergências graves', nPlh], ['trocas','Trocas', nTroca]].concat(EST_R && EST_R.clientes ? [['estoque','Estoque do cliente', EST_R.a_voltar]] : [], [['anot','Anotações no Registro', 0]])],
                        ['Cadastros', [['textos','Textos do laudo', nTex], ['inst','Instrumentos', 0], ['mat','Materiais', 0]]]];
   const bolha = n => n ? '<span class="bolha">' + n + '</span>' : '';
   let h = '<div class="abas"><div class="etapas">' + ETAPAS.map(([k, r, d, n, ex], i) => '<button data-a="' + k + '" class="' + (aba === k ? 'on' : '') + '"><span class="n">' + (i + 1) + '</span>'
@@ -578,6 +579,7 @@ async function telaListas(aba){
   if (aba === 'laudos') return abaLaudos(h);   // E9 · R06a
   if (aba === 'textos') return abaTextos(h);   // S146 · item 79
   if (aba === 'trocas') return abaTrocas(h);   // E60 · issue 237 (FE16)
+  if (aba === 'estoque') return abaEstoque(h);   // E120 · S415 · issue 576
   if (aba === 'anot') return abaAnotacoes(h);   // E111 · S349 · issues 450, 452, 453 e 454
   if (aba === 'inst' || aba === 'mat'){ $('tela').innerHTML = h + '<p class="muted">Carregando…</p>'; ligarAbas(); return aba === 'inst' ? telaInstrumentos() : telaMateriais(); }
   if (aba === 'campo'){
@@ -966,7 +968,7 @@ function ajusteTxt(t){
   return 'abertura (plaqueta) ' + fmt(Number(t.pressao_ajuste_mpa) / f, 2) + ' ' + (UN_TROCA.find(x => x[0] === t.unidade) || ['', t.unidade || ''])[1];
 }
 function pintarTrocas(h){
-  const T = TROCAS || {}, P = T.pendentes || [], R = T.registradas || [], plh = !!(T.eu && T.eu.plh);
+  const T = TROCAS || {}, P = T.pendentes || [], R = (T.registradas || []).filter(t => t.origem !== 'cliente'), plh = !!(T.eu && T.eu.plh);
   let x = h + '<div class="card"><h3>Instalados pela OS de fornecimento: registrar a troca no cadastro do vaso</h3>'
     + '<p class="muted">Quando a tarefa "Instalar e fechar a medição" da OS de fornecimento conclui, cada válvula ou manômetro instalado num vaso aparece aqui. '
     + 'Diga o acessório que saiu, o novo (nº de série, ajuste ou escala) e o certificado. O próximo pacote do celular já traz o acessório novo no lugar do antigo; '
@@ -1074,6 +1076,220 @@ function janelaTroca(p){
     try{ await rpc('tf_insp_troca_registrar', { p_orcar: p.orcar_id, p_dados: dados }); U.toast('Troca registrada no cadastro do vaso.', 'ok'); pintar(); }
     catch(e){ erro(e); return false; }
   } }]);
+}
+// ── E120 · S415 · issue 576 (TV1 a TV9): o estoque calibrado do cliente e as trocas que ele mesmo faz ──
+// Só para o cliente com "troca válvulas e manômetros por conta própria" na ficha (Cadastros › Clientes). O banco (560) faz as contas:
+// a peça pelo lacre ou nº de série, o vencimento 2 anos depois da instalação e as peças que mudam de lugar. "Conferir" não grava.
+let EST = null, EST_CLI = null;
+const FAM_AC = t => ['manometro','manovacuometro'].indexOf(t) >= 0 ? 'manometro' : 'valvula';
+const NOME_FAM = { valvula:'Válvula', manometro:'Manômetro' };
+/** a mesma conta da tf__peca_num (560): "LV 1234", "Lacre Nº 1234" e "1234" são o mesmo número */
+const pecaNum = s => String(s || '').replace(/[^A-Za-z0-9]/g, '').toUpperCase().replace(/^(LACRE)?(NUMERO|NRO|NR|NO|N)?(LV|LM)?(?=[0-9])/, '').replace(/^0+/, '');
+const numerosPeca = p => [p.lacre_num ? 'lacre ' + p.lacre_num : null, p.numero_serie ? 'nº de série ' + p.numero_serie : null].filter(Boolean).join(' · ') || 'sem número';
+async function abaEstoque(h){
+  const vez = TELA_VEZ;
+  $('tela').innerHTML = h + '<p class="muted">Carregando…</p>'; ligarAbas();
+  try{ EST = await rpc('tf_insp_estoque_ver', { p_cliente: EST_CLI }); if (!vigente(vez)) return; }
+  catch(e){ if (!vigente(vez)) return; $('tela').innerHTML = h + '<div class="card vazio"></div>'; $('tela').querySelector('.vazio').textContent = e.message || 'Não deu para carregar.'; ligarAbas(); return; }
+  pintarEstoque(h);
+}
+function certPeca(p){
+  if (!p.cert_numero) return '<span class="chip s-grave">sem certificado</span>';
+  return esc('nº ' + p.cert_numero) + '<div class="muted">calibrada em ' + dataBR(p.cert_em) + '</div>'
+    + (p.cert_path ? '<button class="btn mini sec" data-esver="' + esc(p.cert_path) + '" data-esnome="' + esc('Certificado ' + p.cert_numero.replace(/\//g, '-') + '.pdf') + '">ver</button>' : '<span class="muted">sem o PDF</span>');
+}
+function pintarEstoque(h){
+  const E = EST || {}, P = E.pecas || [], T = E.trocas || [], CL = E.clientes || [];
+  if (!E.cliente){ $('tela').innerHTML = h + '<p class="card vazio">Nenhum cliente está marcado como "troca válvulas e manômetros por conta própria" (Cadastros › Clientes).</p>'; ligarAbas(); return; }
+  const por = s => P.filter(p => p.situacao === s), linha = (p, meio, bts) => '<tr data-peca="' + esc(p.id) + '"><td><b>' + esc(NOME_FAM[FAM_AC(p.tipo)]) + '</b><div class="muted">' + esc([p.marca, p.modelo, p.conexao].filter(Boolean).join(' · ')) + '</div></td>'
+    + '<td data-r="Número">' + esc(numerosPeca(p)) + '<div class="muted">' + esc(ajusteTxt(p) || (p.escala ? 'escala ' + p.escala : '')) + '</div></td><td data-r="Certificado">' + certPeca(p) + '</td>' + meio
+    + '<td class="acoes" style="text-align:right">' + bts + '</td></tr>';
+  const btC = p => '<button class="btn mini sec" data-escorr="' + esc(p.id) + '">Corrigir</button> <button class="btn mini sec" data-essit="' + esc(p.id) + '">Situação</button>';
+  const vasoDe = p => '<b>' + esc(p.vaso || '—') + '</b>' + (p.unidade_vaso ? '<span class="muted"> · ' + esc(p.unidade_vaso) + '</span>' : '') + (p.desde ? '<div class="muted">' + dataBR(p.desde) + '</div>' : '');
+  const quadro = (id, tit, L, col, vazio, f) => '<div class="card"><h3>' + tit + ' (' + L.length + ')</h3>' + (L.length ? '<table class="cartoes" id="' + id + '"><tr><th>Peça</th><th>Número</th><th>Certificado</th>' + (col ? '<th>' + col + '</th>' : '') + '<th></th></tr>'
+    + L.map(f).join('') + '</table>' : '<p class="vazio">' + vazio + '</p>') + '</div>';
+  let x = h + '<div class="card"><h3>Estoque do cliente e trocas feitas por ele</h3>'
+    + (CL.length > 1 ? '<label class="f">Cliente<select class="t" id="esCli">' + CL.map(c => '<option value="' + esc(c.id) + '"' + (c.id === E.cliente ? ' selected' : '') + '>' + esc(c.nome) + '</option>').join('') + '</select></label>'
+        : '<p><b>' + esc((CL[0] || {}).nome || '') + '</b></p>')
+    + '<p class="muted">O cliente troca a peça vencida por uma do estoque dele e avisa por mensagem. Registre aqui: o vencimento do vaso passa a contar 2 anos do dia da instalação, e a peça que saiu entra na lista "A voltar para calibração".</p>'
+    + '<div class="linha"><button class="btn pri" id="esTroca">Registrar troca informada pelo cliente</button><button class="btn sec" id="esLer">Pôr peças pelos certificados em PDF</button><button class="btn sec" id="esPeca">Pôr uma peça à mão</button></div></div>';
+  x += quadro('esVoltar', 'A voltar para calibração', por('a_voltar'), 'Saiu do vaso', 'Nenhuma peça a calibrar.', p => linha(p, '<td data-r="Saiu do vaso">' + vasoDe(p) + '</td>',
+      '<button class="btn mini pri" data-esvoltou="' + esc(p.id) + '">Voltou calibrada</button> ' + btC(p)));
+  x += quadro('esEstoque', 'Estoque calibrado', por('estoque'), '', 'Nenhuma peça no estoque. Comece pelo levantamento: ponha os certificados em PDF.', p => linha(p, '', btC(p)));
+  x += '<div class="card"><h3>Trocas informadas pelo cliente (' + T.length + ')</h3>' + (T.length ? '<table class="cartoes" id="esTrocas"><tr><th>Vaso</th><th>Saiu</th><th>Entrou</th><th>Vencimento</th><th></th></tr>'
+    + T.map(t => { const s = t.saiu || {}, a = t.antigo;
+      return '<tr data-estr="' + esc(t.id) + '"><td><b>' + esc((t.vaso || {}).tag || '') + '</b>' + ((t.vaso || {}).unidade ? '<span class="muted"> · ' + esc(t.vaso.unidade) + '</span>' : '') + '<div class="muted">trocado em ' + dataBR(t.instalado_em) + '</div></td>'
+        + '<td data-r="Saiu">' + esc(s.lacre || s.serie ? numerosPeca({ lacre_num: s.lacre, numero_serie: s.serie }) : a ? numerosPeca(a) : '—') + '</td>'
+        + '<td data-r="Entrou">' + esc(NOME_FAM[FAM_AC(t.tipo)] + ' · ' + numerosPeca(t)) + '<div class="muted">' + (t.cert_numero ? esc('certificado nº ' + t.cert_numero + ' de ') + dataBR(t.cert_em) : 'sem certificado') + '</div></td>'
+        + '<td data-r="Vencimento">' + (t.venc_motivo ? '<span class="chip s-grave">a data não mudou</span><div class="muted">' + esc(t.venc_motivo) + '</div>' : dataBR(t.vence_em)) + '</td>'
+        + '<td class="acoes" style="text-align:right">' + (t.cert_path ? '<button class="btn mini sec" data-esver="' + esc(t.cert_path) + '" data-esnome="' + esc('Certificado ' + String(t.cert_numero || '').replace(/\//g, '-') + '.pdf') + '">certificado</button> ' : '')
+        + '<button class="btn mini sec" data-esdesf="' + esc(t.id) + '">Desfazer</button></td></tr>'; }).join('') + '</table>' : '<p class="vazio">Nenhuma troca registrada.</p>') + '</div>';
+  x += quadro('esInst', 'Instaladas nos vasos', por('instalada'), 'Vaso', 'Nenhuma peça desta lista está instalada.', p => linha(p, '<td data-r="Vaso">' + vasoDe(p) + '</td>', btC(p))) + '<div id="ldVisor"></div>';
+  $('tela').innerHTML = x; ligarAbas();
+  const peca = id => P.find(p => p.id === id), cada = (sel, f) => $('tela').querySelectorAll(sel).forEach(b => b.addEventListener('click', () => f(b)));
+  if ($('esCli')) $('esCli').addEventListener('change', () => { EST_CLI = $('esCli').value; abaEstoque(h); });
+  $('esTroca').addEventListener('click', janelaTrocaCliente);
+  $('esLer').addEventListener('click', janelaCertificados);
+  $('esPeca').addEventListener('click', () => janelaPeca(null));
+  cada('[data-escorr]', b => janelaPeca(peca(b.dataset.escorr)));
+  cada('[data-esvoltou]', b => janelaPeca(peca(b.dataset.esvoltou), true));
+  cada('[data-essit]', b => janelaSituacaoPeca(peca(b.dataset.essit)));
+  cada('[data-esver]', b => U.semDuploEnvio(b, async () => { try{ mostrarPdf(await baixar(b.dataset.esver), b.dataset.esnome); $('ldVisor').scrollIntoView({ behavior:'smooth' }); }catch(e){ erro(e); } }));
+  cada('[data-esdesf]', b => janela('Desfazer a troca', '<p class="muted">O vencimento do vaso e as peças voltam ao que eram antes desta troca.</p><label class="f">Motivo<textarea class="t" id="esDesfMot" rows="3"></textarea></label>',
+    [{ rotulo:'Cancelar' }, { rotulo:'Desfazer', classe:'pri', acao:async () => {
+      try{ await rpc('tf_insp_troca_cancelar', { p_id: b.dataset.esdesf, p_motivo: $('esDesfMot').value }); U.toast('Troca desfeita.', 'ok'); pintar(); }catch(e){ erro(e); return false; } } }]));
+}
+/** a peça: nova, corrigir, ou voltou calibrada (certificado e lacre novos) */
+function janelaPeca(p, voltou){
+  const q = p || {}, ed = !!p, f = { MPa:1, bar:0.1, 'kgf/cm2':0.0980665, psi:0.00689476, kPa:0.001 }[q.unidade || 'bar'] || 0.1;
+  const cp = (id, rot, v, ex) => '<label class="f">' + rot + '<input class="t" id="' + id + '" value="' + esc(v == null ? '' : v) + '"' + (ex || '') + '></label>';
+  const TIPOS = [['valvula_seguranca','Válvula de segurança'], ['valvula_alivio','Válvula de alívio'], ['quebra_vacuo','Quebra-vácuo'], ['manometro','Manômetro'], ['manovacuometro','Manovacuômetro']].filter(t => !ed || FAM_AC(t[0]) === FAM_AC(q.tipo));
+  janela(voltou ? 'Voltou calibrada · ' + numerosPeca(q) : ed ? 'Corrigir a peça' : 'Pôr uma peça no estoque',
+    (voltou ? '<p class="muted">Com o certificado novo, a peça volta para o estoque. Confira o lacre: a calibração põe um lacre novo.</p>' : '')
+    + '<div class="g3"><label class="f">Tipo<select class="t" id="pcTipo">' + TIPOS.map(t => '<option value="' + t[0] + '"' + (t[0] === q.tipo ? ' selected' : '') + '>' + t[1] + '</option>').join('') + '</select></label>'
+    + cp('pcLacre', 'Lacre nº', voltou ? '' : q.lacre_num) + cp('pcSerie', 'Nº de série', q.numero_serie) + '</div>'
+    + '<div class="g3">' + cp('pcMarca', 'Marca', q.marca) + cp('pcModelo', 'Modelo', q.modelo) + cp('pcConex', 'Conexão', q.conexao, ' placeholder="ex.: 3/4&quot;"') + '</div>'
+    + '<div class="g3" id="pcVal">' + cp('pcAj', 'Pressão de abertura', q.pressao_ajuste_mpa == null ? '' : fmt(Number(q.pressao_ajuste_mpa) / f, 2), ' inputmode="decimal"')
+    + '<label class="f">Unidade<select class="t" id="pcUn">' + UN_TROCA.map(u => '<option value="' + u[0] + '"' + (u[0] === (q.unidade || 'bar') ? ' selected' : '') + '>' + u[1] + '</option>').join('') + '</select></label><span></span></div>'
+    + '<div id="pcMan">' + cp('pcEsc', 'Escala', q.escala, ' placeholder="ex.: 0 a 10 bar"') + '</div>'
+    + '<div class="g3">' + cp('pcCert', 'Certificado nº', voltou ? '' : q.cert_numero) + cp('pcEm', 'Data da calibração', voltou ? '' : q.cert_em, ' type="date"')
+    + '<label class="f">PDF do certificado<input class="t" id="pcPdf" type="file" accept="application/pdf"></label></div>'
+    + (ed && q.cert_path && !voltou ? '<p class="muted">O certificado já está guardado; escolha um PDF só para trocar.</p>' : '') + cp('pcObs', 'Observação', q.observacao),
+    [{ rotulo:'Cancelar' }, { rotulo: voltou ? 'Voltou calibrada' : 'Gravar', classe:'pri', acao:async () => {
+      const d = { tipo: $('pcTipo').value, lacre_num: $('pcLacre').value, numero_serie: $('pcSerie').value, marca: $('pcMarca').value, modelo: $('pcModelo').value, conexao: $('pcConex').value,
+        cert_numero: $('pcCert').value, cert_em: $('pcEm').value || null, observacao: $('pcObs').value };
+      if (FAM_AC(d.tipo) === 'valvula'){ d.pressao_ajuste = $('pcAj').value; d.unidade = $('pcUn').value; } else d.escala = $('pcEsc').value;
+      if (voltou) d.voltou = true;
+      try{
+        const arq = $('pcPdf').files && $('pcPdf').files[0]; if (arq) d.cert_path = await enviarCertPeca(arq);
+        const r = await rpc('tf_insp_peca_gravar', { p_id: ed ? q.id : null, p_cliente: ed ? null : EST.cliente, p_dados: d });
+        U.toast(r.troca && !ed ? 'Peça gravada, e a troca do vaso ' + ((r.troca.vaso || {}).tag || '') + ' ganhou o certificado.' : 'Peça gravada.', 'ok'); pintar();
+      }catch(e){ erro(e); return false; } } }]);
+  const mostra = () => { const v = FAM_AC($('pcTipo').value) === 'valvula'; $('pcVal').hidden = !v; $('pcVal').style.display = v ? '' : 'none'; $('pcMan').hidden = v; };
+  $('pcTipo').addEventListener('change', mostra); mostra();
+}
+async function enviarCertPeca(arq){
+  if (!/pdf/i.test(arq.type) && !/\.pdf$/i.test(arq.name)) throw new Error('O certificado precisa ser um PDF.');
+  const cam = 'instrumentos/estoque/' + uid() + '.pdf';
+  await enviarArq(cam, new Blob([arq], { type:'application/pdf' }), 'O PDF do certificado');
+  return cam;
+}
+function janelaSituacaoPeca(p){
+  const ops = [['estoque','Em estoque, calibrada'], ['a_voltar','A voltar para calibração'], ['baixada','Tirar da lista (perdida, sucata)']].filter(o => o[0] !== p.situacao);
+  janela('Situação da peça · ' + numerosPeca(p), '<p class="muted">Use só para acertar o que está errado. A troca e a volta da calibração têm botão próprio.</p>'
+    + '<label class="f">Passa a ser<select class="t" id="psPara">' + ops.map(o => '<option value="' + o[0] + '">' + o[1] + '</option>').join('') + '</select></label><label class="f">Motivo<textarea class="t" id="psMot" rows="2"></textarea></label>',
+    [{ rotulo:'Cancelar' }, { rotulo:'Gravar', classe:'pri', acao:async () => {
+      try{ await rpc('tf_insp_peca_situacao', { p_id: p.id, p_para: $('psPara').value, p_motivo: $('psMot').value }); U.toast('Situação gravada.', 'ok'); pintar(); }catch(e){ erro(e); return false; } } }]);
+}
+/** Lê o texto do certificado de calibração antigo (o PDF de fora do TapDoc). Devolve null quando não é um. */
+function lerTextoCertificado(t){
+  t = String(t || '').replace(/\s+/g, ' ');
+  const pega = rx => { const m = t.match(rx); return m ? m[1].trim() : ''; };
+  const cert = pega(/Certificado:\s*([VM]\s?\d+\/\d{2,4})/i), lacre = pega(/Lacre\s*N\s*[º°o.]*\s*(\d+)/i), dt = t.match(/Data\s*da\s*Calibra\S*\s*(\d{2})\/(\d{2})\/(\d{4})/i);
+  if (!cert || !lacre) return null;
+  const val = /V[ÁA]LVULA DE/i.test(t.slice(0, 900)) || /^V/i.test(cert), marca = pega(/Marca:\s*(.{2,60}?)\s*(?:Condi|N\s*[º°]|Identifica)/i), cx = marca.match(/\s*(\d+(?:\s*\d+)?\/\d+\s*"?)\s*$/);
+  const ab = t.match(/Press\S+\s*de\s*Abertura:\s*([\d.,]+)\s*(kgf\/cm.|bar|MPa|psi|kPa)/i), es = t.match(/Faixa\s*de\s*Indica\S+\s*(-?[\d.,]+)\s*-\s*([\d.,]+)\s*\[([^\]]+)\]/i);
+  const d = { tipo: val ? 'valvula_seguranca' : /MANOVACU/i.test(t) ? 'manovacuometro' : 'manometro', cert_numero: cert.replace(/\s/g, '').toUpperCase(), cert_em: dt ? dt[3] + '-' + dt[2] + '-' + dt[1] : '', lacre_num: lacre,
+    numero_serie: val ? pega(/N\s*[º°o]\s*de\s*S[eé]rie:\s*([A-Za-z0-9.\-]+?)(?=Marca|\s|$)/i) : '', marca: cx ? marca.slice(0, cx.index).trim() : marca, conexao: cx ? cx[1].replace(/\s*"/, '"').trim() : '' };
+  if (val && ab){ d.pressao_ajuste = ab[1].replace('.', ','); d.unidade = /^kgf/i.test(ab[2]) ? 'kgf/cm2' : UN_TROCA.map(u => u[0]).find(u => u.toLowerCase() === ab[2].toLowerCase()) || 'bar'; }
+  if (!val && es) d.escala = es[1].replace('.', ',') + ' a ' + es[2].replace('.', ',') + ' ' + es[3].trim();
+  d.solicitante = pega(/Solicitante:\s*(.{3,80}?)\s*Contratada:/i);
+  return d;
+}
+async function lerCertificado(arq){
+  const lib = await carregarPdfJs(), doc = await lib.getDocument({ data: await arq.arrayBuffer() }).promise, c = await (await doc.getPage(1)).getTextContent();
+  return lerTextoCertificado(c.items.map(i => (i.str || '') + (i.hasEOL ? ' ' : '')).join(''));
+}
+/** TV9: a carga pelos certificados em PDF: lê cada um, mostra o que entendeu e só então grava. */
+function janelaCertificados(){
+  let L = [];
+  const semAc = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase(), cliNome = ((EST.clientes || []).find(c => c.id === EST.cliente) || {}).nome || '';
+  const nomeBate = s => !s || semAc(s).split(/[^a-z0-9]+/).filter(w => w.length > 3).some(w => semAc(cliNome).indexOf(w) >= 0);
+  janela('Pôr peças pelos certificados em PDF', '<p class="muted">Escolha os certificados (podem ser vários de uma vez). O sistema lê o tipo, o lacre, o nº de série, a data e a pressão; confira antes de gravar.</p>'
+    + '<input class="t" id="ceArq" type="file" accept="application/pdf" multiple><div id="ceLista" style="max-height:50vh;overflow:auto"></div>',
+    [{ rotulo:'Cancelar' }, { rotulo:'Pôr no estoque', classe:'pri', acao:async () => {
+      const ir = L.filter((x, i) => x.d && ($('ce_' + i) || {}).checked);
+      if (!ir.length){ U.toast('Escolha os certificados a gravar.', 'err'); return false; }
+      let n = 0;
+      for (const x of ir){
+        try{ const { solicitante, ...d } = x.d; d.cert_path = await enviarCertPeca(x.arq);
+          await rpc('tf_insp_peca_gravar', { p_id: x.ja ? x.ja.id : null, p_cliente: x.ja ? null : EST.cliente, p_dados: x.ja ? { cert_path: d.cert_path } : d });
+          n++; x.d = null; x.msg = 'gravada'; }
+        catch(e){ x.msg = (e && e.message) || String(e); x.falhou = true; }
+      }
+      if (n) abaEstoqueDeNovo();
+      if (ir.some(x => x.falhou)){ mostra(); U.toast(n + ' gravada(s); veja as que faltaram.', 'err'); return false; }
+      U.toast(n + (n === 1 ? ' peça gravada.' : ' peças gravadas.'), 'ok');
+    } }]);
+  const mostra = () => { $('ceLista').innerHTML = '<table class="cartoes" id="ceTab"><tr><th></th><th>Peça</th><th>Certificado</th><th>Situação</th></tr>' + L.map((x, i) => { const d = x.d;
+    return '<tr><td>' + (d && !x.fim ? '<input type="checkbox" id="ce_' + i + '"' + (x.avisar ? '' : ' checked') + ' aria-label="Gravar ' + esc(x.arq.name) + '">' : '') + '</td><td data-r="Peça">' + (d ? '<b>' + NOME_FAM[FAM_AC(d.tipo)] + '</b> · ' + esc(numerosPeca(d))
+        + '<div class="muted">' + esc([d.marca, d.conexao, d.pressao_ajuste ? 'abertura ' + d.pressao_ajuste + ' ' + d.unidade : d.escala].filter(Boolean).join(' · ')) + '</div>' : esc(x.arq.name)) + '</td>'
+      + '<td data-r="Certificado">' + (d ? esc(d.cert_numero) + '<div class="muted">' + dataBR(d.cert_em) + '</div>' : '—') + '</td><td data-r="Situação">' + esc(x.msg) + '</td></tr>'; }).join('') + '</table>'; };
+  $('ceArq').addEventListener('change', async () => {
+    const F = [...$('ceArq').files]; L = []; $('ceLista').innerHTML = '<p class="muted">Lendo ' + F.length + ' arquivo(s)…</p>';
+    for (const arq of F){
+      const x = { arq, d: null, msg: 'não consegui ler: ponha à mão' };
+      try{ x.d = await lerCertificado(arq); }catch(e){}
+      if (x.d && !x.d.cert_em){ x.d = null; }
+      if (x.d){
+        const fam = FAM_AC(x.d.tipo), mesma = p => FAM_AC(p.tipo) === fam && (pecaNum(p.lacre_num) === pecaNum(x.d.lacre_num) || (fam === 'valvula' && !!pecaNum(x.d.numero_serie) && pecaNum(p.numero_serie) === pecaNum(x.d.numero_serie)));
+        const ja = (EST.pecas || []).find(mesma), rep = L.find(y => y.d && FAM_AC(y.d.tipo) === fam && pecaNum(y.d.lacre_num) === pecaNum(x.d.lacre_num));
+        x.msg = 'nova';
+        if (rep){ x.fim = true; x.msg = 'repetida nesta lista'; }
+        else if (ja && !ja.cert_path && ja.cert_numero === x.d.cert_numero){ x.ja = ja; x.msg = 'já está na lista: entra só o PDF'; }
+        else if (ja){ x.fim = true; x.msg = 'já está na lista'; }
+        else if (!nomeBate(x.d.solicitante)){ x.avisar = true; x.msg = 'o certificado é de outro solicitante: ' + x.d.solicitante; }
+      }
+      L.push(x);
+    }
+    mostra();
+  });
+}
+function abaEstoqueDeNovo(){ pintar(); }
+/** TV1, TV7: a troca que o cliente informou. "Conferir" mostra a peça achada e a data nova sem gravar; mudou algo, confere de novo. */
+function janelaTrocaCliente(){
+  const V = EST.vasos || []; let conferido = null;
+  const cp = (id, rot) => '<label class="f">' + rot + '<input class="t" id="' + id + '" autocomplete="off"></label>';
+  const bloco = f => '<fieldset style="border:1px solid var(--rule);border-radius:6px;padding:4px 12px 10px;margin-top:12px"><legend><b>' + NOME_FAM[f] + '</b></legend><div id="tcCad_' + f + '"></div>'
+    + (f === 'valvula' ? '<div class="g3">' + cp('tcSS_' + f, 'Saiu: nº de série') + cp('tcSL_' + f, 'Saiu: lacre nº') + '<span></span>' + cp('tcES_' + f, 'Entrou: nº de série') + cp('tcEL_' + f, 'Entrou: lacre nº') + '<span></span></div>'
+        : '<div class="g3">' + cp('tcSL_' + f, 'Saiu: lacre nº') + cp('tcEL_' + f, 'Entrou: lacre nº') + '<span></span></div>') + '</fieldset>';
+  const val = id => ($(id) || {}).value || '';
+  const dados = () => { const d = { instalado_em: val('tcDia') || null, observacao: val('tcObs') };
+    ['valvula','manometro'].forEach(f => { d[f] = { saiu_lacre: val('tcSL_' + f), saiu_serie: val('tcSS_' + f), entrou_lacre: val('tcEL_' + f), entrou_serie: val('tcES_' + f) };
+      const s = $('tcCadS_' + f); if (s && s.value !== 'auto') d[f].saiu_id = s.value; });
+    return d; };
+  const chave = () => JSON.stringify([val('tcVaso'), dados()]);
+  const conferir = async () => {
+    if (!val('tcVaso')){ U.toast('Escolha o vaso.', 'err'); return false; }
+    const k = chave(), r = await rpc('tf_insp_troca_cliente_registrar', { p_equip: val('tcVaso'), p_dados: dados(), p_gravar: false });
+    if (!$('tcRes')) return false;
+    $('tcRes').innerHTML = (r.itens || []).map(i => { const p = i.peca;
+      return '<div class="card" data-tcres="' + i.familia + '" style="margin-top:10px"><b>' + NOME_FAM[i.familia] + '</b><div>' + (p ? 'Achada no estoque: ' + esc([p.marca, numerosPeca(p)].filter(Boolean).join(' · ')) + (p.cert_numero ? ', certificado nº ' + esc(p.cert_numero) + ' de ' + dataBR(p.cert_em) + (p.tem_pdf ? '' : ' (sem o PDF)') : '')
+          : 'Não está no estoque do cliente.') + '</div>'
+        + '<div>Vencimento do vaso: ' + dataBR(i.data_antes) + (i.nao_mudou ? ' <b>(não muda: ' + esc(i.nao_mudou) + ')</b>' : ' → <b>' + dataBR(i.data_depois) + '</b>') + '</div>'
+        + (i.avisos || []).map(a => '<p class="alerta" style="margin:6px 0 0">' + esc(a) + '</p>').join('') + '</div>'; }).join('');
+    conferido = k; $('tcRes').scrollIntoView({ behavior:'smooth', block:'nearest' });
+    return true;
+  };
+  janela('Registrar troca informada pelo cliente', '<div class="g3"><label class="f" style="grid-column:span 2">Vaso<select class="t" id="tcVaso"><option value="">Escolha…</option>'
+      + V.map(v => '<option value="' + esc(v.id) + '">' + esc([v.tag, v.nome, v.unidade].filter(Boolean).join(' · ')) + '</option>').join('') + '</select></label><label class="f">Dia da troca<input class="t" type="date" id="tcDia" max="' + esc(EST.hoje) + '"></label></div>'
+    + bloco('valvula') + bloco('manometro') + '<label class="f">Observação<input class="t" id="tcObs"></label><div id="tcRes"></div>',
+    [{ rotulo:'Cancelar' }, { rotulo:'Conferir', acao:async () => { try{ await conferir(); }catch(e){ if ($('tcRes')) $('tcRes').innerHTML = ''; conferido = null; erro(e); } return false; } },
+     { rotulo:'Registrar', classe:'pri', acao:async () => {
+       try{
+         if (conferido !== chave()){ if (await conferir()) U.toast('Confira o resultado e toque em Registrar de novo.'); return false; }
+         const r = await rpc('tf_insp_troca_cliente_registrar', { p_equip: val('tcVaso'), p_dados: dados(), p_gravar: true });
+         U.toast('Troca registrada no vaso ' + (r.vaso || '') + '.', 'ok'); pintar();
+       }catch(e){ erro(e); return false; } } }]);
+  $('tcVaso').addEventListener('change', async () => {
+    const id = val('tcVaso'); ['valvula','manometro'].forEach(f => { $('tcCad_' + f).innerHTML = ''; }); if (!id) return;
+    try{ const v = await rpc('tf_insp_troca_cliente_vaso', { p_equip: id }); if (!$('tcVaso') || val('tcVaso') !== id) return;
+      ['valvula','manometro'].forEach(f => { const A = (v.acessorios || []).filter(a => a.familia === f), dt = v['venc_' + f];
+        $('tcCad_' + f).innerHTML = '<p class="muted" style="margin:4px 0">Vence em ' + dataBR(dt) + '. ' + (A.length ? '' : 'O cadastro não diz qual peça está no vaso.') + '</p>'
+          + (A.length ? '<label class="f">A do cadastro que saiu<select class="t" id="tcCadS_' + f + '"><option value="auto">' + (A.length > 1 ? 'achar pelo número informado' : esc(numerosPeca(A[0]))) + '</option>'
+              + (A.length > 1 ? A.map(a => '<option value="' + esc(a.id) + '">' + esc([a.tag, numerosPeca(a)].filter(Boolean).join(' · ')) + '</option>').join('') : '') + '<option value="">nenhuma (a do cadastro continua no vaso)</option></select></label>' : ''); });
+    }catch(e){ erro(e); }
+  });
 }
 function pintarTextos(h){
   const M = TXT.modelo || {}, B = M.blocos || {}, todas = TXT.propostas || [], pend = todas.filter(p => p.situacao === 'pendente'), dec = todas.filter(p => p.situacao !== 'pendente');
