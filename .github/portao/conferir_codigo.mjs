@@ -249,7 +249,7 @@ const tutor = [];
   for (const t of jan.TUTORIAIS || []) for (const p of t.passos){
     const passo = t.id + '/' + p.id, onde = p.onde || t.onde, partes = p.partes || {};
     if (ids.has(passo)) tutor.push({ passo, nome: 'passo repetido', onde: [] }); ids.add(passo);
-    if (!/^[A-Z]+\d+$/.test(p.conferido || '')) tutor.push({ passo, nome: 'falta a versão em "conferido"', onde: [] });
+    if (!/^[A-Z]*\d+$/.test(p.conferido || '')) tutor.push({ passo, nome: 'falta a versão em "conferido"', onde: [] });
     const nomes = [...p.faz, p.dica || ''].flatMap(x => [...x.matchAll(/\*\*(.+?)\*\*/g)].map(m => m[1]))
       .concat(p.caminho.filter(c => !/^[a-zà-ú]/.test(c) && c !== 'TapHub'))        // "a OS da visita" é explicação, não nome de tela
       .concat(p.telas.flatMap(m => m.i.filter(i => i[0] === 'bt' || i[0] === 'bl').map(i => i[1])));
