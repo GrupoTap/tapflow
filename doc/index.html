@@ -282,7 +282,8 @@ table.afLeit input{width:72px} table.afLeit td,table.afLeit th{padding:3px 6px;t
 
 <script>
 'use strict';
-const VERSAO = 'TapDoc E121';   // S419 · issue 576, 2ª parte: a troca feita pelo cliente vai sozinha ao portal dele, e a lista diz se já chegou
+const VERSAO = 'TapDoc E122';   // S426 · issue 588: na caldeira, a peça que o cliente trocou vence no prazo da inspeção dela, não em 2 anos (NR-13, 13.4.4.7)
+// antes: 'TapDoc E121';   // S419 · issue 576, 2ª parte: a troca feita pelo cliente vai sozinha ao portal dele, e a lista diz se já chegou
 // const VERSAO = 'TapDoc E117';   // S380 · issue 507: cliente com várias unidades: a unidade ao lado da TAG nas listas, no vaso novo e no relatório (laudo-pdf.js S380, documentos-pdf.js D21).
 // const VERSAO = 'TapDoc E116';   // S372 · issue 472: vaso de cliente do portal, sem o link do TapWeb antigo, sai com o QR da ficha no portal novo (placa-pdf.js P6, banco 229)
 // const VERSAO = 'TapDoc E115';   // S370 · issues 492 (o leitor de PDF sai do nosso próprio site, nucleo/vendor) e 497 (documentos-pdf.js D20: a data que falta é a de Brasília)
@@ -1085,7 +1086,7 @@ function janelaTroca(p){
 const portalDaTroca = p => !p ? '' : '<div class="muted" data-portal="' + esc(p.situacao) + '">' + (p.situacao === 'chegou' ? 'já está no portal do cliente' + (p.sem_texto ? ', sem a anotação no Registro (o PLH ainda não aprovou o texto)' : '')
   : p.situacao === 'erro' ? '<span class="chip s-grave">não chegou ao portal</span> ' + esc(p.erro || '') + ' O sistema tenta de novo sozinho.' : 'vai ao portal do cliente em alguns minutos') + '</div>';
 // Só para o cliente com "troca válvulas e manômetros por conta própria" na ficha (Cadastros › Clientes). O banco (560) faz as contas:
-// a peça pelo lacre ou nº de série, o vencimento 2 anos depois da instalação e as peças que mudam de lugar. "Conferir" não grava.
+// a peça pelo lacre ou nº de série, o vencimento 2 anos depois da instalação (na caldeira, o prazo da inspeção dela: 562) e as peças que mudam de lugar. "Conferir" não grava.
 let EST = null, EST_CLI = null;
 const FAM_AC = t => ['manometro','manovacuometro'].indexOf(t) >= 0 ? 'manometro' : 'valvula';
 const NOME_FAM = { valvula:'Válvula', manometro:'Manômetro' };
@@ -1117,7 +1118,7 @@ function pintarEstoque(h){
   let x = h + '<div class="card"><h3>Estoque do cliente e trocas feitas por ele</h3>'
     + (CL.length > 1 ? '<label class="f">Cliente<select class="t" id="esCli">' + CL.map(c => '<option value="' + esc(c.id) + '"' + (c.id === E.cliente ? ' selected' : '') + '>' + esc(c.nome) + '</option>').join('') + '</select></label>'
         : '<p><b>' + esc((CL[0] || {}).nome || '') + '</b></p>')
-    + '<p class="muted">O cliente troca a peça vencida por uma do estoque dele e avisa por mensagem. Registre aqui: o vencimento do vaso passa a contar 2 anos do dia da instalação, e a peça que saiu entra na lista "A voltar para calibração".</p>'
+    + '<p class="muted">O cliente troca a peça vencida por uma do estoque dele e avisa por mensagem. Registre aqui: o vencimento do vaso passa a contar 2 anos do dia da instalação (na caldeira, o prazo da inspeção dela, em geral 12 meses), e a peça que saiu entra na lista "A voltar para calibração".</p>'
     + '<div class="linha"><button class="btn pri" id="esTroca">Registrar troca informada pelo cliente</button><button class="btn sec" id="esLer">Pôr peças pelos certificados em PDF</button><button class="btn sec" id="esPeca">Pôr uma peça à mão</button></div></div>';
   x += quadro('esVoltar', 'A voltar para calibração', por('a_voltar'), 'Saiu do vaso', 'Nenhuma peça a calibrar.', p => linha(p, '<td data-r="Saiu do vaso">' + vasoDe(p) + '</td>',
       '<button class="btn mini pri" data-esvoltou="' + esc(p.id) + '">Voltou calibrada</button> ' + btC(p)));
@@ -1278,7 +1279,7 @@ function janelaTrocaCliente(){
     return true;
   };
   janela('Registrar troca informada pelo cliente', '<div class="g3"><label class="f" style="grid-column:span 2">Vaso<select class="t" id="tcVaso"><option value="">Escolha…</option>'
-      + V.map(v => '<option value="' + esc(v.id) + '">' + esc([v.tag, v.nome, v.unidade].filter(Boolean).join(' · ')) + '</option>').join('') + '</select></label><label class="f">Dia da troca<input class="t" type="date" id="tcDia" max="' + esc(EST.hoje) + '"></label></div>'
+      + V.map(v => '<option value="' + esc(v.id) + '">' + esc([v.tag, v.nome, v.unidade].filter(Boolean).join(' · ')) + '</option>').join('') + '</select></label><label class="f">Dia da troca<input class="t" type="date" id="tcDia" max="' + esc(EST.hoje) + '"></label></div><div id="tcPrazo"></div>'
     + bloco('valvula') + bloco('manometro') + '<label class="f">Observação<input class="t" id="tcObs"></label><div id="tcRes"></div>',
     [{ rotulo:'Cancelar' }, { rotulo:'Conferir', acao:async () => { try{ await conferir(); }catch(e){ if ($('tcRes')) $('tcRes').innerHTML = ''; conferido = null; erro(e); } return false; } },
      { rotulo:'Registrar', classe:'pri', acao:async () => {
@@ -1288,8 +1289,9 @@ function janelaTrocaCliente(){
          U.toast('Troca registrada no vaso ' + (r.vaso || '') + '.', 'ok'); pintar();
        }catch(e){ erro(e); return false; } } }]);
   $('tcVaso').addEventListener('change', async () => {
-    const id = val('tcVaso'); ['valvula','manometro'].forEach(f => { $('tcCad_' + f).innerHTML = ''; }); if (!id) return;
+    const id = val('tcVaso'); ['valvula','manometro'].forEach(f => { $('tcCad_' + f).innerHTML = ''; }); $('tcPrazo').innerHTML = ''; if (!id) return;
     try{ const v = await rpc('tf_insp_troca_cliente_vaso', { p_equip: id }); if (!$('tcVaso') || val('tcVaso') !== id) return;
+      if (v.caldeira) $('tcPrazo').innerHTML = '<p class="alerta" style="margin:6px 0 0">Caldeira: a peça trocada vence em ' + esc(v.meses) + ' meses da instalação, o prazo da inspeção dela (NR-13, 13.4.4.7).</p>';
       ['valvula','manometro'].forEach(f => { const A = (v.acessorios || []).filter(a => a.familia === f), dt = v['venc_' + f];
         $('tcCad_' + f).innerHTML = '<p class="muted" style="margin:4px 0">Vence em ' + dataBR(dt) + '. ' + (A.length ? '' : 'O cadastro não diz qual peça está no vaso.') + '</p>'
           + (A.length ? '<label class="f">A do cadastro que saiu<select class="t" id="tcCadS_' + f + '"><option value="auto">' + (A.length > 1 ? 'achar pelo número informado' : esc(numerosPeca(A[0]))) + '</option>'
