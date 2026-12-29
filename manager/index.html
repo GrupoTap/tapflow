@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>TapFlow · S400</title>
+<title>TapFlow · S416</title>
 <meta name="theme-color" content="#1B6FA9">
 <!-- ── favicon ────────────────────────────────────────────────────────────────────────
      O "E" da Engetap DENTRO do arquivo, como data-URI. Por que embutido e não
@@ -1626,6 +1626,7 @@ th.num .tfThFixo{text-align:right}
 <script src="../nucleo/documentos.js?v=D3"></script>
 <!-- S119 · CRM1 · C2: as propostas, comuns ao Manager e ao TapCRM (crm/). Mudou o ?v=? Troque no sw.js da raiz também. -->
 <script src="../nucleo/propostas.js?v=PR7"></script>
+<script src="../nucleo/boletim-medicao.js?v=BM1"></script>
 <link rel="stylesheet" href="../nucleo/saude.css?v=SD1">
 <script src="../nucleo/saude.js?v=SD1"></script>
 </head>
@@ -1733,7 +1734,8 @@ const SUPABASE_ANON_KEY = 'sb_publishable_W987XKBK3Oo2aQ7FJyq9_w_qWrSg_E4';   //
 // ordenação, listras/faixas, grupos por mês e menu "⋯"; Editar no Contas a
 // Receber e depois da baixa no Contas a Pagar; Relatórios com o mesmo
 // componente de período — precisa do 103_ajustes_s48.sql no banco.
-const APP_VERSION = 'S400';   // S400 (issue 548): "Saúde do processo" (Operação), as réguas dela e o "Tempo esperado de cada tarefa" em Configurações. S380 (issue 507): cliente com várias unidades mostra o nome da unidade ao lado da TAG; no contrato, o vaso novo pede a unidade. S370: S370 (issue 492): a biblioteca de PDF sai do nosso próprio site (nucleo/vendor), não mais de um site de fora; propostas.js PR4
+const APP_VERSION = 'S416';   // S416 (issue 575): na aba Medição, o link "Estou de acordo" (mandar, ver se abriu, a dúvida), o OK do WhatsApp e o boletim aprovado
+// const APP_VERSION = 'S400';   // S400 (issue 548): "Saúde do processo" (Operação), as réguas dela e o "Tempo esperado de cada tarefa" em Configurações. S380 (issue 507): cliente com várias unidades mostra o nome da unidade ao lado da TAG; no contrato, o vaso novo pede a unidade. S370: S370 (issue 492): a biblioteca de PDF sai do nosso próprio site (nucleo/vendor), não mais de um site de fora; propostas.js PR4
 // const APP_VERSION = 'S303';   // S303 (issue 356): na Agenda da equipe, a Semana mostra em cada célula a OS e a empresa (até 2, depois "+N"); a vista Dia diz o dia da semana junto da data
 // const APP_VERSION = 'S302';   // S302 (issue 355): o PDF da ART se anexa na ficha do contrato (Resumo › «Anexar o PDF da ART», «ver o PDF»); as visitas do contrato usam esse arquivo (banco 330)
 // const APP_VERSION = 'S295';   // S295 (issue 269 item 8): a medição do contrato mostra os itens a orçar (a sugestão do TapDoc: válvula ou manômetro reprovado), fora do valor, com "Tirar"; ao fechar vão ao negócio do TapCRM (banco 329)
@@ -13861,6 +13863,7 @@ const OSMED = { v: null, os: null };
 const osmedTem = () => !!(osAberta && (osAberta.tarefas || []).some(t => t.tarefa_id === 'T06B'));
 const osmedUrl = path => SUPABASE_URL + '/storage/v1/object/medicoes/' + String(path).split('/').map(encodeURIComponent).join('/');
 const osmedQtd = v => (Number(v) || 0).toLocaleString('pt-BR', { maximumFractionDigits: 4 });
+const osmedLinkVivo = v => (v.links || []).find(l => l.situacao === 'aguardando' || l.situacao === 'vencido');
 /** Os avisos de UMA medição fechada, pela mesma regra do `tf_osmed_avisos`. */
 function osmedAvisos(v){
   if (!v || v.situacao !== 'fechada') return [];
@@ -13870,7 +13873,9 @@ function osmedAvisos(v){
   if (Number(r.adicionais) > 0 || Number(r.acima_do_previsto) > 0) out.push({ cls: 'warn', txt: 'algo a mais que a proposta' });
   if (v.assinatura === 'aguardando'){
     const d = v.fechada_em ? Math.floor((Date.now() - new Date(v.fechada_em)) / 864e5) : 0;
-    out.push({ cls: d > 5 ? 'crit' : 'warn', txt: 'aguardando assinatura' + (d > 5 ? ' há ' + d + ' dias' : '') });
+    out.push({ cls: d > 5 ? 'crit' : 'warn', txt: 'esperando o cliente aprovar' + (d >= 1 ? ' há ' + d + (d === 1 ? ' dia' : ' dias') : '') });
+    const l = osmedLinkVivo(v);   // S416
+    if (l && (l.duvidas || []).length && !l.duvida_respondida_em) out.push({ cls: 'crit', txt: 'o cliente tem uma dúvida' });
   }
   return out;
 }
@@ -13909,9 +13914,15 @@ async function osmedPintar(){
   const linha = (txt, cls) => { const p = document.createElement('div'); p.className = 'omdS ' + (cls || ''); p.textContent = txt; sit.appendChild(p); };
   if (fechada){
     linha('Fechada em ' + (v.fechada_em ? dataBR(String(v.fechada_em).slice(0, 10)) : '—') + (v.fechada_por ? ' por ' + v.fechada_por : '') + '.');
-    if (v.assinatura === 'assinada') linha('Assinada' + (v.assinante_nome ? ' por ' + v.assinante_nome + (v.assinante_cargo ? ' (' + v.assinante_cargo + ')' : '') : '')
+    if (v.assinatura === 'assinada' && v.assinatura_origem === 'link'){   // S416 (LA5)
+      linha('Assinada pelo link: ' + v.assinante_nome + ', ' + v.assinante_cargo + ', em ' + BoletimMedicao.quando(v.assinada_em) + '.', 'ok');
+      linha('O boletim sai com esse registro no lugar da assinatura.');
+    }
+    else if (v.assinatura === 'assinada' && v.assinatura_origem === 'whatsapp')   // S416 (LA8): nunca "assinada"
+      linha('OK pelo WhatsApp: ' + v.assinante_nome + ', ' + v.assinante_cargo + ', em ' + BoletimMedicao.dia(v.assinada_em) + '. O print está guardado.', 'ok');
+    else if (v.assinatura === 'assinada') linha('Assinada' + (v.assinante_nome ? ' por ' + v.assinante_nome + (v.assinante_cargo ? ' (' + v.assinante_cargo + ')' : '') : '')
       + (v.assinado_pdf_em ? ' · PDF assinado anexado em ' + dataBR(String(v.assinado_pdf_em).slice(0, 10)) : ' · na tela do celular') + '.', 'ok');
-    else if (v.assinatura === 'aguardando') linha('Aguardando a assinatura do encarregado' + (v.sem_assinatura_motivo ? ' (' + v.sem_assinatura_motivo + ')' : '') + '. O faturamento não espera.', 'warn');
+    else if (v.assinatura === 'aguardando') linha('Falta o encarregado aprovar' + (v.sem_assinatura_motivo ? ' (' + v.sem_assinatura_motivo + ')' : '') + '. O faturamento não espera.', 'warn');
     else linha('Sem assinatura exigida (igual à proposta ou só redução).', 'ok');
   } else {
     linha(r.assinatura_exigida ? 'Há algo a mais que a proposta: o encarregado vai assinar ao fechar.' : 'Até aqui, fecha sem assinatura.');
@@ -13924,6 +13935,7 @@ async function osmedPintar(){
     sit.appendChild(ch);
   }
   body.appendChild(sit);
+  if (fechada && v.assinatura === 'aguardando') osmedLinks(body, v, card);   // S416 (LA7)
   // as linhas: previsto × executado
   const tb = document.createElement('div'); tb.className = 'omdTab';
   tb.innerHTML = '<div class="omdH"><span>Item</span><span><i class="lg">Previsto</i><i class="sm">Prev.</i></span><span><i class="lg">Executado</i><i class="sm">Exec.</i></span><span>Valor</span></div>';
@@ -13945,13 +13957,22 @@ async function osmedPintar(){
   const ac = document.createElement('div'); ac.className = 'ctrAcoes'; ac.style.marginTop = '12px';
   const bt = (rot, f, pri) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'btn' + (pri ? ' pri' : ''); b.textContent = rot; b.addEventListener('click', () => _semDuploEnvio_(b, f)); ac.appendChild(b); return b; };
   if (fechada){
-    if (v.pdf_storage) bt('Baixar o boletim (PDF)', () => osmedBaixar(v.pdf_storage, 'Medicao ' + card.numero + '.pdf'));
-    if (v.assinado_pdf_storage) bt('Baixar o PDF assinado', () => osmedBaixar(v.assinado_pdf_storage, 'Medicao ' + card.numero + ' assinada.pdf'));
-    if (v.assinatura === 'aguardando') bt('Anexar o PDF assinado', () => osmedAnexar(card), true);
+    const peloLink = v.assinatura === 'assinada' && ['link', 'whatsapp'].includes(v.assinatura_origem);   // S416: o boletim guardado é de antes do aceite
+    if (peloLink) bt('Ver o boletim aprovado', () => osmedBoletim(v, card), true);
+    else if (v.pdf_storage) bt('Baixar o boletim (PDF)', () => osmedBaixar(v.pdf_storage, 'Medicao ' + card.numero + '.pdf'));
+    if (v.assinado_pdf_storage){
+      const ext = (/\.(pdf|jpe?g|png)$/i.exec(v.assinado_pdf_storage) || [, 'pdf'])[1].toLowerCase(), zap = v.assinatura_origem === 'whatsapp';
+      bt(zap ? 'Baixar o print' : 'Baixar o PDF assinado', () => osmedBaixar(v.assinado_pdf_storage, 'Medicao ' + card.numero + (zap ? ' OK do WhatsApp.' : ' assinada.') + ext));
+    }
+    if (v.assinatura === 'aguardando'){
+      bt(osmedLinkVivo(v) ? 'Mandar o link de novo' : 'Mandar o link para o encarregado', () => osmedModalLink(v, card), true);
+      bt('Ele já respondeu OK no WhatsApp', () => osmedModalOk(v, card));
+      bt('Anexar o PDF assinado', () => osmedAnexar(card));
+    }
     bt('Reabrir a medição', () => osmedModalReabrir(card));
   }
   if (ac.children.length) body.appendChild(ac);
-  if (fechada && !v.pdf_storage){
+  if (fechada && !v.pdf_storage && !['link', 'whatsapp'].includes(v.assinatura_origem)){
     const n = document.createElement('p'); n.className = 'nota';
     n.textContent = 'O boletim (PDF) ainda não subiu do celular: ele sobe quando a equipe gera o PDF com sinal.';
     body.appendChild(n);
@@ -13961,6 +13982,80 @@ async function osmedPintar(){
     n.textContent = 'A equipe ajusta e fecha a medição no celular (TapField), ainda na planta. Aqui é só para acompanhar.';
     body.appendChild(n);
   }
+}
+// ── S416 (issue 575) · o link "Estou de acordo": o que já foi mandado, a dúvida, mandar de novo, o OK do WhatsApp e o boletim aprovado ──
+function osmedLinks(body, v, card){
+  const ls = v.links || []; if (!ls.length) return;
+  const bx = document.createElement('div'); bx.className = 'omdSit omdLk';
+  ls.forEach(l => {
+    const p = document.createElement('div'); p.className = 'omdS';
+    p.textContent = BoletimMedicao.quando(l.criado_em) + ' · Link para ' + l.nome + ' (' + l.cargo + ')' + (l.criado_por ? ', por ' + l.criado_por : '') + ' · '
+      + ({ cancelado: l.cancelado_motivo === 'novo' ? 'trocado por outro' : 'deixou de valer', vencido: 'venceu' }[l.situacao]
+         || (l.aberto_em ? 'aberto em ' + BoletimMedicao.quando(l.aberto_ultimo_em || l.aberto_em) + ', sem resposta' : 'ainda não foi aberto')) + '.';
+    bx.appendChild(p);
+    (l.duvidas || []).forEach(d => { const q = document.createElement('div'); q.className = 'omdS warn'; q.textContent = 'Dúvida de ' + d.nome + ', ' + BoletimMedicao.quando(d.em) + ': "' + d.texto + '"'; bx.appendChild(q); });
+  });
+  const vivo = osmedLinkVivo(v);
+  if (vivo && (vivo.duvidas || []).length && !vivo.duvida_respondida_em){
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'btn mini'; b.textContent = 'Já respondi a dúvida';
+    b.addEventListener('click', () => _semDuploEnvio_(b, async () => {
+      try{ await rpc('tf_osmed_duvida_respondida', { p_os: card.os_id }); toast('Dúvida marcada como respondida.', 'ok'); osmedPintar(); }catch(e){ toast(e.message, 'err'); } }));
+    bx.appendChild(b);
+  }
+  body.appendChild(bx);
+}
+const osmedCamposQuem = (l, quem) => '<div class="campo"><label for="omdLn">' + quem + '</label><input id="omdLn" type="text" maxlength="80" autocomplete="off" value="' + esc(l.nome || '') + '"></div>'
+  + '<div class="campo"><label for="omdLc">Cargo</label><input id="omdLc" type="text" maxlength="60" autocomplete="off" value="' + esc(l.cargo || '') + '"></div>';
+function osmedModalLink(v, card){
+  const l = (v.links || [])[0] || {}, val = id => document.getElementById(id).value.trim();
+  abrirModal('Mandar o link · ' + card.numero,
+    '<p class="nota" style="margin-top:0">Ele recebe um link, confere e toca em "Estou de acordo". O link vale 60 dias' + (osmedLinkVivo(v) ? ', e o anterior deixa de valer' : '') + '.</p>'
+    + osmedCamposQuem(l, 'Nome do encarregado'),
+    [{ label: 'Cancelar', onClick: fecharModal }, { label: 'Criar o link', pri: true, onClick: async () => {
+      const nome = val('omdLn'), cargo = val('omdLc');
+      if (nome.length < 3 || cargo.length < 2){ toast('Escreva o nome e o cargo do encarregado.', 'err'); return; }
+      try{
+        const r = await rpc('tf_osmed_link_criar', { p_os: card.os_id, p_nome: nome, p_cargo: cargo });
+        const txt = BoletimMedicao.mensagem(card.numero, nome, r.valor, r.codigo);
+        fecharModal(); osmedPintar();
+        abrirModal('Mensagem para ' + nome,
+          '<p class="nota" style="margin-top:0">Copie e cole na conversa dele, ou abra o WhatsApp com a mensagem pronta. Este link aparece só agora.</p>'
+          + '<div class="campo"><textarea id="omdMsg" rows="9" readonly>' + esc(txt) + '</textarea></div>',
+          [{ label: 'Fechar', onClick: fecharModal },
+           { label: 'Copiar a mensagem', onClick: async () => { try{ await navigator.clipboard.writeText(txt); toast('Mensagem copiada.', 'ok'); }catch(e){ const t = document.getElementById('omdMsg'); t.focus(); t.select(); toast('Mensagem marcada: use Ctrl+C.', 'err'); } } },
+           { label: 'Abrir o WhatsApp', pri: true, onClick: () => { window.open('https://wa.me/?text=' + encodeURIComponent(txt), '_blank', 'noopener'); } }]);
+      }catch(e){ toast(e.message, 'err'); }
+    } }]);
+}
+function osmedModalOk(v, card){
+  const l = (v.links || [])[0] || {}, hoje = new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Sao_Paulo' });
+  abrirModal('OK pelo WhatsApp · ' + card.numero,
+    '<p class="nota" style="margin-top:0">Guarde o print da conversa em que ele aceitou o valor. A medição fica como "OK pelo WhatsApp".</p>'
+    + '<div class="campo"><label for="omdPr">Print da conversa</label><input id="omdPr" type="file" accept="image/png,image/jpeg"></div>'
+    + osmedCamposQuem(l, 'Nome de quem respondeu')
+    + '<div class="campo"><label for="omdLd">Dia da resposta</label><input id="omdLd" type="date" max="' + hoje + '" value="' + hoje + '"></div>',
+    [{ label: 'Cancelar', onClick: fecharModal }, { label: 'Guardar', pri: true, onClick: async () => {
+      const f = (document.getElementById('omdPr').files || [])[0], nome = document.getElementById('omdLn').value.trim(), cargo = document.getElementById('omdLc').value.trim(), dia = document.getElementById('omdLd').value;
+      if (!f){ toast('Escolha o print da conversa.', 'err'); return; }
+      if (!/^image\/(png|jpeg)$/.test(f.type)){ toast('O print tem de ser uma imagem PNG ou JPG.', 'err'); return; }
+      if (f.size > 10 * 1024 * 1024){ toast('A imagem passa de 10 MB.', 'err'); return; }
+      if (nome.length < 3 || cargo.length < 2 || !dia){ toast('Escreva o nome, o cargo e o dia da resposta.', 'err'); return; }
+      try{
+        const path = card.os_id + '/okzap-' + Date.now() + '-' + Math.random().toString(36).slice(2, 8) + (f.type === 'image/png' ? '.png' : '.jpg');
+        const r = await ctrStorage(osmedUrl(path), { method: 'POST', headers: { 'Content-Type': f.type }, body: f });
+        if (!r.ok) throw new Error('Não consegui guardar o print (HTTP ' + r.status + ').');
+        await rpc('tf_osmed_ok_whatsapp', { p_os: card.os_id, p_print_storage: path, p_nome: nome, p_cargo: cargo, p_data: dia });
+        fecharModal(); toast('OK pelo WhatsApp guardado.', 'ok'); osmedPintar();
+      }catch(e){ toast(e.message, 'err'); }
+    } }]);
+}
+/** O boletim com o registro do aceite no lugar da assinatura (o mesmo documento do TapField e da página do encarregado). */
+async function osmedBoletim(v, card){
+  try{
+    const blob = await BoletimMedicao.gerar({ os_numero: card.numero, cliente: v.cliente, fechada_em: v.fechada_em, propostas: v.propostas,
+      valor: v.valor, total_proposta: (v.resumo || {}).total_proposta, linhas: v.linhas, orcar: v.orcar }, { aceite: BoletimMedicao.aceiteDe(v) });
+    BoletimMedicao.baixar(blob, 'Medicao ' + card.numero + ' aprovada.pdf');
+  }catch(e){ console.error('[boletim]', e); toast('Não consegui gerar o boletim agora. Tente de novo.', 'err'); }
 }
 async function osmedBaixar(path, nome){
   try{
