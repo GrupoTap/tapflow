@@ -14,6 +14,9 @@
 //      escrito no código (com pontos, ou 14 dígitos num campo "cnpj") recusa.
 //   8. biblioteca buscada num site de fora (S370, issue 492): um arquivo .js de outro endereço rodaria com o login de
 //      quem está usando. A cópia mora em nucleo/vendor/ (ou no vendor/ do módulo).
+//   9. tutorial que cita botão que não existe mais (S414, issue 573, TR6): cada nome entre **asteriscos**, cada parada do
+//      caminho e cada botão das miniaturas de tutoriais/trilhas.js tem de estar numa das telas que o passo diz ("onde").
+//      Mudou o nome de um botão: acerte o passo na mesma rodada (e a versão em "conferido").
 //
 // Uso:  node conferir_codigo.mjs <pasta PUBLICAR ou app>  [--aceitos conferir_codigo_aceitos.json] [--gravar-aceitos]
 //   Sai com código 0 quando não há achado NOVO; 1 quando há (a publicação não segue).
@@ -23,6 +26,7 @@
 // Dependências (no container): npm i eslint@9 globals acorn   (na pasta _teste_local)
 import fs from 'node:fs';
 import path from 'node:path';
+import vm from 'node:vm';
 import { Linter } from 'eslint';
 import globals from 'globals';
 import * as acorn from 'acorn';
@@ -229,6 +233,33 @@ const deFora = [];
   }
 })(raiz);
 
+// 9. os nomes que os tutoriais citam (S414, issue 573). Fora da catraca: acerta-se o passo do tutorial.
+const tutor = [];
+(function tutoriais(){
+  const arq = path.join(raiz, 'tutoriais', 'trilhas.js');
+  if (!fs.existsSync(arq)) return;
+  const jan = {};
+  try{ vm.runInNewContext(fs.readFileSync(arq, 'utf8'), { window: jan }); }
+  catch(e){ tutor.push({ passo: 'trilhas.js', nome: 'o arquivo não abre: ' + e.message, onde: [] }); return; }
+  // sem os comentários: o histórico das versões cita botões que já saíram da tela
+  const guardadas = {};
+  const tela = a => guardadas[a] ??= fs.existsSync(path.join(raiz, a)) ? fs.readFileSync(path.join(raiz, a), 'utf8')
+    .replace(/<!--[\s\S]*?-->/g, '').replace(/(?<![\w.])\/\*[\s\S]*?\*\//g, '').replace(/(^|\s)\/\/ .*$/gm, '$1') : '';
+  const ids = new Set();
+  for (const t of jan.TUTORIAIS || []) for (const p of t.passos){
+    const passo = t.id + '/' + p.id, onde = p.onde || t.onde, partes = p.partes || {};
+    if (ids.has(passo)) tutor.push({ passo, nome: 'passo repetido', onde: [] }); ids.add(passo);
+    if (!/^[A-Z]+\d+$/.test(p.conferido || '')) tutor.push({ passo, nome: 'falta a versão em "conferido"', onde: [] });
+    const nomes = [...p.faz, p.dica || ''].flatMap(x => [...x.matchAll(/\*\*(.+?)\*\*/g)].map(m => m[1]))
+      .concat(p.caminho.filter(c => !/^[a-zà-ú]/.test(c) && c !== 'TapHub'))        // "a OS da visita" é explicação, não nome de tela
+      .concat(p.telas.flatMap(m => m.i.filter(i => i[0] === 'bt' || i[0] === 'bl').map(i => i[1])));
+    for (const nome of new Set(nomes)){
+      const falta = (partes[nome] || [nome]).filter(x => !onde.some(a => tela(a).includes(x)));
+      if (falta.length) tutor.push({ passo, nome, onde });
+    }
+  }
+})();
+
 // ── comparar com a catraca ──
 const reais = achados.filter(a => !a.controle);
 // a chave não leva o número da linha (muda a cada rodada): arquivo + regra + texto, contando repetições
@@ -255,7 +286,7 @@ if (novos.length){
 if (gravar){
   // só grava quando não há novo (a catraca só diminui); a 1ª vez (sem o arquivo) grava tudo o que já existia
   const so = (novos.length && fs.existsSync(arqAceitos)) ? null : agora;
-  if (so === null || emails.length || cnpjs.length || deFora.length){ console.log('\nNão gravei: há achado novo. Corrija no código.'); process.exit(1); }
+  if (so === null || emails.length || cnpjs.length || deFora.length || tutor.length){ console.log('\nNão gravei: há achado novo. Corrija no código.'); process.exit(1); }
   fs.writeFileSync(arqAceitos, JSON.stringify({ como_usar: 'Catraca da conferir_codigo.mjs: achados que já existiam. Não acrescentar à mão; achado novo se corrige no código.', aceitos: so }, null, 1) + '\n');
   console.log('\nCatraca gravada (' + Object.keys(so).length + ' linhas).');
   process.exit(0);
@@ -272,6 +303,10 @@ if (deFora.length){
   console.log('\nBIBLIOTECA DE UM SITE DE FORA (issue 492) — guardar a cópia em nucleo/vendor/:');
   for (const d of deFora) console.log('  ✗ ' + d.arquivo + ' (linha ' + d.linha + '): ' + d.url);
 }
-const falhas = novos.length + emails.length + cnpjs.length + deFora.length;
-console.log(falhas ? '\nRESULTADO: FALHOU (' + novos.length + ' novo(s), ' + emails.length + ' e-mail(s), ' + cnpjs.length + ' CNPJ, ' + deFora.length + ' biblioteca(s) de fora).' : '\nRESULTADO: ok (nenhum achado novo, nenhum e-mail de verdade, nenhum CNPJ de verdade).');
+if (tutor.length){
+  console.log('\nTUTORIAL CITANDO O QUE NÃO ESTÁ NA TELA (issue 573) — acertar o passo em tutoriais/trilhas.js:');
+  for (const x of tutor) console.log('  ✗ ' + x.passo + ': ' + x.nome + (x.onde.length ? '  (procurei em ' + x.onde.join(', ') + ')' : ''));
+}
+const falhas = novos.length + emails.length + cnpjs.length + deFora.length + tutor.length;
+console.log(falhas ? '\nRESULTADO: FALHOU (' + novos.length + ' novo(s), ' + emails.length + ' e-mail(s), ' + cnpjs.length + ' CNPJ, ' + deFora.length + ' biblioteca(s) de fora, ' + tutor.length + ' de tutorial).' : '\nRESULTADO: ok (nenhum achado novo, nenhum e-mail de verdade, nenhum CNPJ de verdade).');
 process.exit(falhas ? 1 : 0);

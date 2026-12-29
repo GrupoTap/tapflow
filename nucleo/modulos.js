@@ -10,7 +10,7 @@
  * módulo" abre o menu de UMA coluna com os módulos que a pessoa pode abrir.
  *
  * Como usar numa página (depois do nucleo.js):
- *   <script src="../nucleo/modulos.js?v=M6"></script>
+ *   <script src="../nucleo/modulos.js?v=M7"></script>
  *   TapModulos.aplicar('tapfin');               // a moldura (variáveis CSS)
  *   TapModulos.trocador(botao, 'tapfin');       // o botão abre o menu
  *   (no Manager, que tem várias áreas: trocador(botao, () => chaveDaAreaAtual))
@@ -27,7 +27,8 @@
  * ========================================================================== */
 (function () {
   'use strict';
-  var VERSAO = 'M6';   // M6 (S342 · issue 437): o card TapWeb saiu do "em breve": abre a tela do escritório que publica no portal do cliente (tapweb/)
+  var VERSAO = 'M7';   // M7 (S414 · issue 573): "Tutoriais" no menu e o botão de ajuda (?) nos módulos que têm trilha (tutoriais/)
+  // var VERSAO = 'M6';   // M6 (S342 · issue 437): o card TapWeb saiu do "em breve": abre a tela do escritório que publica no portal do cliente (tapweb/)
   // var VERSAO = 'M5';   // M5 (S298 · issue 349): o card "Campo" virou "Visitas e OS" (só o trabalho: field/#trabalho) e a "Minha área" abre o pessoal (field/#minha)
   // var VERSAO = 'M4';   // M4 (S136): no celular da empresa (210) o menu não mostra a "Minha área" (EPI, ponto e diárias)
   // var VERSAO = 'M3';   // M3 (S134): o card Cadastros abre o TapHub Cadastros (cadastros/), não mais o Manager (K1)
@@ -55,6 +56,7 @@
     campo: '<path d="M9 3.5 4 6v13l5-2.5 6 3 5-2.5V4l-5 2.5z"/><path d="M9 3.5v13M15 6.5v13"/>',
     seg: '<rect x="4" y="3" width="16" height="18" rx="2.2"/><path d="M9.5 3v2.2h5V3"/><circle cx="12" cy="11" r="2.6"/><path d="M7.8 17.5c.6-2 2.3-3.2 4.2-3.2s3.6 1.2 4.2 3.2"/>',
     tapweb: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3z"/>',
+    tutoriais: '<path d="M12 6.5C10 5 7 4.5 3.5 4.8v13.4c3.5-.3 6.5.2 8.5 1.7 2-1.5 5-2 8.5-1.7V4.8C17 4.5 14 5 12 6.5z"/><path d="M12 6.5v13.4"/><path d="M15.2 9.2c1-.3 1.8-.4 2.8-.4M15.2 12.4c1-.3 1.8-.4 2.8-.4"/>',
     inicio: '<path d="M3 11 12 4l9 7"/><path d="M5.5 9.5V20h13V9.5"/>'
   };
 
@@ -75,6 +77,10 @@
     { chave: 'campo',     titulo: 'Visitas e OS', texto: 'Visitas, levantamentos e inspeções do dia', cor: '#0E7490', href: 'field/#trabalho' },
     { chave: 'seg',       titulo: 'Minha área', texto: 'Ponto, documentos, EPI, diárias e férias', cor: '#5B7189', href: 'field/#minha' }
   ];
+  // M7 · Tutoriais (S414 · issue 573): não é um módulo com porta no servidor. Cada módulo aponta para a trilha dele em
+  // tutoriais/trilhas.js; quem não abre nenhum destes módulos não vê o cartão nem o item do menu (TR4). Trilha nova: uma linha aqui.
+  var TRILHA_DE = { seg: 'minha', campo: 'visita' };
+  var TUTORIAIS = { chave: 'tutoriais', titulo: 'Tutoriais', texto: 'O passo a passo de cada tela', cor: '#1E3A8A', href: 'tutoriais/' };
   var EM_BREVE = [];   // só vitrine para o admin; o TapWeb saiu daqui no S342
 
   function porChave(k) { for (var i = 0; i < LISTA.length; i++) if (LISTA[i].chave === k) return LISTA[i]; return null; }
@@ -83,6 +89,15 @@
       + '" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + (IC[k] || '') + '</svg>';
   }
   function url(m) { return RAIZ + m.href; }
+  function naEmpresa() { try { return !!(window.Nucleo && Nucleo.empresa && Nucleo.empresa.atual()); } catch (e) { return false; } }
+  /** As portas que valem neste aparelho: no celular da empresa, sem a "Minha área" (M4). */
+  function daPessoa(portas) { var emp = naEmpresa(); return (portas || []).filter(function (k) { return !(emp && k === 'seg'); }); }
+  /** O endereço dos Tutoriais, na trilha do módulo `atual` quando há; null se a pessoa não tem trilha nenhuma. */
+  function tutorial(portas, atual) {
+    var minhas = daPessoa(portas);
+    if (!minhas.some(function (k) { return TRILHA_DE[k]; })) return null;
+    return RAIZ + TUTORIAIS.href + (TRILHA_DE[atual] && minhas.indexOf(atual) >= 0 ? '#' + TRILHA_DE[atual] : '');
+  }
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
 
   // ── tons da moldura ────────────────────────────────────────────────────
@@ -143,6 +158,8 @@
     + '.tm-t small{display:block;font-size:12px;color:#78838A;line-height:1.3}'
     + '.tm-v{margin-left:auto;font-size:11px;font-weight:700;padding-left:8px}'
     + '.tm-sep{height:1px;background:#EBEFF1;margin:8px 4px}'
+    + '.tm-ajuda{flex:0 0 auto;display:inline-flex;align-items:center;justify-content:center;width:34px;height:34px;border-radius:50%;border:1.5px solid currentColor;'
+    + 'color:inherit;background:none;font:700 16px/1 system-ui,sans-serif;text-decoration:none;opacity:.85}.tm-ajuda:hover,.tm-ajuda:focus-visible{opacity:1}'
     + '.tm-vazio{font-size:13px;color:#78838A;padding:6px 8px}'
     + '@media(max-width:520px){.tm{left:8px !important;right:8px !important;width:auto;max-width:none}}';
   function css() {
@@ -157,9 +174,9 @@
     var b = aberto.botao; aberto = null;
     if (b) { b.setAttribute('aria-expanded', 'false'); try { b.focus(); } catch (e) {} }
   }
-  function item(m, atual) {
+  function item(m, atual, href) {
     var at = m.chave === atual, t = tons(m.cor);
-    return '<a class="tm-i' + (at ? ' at' : '') + '" role="menuitem" href="' + esc(url(m)) + '" data-chave="' + esc(m.chave) + '"'
+    return '<a class="tm-i' + (at ? ' at' : '') + '" role="menuitem" href="' + esc(href || url(m)) + '" data-chave="' + esc(m.chave) + '"'
       + (at ? ' aria-current="page" style="--tm-suave:' + t.suave + ';--tm-borda:' + mistura(m.cor, '#FFFFFF', 0.7) + '"' : '') + '>'
       + '<span class="tm-q" style="background:' + m.cor + '">' + icone(m.chave, '', '#fff') + '</span>'
       + '<span class="tm-t"><b>' + esc(m.titulo) + '</b><small>' + esc(m.texto) + '</small></span>'
@@ -167,17 +184,16 @@
   }
   function montarMenu(lista, atual) {
     var h = '<div class="tm-cab">Trocar de módulo</div>';
-    var emp = false; try { emp = !!(window.Nucleo && Nucleo.empresa && Nucleo.empresa.atual()); } catch (e) {}
-    var ms = LISTA.filter(function (m) {
-      if (emp && m.chave === 'seg') return false;   // M4 · celular da empresa: sem a "Minha área"
-      return lista ? lista.indexOf(m.chave) >= 0 : m.chave === atual;
-    });
+    var minhas = daPessoa(lista || [atual]);   // M4 · celular da empresa: sem a "Minha área"
+    var ms = LISTA.filter(function (m) { return minhas.indexOf(m.chave) >= 0; });
     if (!ms.length) h += '<div class="tm-vazio">Sem sinal: abra o TapHub para ver os módulos.</div>';
     ms.forEach(function (m) { h += item(m, atual); });
     if (lista === null) h += '<div class="tm-vazio">Sem sinal: a lista completa aparece quando a conexão voltar.</div>';
     h += '<div class="tm-sep"></div><a class="tm-i" role="menuitem" href="' + esc(RAIZ) + '" data-chave="inicio">'
       + '<span class="tm-q" style="background:#1F2937">' + icone('inicio', '', '#fff') + '</span>'
       + '<span class="tm-t"><b>Início</b><small>Voltar ao TapHub</small></span></a>';
+    var tu = tutorial(lista || [atual], atual);   // M7
+    if (tu || atual === 'tutoriais') h += item(TUTORIAIS, atual, tu);
     // M2 (S132) · item #1 da lista: "Relatar problema ou sugerir" em todos os módulos (núcleo N6, 209)
     if (window.Nucleo && typeof Nucleo.relatar === 'function') {
       h += '<button type="button" class="tm-i tm-rel" role="menuitem" data-chave="relatar">'
@@ -226,17 +242,31 @@
       var b = menu.querySelector('.tm-i.at') || menu.querySelector('.tm-i'); if (b) b.focus();
     });
   }
+  /** M7 · o "?" ao lado do botão, que abre a trilha do módulo; só nasce no módulo que tem trilha. `atual` pode ser função. */
+  function ajuda(botao, atual) {
+    var qual = function () { try { return typeof atual === 'function' ? atual() : atual; } catch (e) { return null; } };
+    if (!botao || !botao.parentNode || !TRILHA_DE[qual()]) return null;
+    css();
+    var a = document.createElement('a');
+    a.className = 'tm-ajuda'; a.textContent = '?'; a.title = 'Tutoriais: o passo a passo desta tela'; a.setAttribute('aria-label', a.title);
+    var ir = function () { a.href = RAIZ + TUTORIAIS.href + '#' + (TRILHA_DE[qual()] || ''); };
+    ir(); a.addEventListener('click', ir);
+    botao.parentNode.insertBefore(a, botao);
+    return a;
+  }
   /** Liga o botão: troca o texto para "Trocar de módulo" e abre o menu no clique. */
   function trocador(botao, atual) {
     if (!botao) return;
     botao.setAttribute('aria-haspopup', 'menu'); botao.setAttribute('aria-expanded', 'false');
     botao.addEventListener('click', function (e) { e.preventDefault(); e.stopPropagation(); abrir(botao, atual); });
+    ajuda(botao, atual);
   }
 
   window.TapModulos = {
     versao: VERSAO, raiz: RAIZ, lista: LISTA, emBreve: EM_BREVE, porChave: porChave,
     icone: icone, url: url, tons: tons, aplicar: aplicar,
     portas: portas, guardarPortas: guardarPortas, portasGuardadas: portasGuardadas,
+    tutoriais: TUTORIAIS, tutorial: tutorial, daPessoa: daPessoa, ajuda: ajuda,
     trocador: trocador, abrir: abrir, fechar: fechar
   };
 })();
