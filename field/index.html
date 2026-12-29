@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1">
 <meta name="theme-color" content="#1B6FA9">
-<title>TapField · S89</title>
+<title>TapField · S90</title>
 
 <!-- ── app instalável (PWA) ──────────────────────────────────────────────────
      Instalado, o app abre sem a barra do navegador, sobrevive a fechar a aba e
@@ -721,7 +721,7 @@ main{padding-bottom:28px}   /* S36: sem o botão flutuante */
 const SUPABASE_URL      = 'https://ewthwgkgwzgutvxkwqfd.supabase.co';
 const SUPABASE_ANON_KEY = 'sb_publishable_W987XKBK3Oo2aQ7FJyq9_w_qWrSg_E4';   // a "Publishable key" (sb_publishable_...)
 
-const APP_VERSION = 'S89';   // S89 (S380 · issue 507): cliente com várias unidades mostra o nome da unidade ao lado da TAG. S88 (S373 · issue 392): abre mais rápido — a lista guardada no celular aparece na hora ("atualizando…") e a nova entra assim que a lista de OS e o roteiro chegam; ponto, férias, documentos e avisos preenchem depois
+const APP_VERSION = 'S90';   // S90 (S413 · issue 571): se o banco recusa a medição, o celular mostra o motivo, e não a cópia antiga; o valor no painel da OS acompanha o do banco. S89 (S380 · issue 507): cliente com várias unidades mostra o nome da unidade ao lado da TAG. S88 (S373 · issue 392): abre mais rápido — a lista guardada no celular aparece na hora ("atualizando…") e a nova entra assim que a lista de OS e o roteiro chegam; ponto, férias, documentos e avisos preenchem depois
 // const APP_VERSION = 'S87';   // S87 (S370 · issue 492): as bibliotecas de PDF saem do nosso próprio site (nucleo/vendor), não mais de um site de fora
 // const APP_VERSION = 'S86';   // S86 (S357 · issue 465): o fechamento do ponto sem prazo de assinatura (saem as datas limite; o mês antigo que falta assinar volta a aparecer)
 // const APP_VERSION = 'S85';   // S85 (S344 · issue 409): a vistoria semestral de EPI na Minha área (janeiro e julho, do dia 1 ao 15): cada EPI OK ou Trocar (motivo e foto), confirmada com a digital ou o PIN; o Trocar vira pedido de troca
@@ -4219,22 +4219,38 @@ function medResumo(v){
 function medGuardar(osId, v){ if (v) LS.set(K_MED + osId, v); }
 function medLida(osId){ return LS.get(K_MED + osId, null); }
 
-/** Lê do banco (abre na primeira vez). Sem sinal devolve a guardada. */
+const medEsquecer = osId => LS.del(K_MED + osId);
+
+/** O que o banco tem hoje. Abrir pode ser recusado (a OS já encerrada, quem não é mais da equipe): aí vale a que
+ *  existe, só para ver. S413 (issue 571): se não existe nenhuma, a recusa aparece — nunca a cópia antiga no lugar. */
+async function medDoBanco(osId, abrir){
+  if (!abrir) return await rpc('tf_osmed_ver', { p_os: osId });
+  try{ return await rpc('tf_osmed_abrir', { p_os: osId, p_client_uid: 'med-' + osId }); }
+  catch(e){
+    if (e.rede || e.sessaoMorta || navigator.onLine === false) throw e;
+    let v = null;
+    try{ v = await rpc('tf_osmed_ver', { p_os: osId }); }catch(e2){ throw e; }
+    if (v) return v;
+    if (!medNaFila(osId).length) medEsquecer(osId);   // o banco disse que não há medição: a cópia não vale mais
+    throw e;
+  }
+}
+/** Guarda o que o banco devolveu e diz o que vale na tela: com mudança desta mesma medição na fila, a do aparelho. */
+function medAceitar(osId, v){
+  const g = medNaFila(osId).length ? medLida(osId) : null;
+  if (g && g.medicao_id === v.medicao_id) return g;
+  medGuardar(osId, v);
+  return v;
+}
+
+/** Lê do banco (abre na primeira vez). Só sem sinal devolve a guardada. */
 async function medBuscar(osId, abrirSeNaoExiste){
   if (DEMO) return medLida(osId) || medDemo(osId);
   try{
-    const v = abrirSeNaoExiste ? await rpc('tf_osmed_abrir', { p_os: osId, p_client_uid: 'med-' + osId })
-                               : await rpc('tf_osmed_ver', { p_os: osId });
-    if (v){
-      // o que ainda está na fila continua valendo na tela por cima do que o banco devolveu
-      const pend = medNaFila(osId);
-      const base = pend.length ? (medLida(osId) || v) : v;
-      if (!pend.length) medGuardar(osId, v);
-      return base;
-    }
-    return null;
+    const v = await medDoBanco(osId, abrirSeNaoExiste);
+    return v ? medAceitar(osId, v) : null;
   }catch(e){
-    const g = medLida(osId);
+    const g = (e.rede || navigator.onLine === false) ? medLida(osId) : null;
     if (g) return g;
     throw e;
   }
@@ -4268,9 +4284,10 @@ async function medLogoCliente(clienteId){
 /** Em segundo plano, ao abrir a OS com sinal: deixa a medição no aparelho para o campo sem sinal. */
 function medPreparar(o){
   if (DEMO || !o || navigator.onLine === false) return;
-  rpc('tf_osmed_abrir', { p_os: o.os_id, p_client_uid: 'med-' + o.os_id })
-    .then(v => { if (v && !medNaFila(o.os_id).length) medGuardar(o.os_id, v); if (v && v.cliente_id) medLogoCliente(v.cliente_id).catch(() => {}); })
-    .catch(() => {});
+  medDoBanco(o.os_id, true)
+    .then(v => { if (v) medAceitar(o.os_id, v); if (v && v.cliente_id) medLogoCliente(v.cliente_id).catch(() => {}); })
+    .catch(() => {})
+    .then(() => medPainelTexto(o.os_id));   // o painel pode já estar na tela com o valor antigo
   if (!LS.get(K_MED_CAT, null)) medCatalogo().catch(() => {});
 }
 async function medCatalogo(){
@@ -4332,19 +4349,25 @@ try{
   });
 }catch(e){}
 
-/** O painel da medição dentro da OS (quem tem a T06B). */
-function painelMedicao(t){
-  const osId = atual.os.os_id;
+/** A linha do painel: a situação e o valor da medição guardada no aparelho. */
+function medSituacao(osId){
   const g = medLida(osId);
-  const p = document.createElement('div');
-  p.className = 'painel';
-  p.innerHTML = '<div class="et">Medição</div><h2 style="font-size:17px"></h2><p class="ds" style="margin:0 0 12px"></p>'
-    + '<button class="btn pri" type="button">Abrir a medição</button>';
-  const sit = !g ? 'Ainda não aberta'
+  return !g ? 'Ainda não aberta'
     : g.situacao === 'fechada' ? ('Fechada · ' + medBRL(g.valor) + (g.assinatura === 'aguardando' ? ' · aguardando assinatura'
                                   : g.assinatura === 'assinada' ? ' · assinada' : ''))
     : 'Em aberto · ' + medBRL((g.resumo || {}).total);
-  p.querySelector('h2').textContent = sit;
+}
+function medPainelTexto(osId){
+  document.querySelectorAll('.mdPainel').forEach(p => { if (p.dataset.os === String(osId)) p.querySelector('h2').textContent = medSituacao(osId); });
+}
+/** O painel da medição dentro da OS (quem tem a T06B). */
+function painelMedicao(t){
+  const osId = atual.os.os_id;
+  const p = document.createElement('div');
+  p.className = 'painel mdPainel'; p.dataset.os = osId;
+  p.innerHTML = '<div class="et">Medição</div><h2 style="font-size:17px"></h2><p class="ds" style="margin:0 0 12px"></p>'
+    + '<button class="btn pri" type="button">Abrir a medição</button>';
+  p.querySelector('h2').textContent = medSituacao(osId);
   p.querySelector('.ds').textContent = (t && t.tarefa_id === 'T06B' && t.status !== 'completo')
     ? 'Ainda na planta: confira com o encarregado o que foi feito e feche a medição. É ela que diz o valor da nota.'
     : 'Lance aqui o que mudar em campo (um item a mais, um vaso a menos). A medição fecha no fim da visita.';
