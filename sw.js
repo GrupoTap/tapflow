@@ -51,7 +51,9 @@ const FIXOS = [
   './nucleo/nucleo.js?v=N18',
   './nucleo/nucleo.css?v=N18',
   './nucleo/config.js?v=N18',
-  './nucleo/modulos.js?v=M6'
+  './nucleo/modulos.js?v=M7',
+  './tutoriais/',                       // S414 · TR9: os tutoriais abrem sem sinal, mesmo em quem nunca os abriu
+  './tutoriais/trilhas.js?v=TU1'
 ];
 // As páginas dos módulos: só as que o aparelho já abriu são conferidas a cada versão nova.
 const PAGINAS = ['./manager/', './fin/', './doc/', './acessos/', './seg/', './rh/', './crm/', './gestao/', './cadastros/', './tapweb/'];
@@ -175,7 +177,7 @@ self.addEventListener('install', ev => {
 });
 
 async function conferirFixo(c, u) {
-  if (u === './') return conferirPagina(c, u);
+  if (u.endsWith('/')) return conferirPagina(c, u);   // uma página (o início, os tutoriais): com os arquivos dela
   const url = abs(u), guardado = await c.match(url);
   try {
     const r = await pedirSeMudou(url, guardado);
