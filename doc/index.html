@@ -282,7 +282,7 @@ table.afLeit input{width:72px} table.afLeit td,table.afLeit th{padding:3px 6px;t
 
 <script>
 'use strict';
-const VERSAO = 'TapDoc E120';   // S415 · issue 576: "Estoque do cliente" (só para o cliente marcado na ficha): as válvulas e os manômetros calibrados que ele guarda, a troca que ele fez e informou, com o vencimento contado da instalação, e a lista "A voltar para calibração" (banco 560). E119 · S400 · issue 548: abrir a revisão marca o começo dela, para o tempo das tarefas na Saúde do processo (banco 333). E118 · S388 · issue 518: o item da norma de cada recomendação que vai para o portal do cliente, sugerido pelo texto e confirmado pelo PLH junto com o tipo (banco 233)
+const VERSAO = 'TapDoc E121';   // S419 · issue 576, 2ª parte: a troca feita pelo cliente vai sozinha ao portal dele, e a lista diz se já chegou
 // const VERSAO = 'TapDoc E117';   // S380 · issue 507: cliente com várias unidades: a unidade ao lado da TAG nas listas, no vaso novo e no relatório (laudo-pdf.js S380, documentos-pdf.js D21).
 // const VERSAO = 'TapDoc E116';   // S372 · issue 472: vaso de cliente do portal, sem o link do TapWeb antigo, sai com o QR da ficha no portal novo (placa-pdf.js P6, banco 229)
 // const VERSAO = 'TapDoc E115';   // S370 · issues 492 (o leitor de PDF sai do nosso próprio site, nucleo/vendor) e 497 (documentos-pdf.js D20: a data que falta é a de Brasília)
@@ -659,6 +659,9 @@ const TX_NOMES = {
   'registro_afericao.linha_valvula':'Registro (aferição) · linha da válvula', 'registro_afericao.linha_manometro':'Registro (aferição) · linha do manômetro',
   'registro_afericao.conforme':'Registro (aferição) · resultado conforme', 'registro_afericao.nao_conforme':'Registro (aferição) · resultado não conforme',
   'registro_afericao.fecho':'Registro (aferição) · fecho', 'registro_afericao.pagina':'Registro (aferição) · página do livro',
+  // E121 · S419 · issue 576 (TV5): a anotação da troca que o cliente fez, no Registro do portal
+  'troca_cliente.titulo':'Troca feita pelo cliente · título da anotação', 'troca_cliente.com_certificado':'Troca feita pelo cliente · anotação, com certificado',
+  'troca_cliente.sem_certificado':'Troca feita pelo cliente · anotação, sem certificado', 'troca_cliente.proxima':'Troca feita pelo cliente · próxima calibração',
   // E111 · S349 · issues 449 a 454: o Registro da calibração (duas versões) e as anotações avulsas
   'registro_calibracao.titulo':'Registro (calibração) · título', 'registro_calibracao.nao_conforme':'Registro (calibração) · não conforme',
   'registro_calibracao.conforme':'Registro (calibração) · conforme, lacrado', 'registro_calibracao.conforme_recomendacao':'Registro (calibração) · conforme, com recomendação no relatório anterior',
@@ -1078,6 +1081,9 @@ function janelaTroca(p){
   } }]);
 }
 // ── E120 · S415 · issue 576 (TV1 a TV9): o estoque calibrado do cliente e as trocas que ele mesmo faz ──
+// E121 · S419: a troca no portal do cliente (nada, se ele não está no portal)
+const portalDaTroca = p => !p ? '' : '<div class="muted" data-portal="' + esc(p.situacao) + '">' + (p.situacao === 'chegou' ? 'já está no portal do cliente' + (p.sem_texto ? ', sem a anotação no Registro (o PLH ainda não aprovou o texto)' : '')
+  : p.situacao === 'erro' ? '<span class="chip s-grave">não chegou ao portal</span> ' + esc(p.erro || '') + ' O sistema tenta de novo sozinho.' : 'vai ao portal do cliente em alguns minutos') + '</div>';
 // Só para o cliente com "troca válvulas e manômetros por conta própria" na ficha (Cadastros › Clientes). O banco (560) faz as contas:
 // a peça pelo lacre ou nº de série, o vencimento 2 anos depois da instalação e as peças que mudam de lugar. "Conferir" não grava.
 let EST = null, EST_CLI = null;
@@ -1121,7 +1127,7 @@ function pintarEstoque(h){
       return '<tr data-estr="' + esc(t.id) + '"><td><b>' + esc((t.vaso || {}).tag || '') + '</b>' + ((t.vaso || {}).unidade ? '<span class="muted"> · ' + esc(t.vaso.unidade) + '</span>' : '') + '<div class="muted">trocado em ' + dataBR(t.instalado_em) + '</div></td>'
         + '<td data-r="Saiu">' + esc(s.lacre || s.serie ? numerosPeca({ lacre_num: s.lacre, numero_serie: s.serie }) : a ? numerosPeca(a) : '—') + '</td>'
         + '<td data-r="Entrou">' + esc(NOME_FAM[FAM_AC(t.tipo)] + ' · ' + numerosPeca(t)) + '<div class="muted">' + (t.cert_numero ? esc('certificado nº ' + t.cert_numero + ' de ') + dataBR(t.cert_em) : 'sem certificado') + '</div></td>'
-        + '<td data-r="Vencimento">' + (t.venc_motivo ? '<span class="chip s-grave">a data não mudou</span><div class="muted">' + esc(t.venc_motivo) + '</div>' : dataBR(t.vence_em)) + '</td>'
+        + '<td data-r="Vencimento">' + (t.venc_motivo ? '<span class="chip s-grave">a data não mudou</span><div class="muted">' + esc(t.venc_motivo) + '</div>' : dataBR(t.vence_em)) + portalDaTroca(t.portal) + '</td>'
         + '<td class="acoes" style="text-align:right">' + (t.cert_path ? '<button class="btn mini sec" data-esver="' + esc(t.cert_path) + '" data-esnome="' + esc('Certificado ' + String(t.cert_numero || '').replace(/\//g, '-') + '.pdf') + '">certificado</button> ' : '')
         + '<button class="btn mini sec" data-esdesf="' + esc(t.id) + '">Desfazer</button></td></tr>'; }).join('') + '</table>' : '<p class="vazio">Nenhuma troca registrada.</p>') + '</div>';
   x += quadro('esInst', 'Instaladas nos vasos', por('instalada'), 'Vaso', 'Nenhuma peça desta lista está instalada.', p => linha(p, '<td data-r="Vaso">' + vasoDe(p) + '</td>', btC(p))) + '<div id="ldVisor"></div>';
