@@ -273,7 +273,8 @@ dialog.bk-perg{width:min(380px,calc(100vw - 28px));margin-top:76px} .bk-perg .bk
 </div>
 <script>
 'use strict';
-const APP_VERSION = 'W34';   // W34 (S424, issue 581): quem do cliente viu os tutoriais do portal, em "Acessos do cliente"
+const APP_VERSION = 'W35';   // W35 (S429, issue 593): as entradas de cada pessoa no portal (dia e hora) e quem da equipe recebe cada resumo por e-mail
+// const APP_VERSION = 'W34';   // W34 (S424, issue 581): quem do cliente viu os tutoriais do portal, em "Acessos do cliente"
 // const APP_VERSION = 'W33';   // W33 (S410, issue 568): qualquer pessoa da equipe abre a ficha do QR; quem não tem o TapDoc vê só a ficha, sem o menu
 // const APP_VERSION = 'W32';   // W32 (S409, issue 566): na ficha lida no QR, cada bloco abre e fecha; o aparelho lembra como a pessoa deixou
 // const APP_VERSION = 'W31';   // W31 (S408, issue 564): a equipe abre aqui a ficha do equipamento lido no QR (#vaso=… ou #equipamento=…), de qualquer cliente, só para olhar
@@ -593,7 +594,7 @@ async function telaAcessos(minha){
   $('corpo').innerHTML = alto('Acessos do cliente ao TapWeb', 'Escolha uma unidade ou um setor para ver quem entra, ou uma pessoa para ver onde ela entra.')
     + '<div class="ferramentas">' + campoTopo('Empresa', '<select id="selEmp">' + opcoesEmpresa(t, E.empresa) + '</select>')
     + campoBusca('arvBusca', 'Pessoa, unidade ou setor', AR.busca)
-    + '<div class="dir"><button type="button" class="btn" id="btTut" hidden>Tutoriais vistos</button><button type="button" class="btn" id="btMud" hidden>Mudanças da árvore</button><button type="button" class="btn pri" id="btNova" disabled>+ Nova pessoa</button></div></div>'
+    + '<div class="dir"><button type="button" class="btn" id="btRes" hidden>Resumos por e-mail</button><button type="button" class="btn" id="btTut" hidden>Tutoriais vistos</button><button type="button" class="btn" id="btMud" hidden>Mudanças da árvore</button><button type="button" class="btn pri" id="btNova" disabled>+ Nova pessoa</button></div></div>'
     + '<div id="pedCli"></div><div class="duas arvore"><nav id="arvLug" aria-label="Unidades e setores do cliente"></nav><div class="grupo" id="listaPes"><p class="vazio">Carregando…</p></div></div>'
     + (SITE ? '' : '<div class="aviso lembra" id="semSite">O portal ainda não tem endereço na internet: as pessoas já podem ser cadastradas, mas o link do primeiro acesso só sai quando o endereço existir.</div>');
   $('selEmp').addEventListener('change', () => { location.hash = 'empresa=' + $('selEmp').value; });
@@ -601,6 +602,7 @@ async function telaAcessos(minha){
   if (minha !== vez) return;
   $('btNova').disabled = false; $('btNova').addEventListener('click', () => janelaPessoa(a, null));
   $('btMud').hidden = !(a.mudancas || []).length; $('btMud').addEventListener('click', () => janelaMudancas(a));
+  $('btRes').hidden = !a.admin; $('btRes').addEventListener('click', () => _semDuploEnvio_($('btRes'), janelaResumos));
   $('btTut').hidden = !a.tutoriais; $('btTut').addEventListener('click', () => janelaTutoriais(a));
   const [u0, s0] = AR.no.split('/'), un = unidadeDe(a, u0);
   if (u0 && !(un && (!s0 || un.setores.some(s => s.id === s0)))) AR.no = '';
@@ -737,7 +739,7 @@ function ligarMenus(){
 /** Os botões de uma pessoa. O Master só o administrador muda, liga ou desliga (AA8): a trava está no portal; aqui é para não oferecer. */
 function acoesDe(a, p, menos){
   const b = (k, txt) => (menos || []).indexOf(k) >= 0 ? '' : '<button type="button" class="btn" data-' + k + '="' + esc(p.id) + '">' + txt + '</button>', trava = eMaster(p) && !a.admin, sit = p.situacao;
-  return '<div class="acoes">' + (trava ? '' : b('edi', 'Editar')) + ((p.historico || []).length ? b('his', 'Histórico') : '') + (sit === 'desligada' ? (trava ? '' : b('lig', 'Religar'))
+  return '<div class="acoes">' + (trava ? '' : b('edi', 'Editar')) + (p.entrou_em || sit === 'ativa' ? b('ent', 'Entradas no portal') : '') + ((p.historico || []).length ? b('his', 'Histórico') : '') + (sit === 'desligada' ? (trava ? '' : b('lig', 'Religar'))
     : (sit === 'vencida' ? '' : (SITE ? b('conv', sit === 'sem_convite' ? 'Convidar' : sit === 'ativa' ? 'Senha nova' : 'Convidar de novo') + b('ver', 'Ver como o cliente') : '')) + (trava ? '' : b('des', 'Desligar'))) + '</div>'
     + (trava ? '<div class="peq suave">Master: só o administrador muda.</div>' : '');
 }
@@ -747,6 +749,7 @@ function ligarBotoes(a){
   const de = id => a.pessoas.find(p => p.id === id), liga = (k, fn) => $('listaPes').querySelectorAll('[data-' + k + ']').forEach(b => b.addEventListener('click', () => fn(b, de(b.dataset[k]))));
   liga('pessoa', (b, p) => { AR.pessoa = p.id; limparBusca(); p.vinculos.forEach(v => abrirAte(a, (v.unidade || '') + (v.setor ? '/' + v.setor : ''))); pintarArvore(a); $('listaPes').querySelector('h2').focus(); });
   liga('edi', (b, p) => janelaPessoa(a, p));
+  liga('ent', (b, p) => _semDuploEnvio_(b, () => janelaEntradas(p)));
   liga('his', (b, p) => janelaHistorico(p));
   liga('conv', (b, p) => _semDuploEnvio_(b, () => criarLink(p)));
   liga('ver', (b, p) => _semDuploEnvio_(b, () => verComo(p)));
@@ -904,6 +907,32 @@ function difAcesso(a, d){
   if ((a.acesso_ate || '') !== (d.acesso_ate || '')) l.push('Vale até: ' + (a.acesso_ate ? dataBR(a.acesso_ate) : 'sem limite') + ' → ' + (d.acesso_ate ? dataBR(d.acesso_ate) : 'sem limite'));
   if (a.empresa !== d.empresa) l.push('Empresa: ' + a.empresa + ' → ' + d.empresa);
   return l.length ? l : ['Sem mudança no que vê'];
+}
+/** S429 (issue 593): o dia e a hora de cada entrada da pessoa no portal, por mês. O que ela viu ou baixou não aparece aqui (Bruno, 30/12/2026). */
+async function janelaEntradas(p){
+  let r; try{ r = await ponte({ acao:'entradas', empresa:E.empresa, id:p.id }); }catch(e){ toast(erroDe(e), 'err'); return; }
+  const sp = (em, o) => new Date(em).toLocaleString('pt-BR', { timeZone:'America/Sao_Paulo', ...o }), meses = new Map();
+  r.entradas.forEach(em => { const m = sp(em, { month:'long', year:'numeric' }); meses.set(m, [...(meses.get(m) || []), em]); });
+  Nucleo.janela.abrir('Entradas no portal · ' + p.nome, (r.total ? '<p id="entConta" style="margin:0 0 10px"><b>' + plural(r.total, 'entrada', 'entradas') + '</b>, a última em ' + quandoH(r.entradas[0]) + '.' + (r.total > r.entradas.length ? ' Abaixo, as ' + r.entradas.length + ' mais novas.' : '') + '</p>'
+      + [...meses].map(([m, l], i) => '<details class="ent" style="border-top:1px solid var(--rule);padding:8px 0"' + (i ? '' : ' open') + '><summary><b>' + esc(m[0].toUpperCase() + m.slice(1)) + '</b> · ' + plural(l.length, 'entrada', 'entradas') + '</summary><ul style="margin:4px 0 0 18px">'
+        + l.map(em => '<li>' + esc(sp(em, { weekday:'short', day:'2-digit', month:'2-digit', hour:'2-digit', minute:'2-digit' })) + '</li>').join('') + '</ul></details>').join('') : '<p id="entConta">Nenhuma entrada registrada.</p>')
+    + '<p class="peq suave" style="margin:10px 0 0">O registro começou no fim de dezembro de 2026; de antes, só a última entrada de cada pessoa. Fica guardado por 5 anos.</p>', [{ label:'Fechar', pri:true, onClick:() => Nucleo.janela.fechar() }]);
+}
+/** S429 (issue 593): quem da equipe recebe cada resumo do portal. A parte que ninguém marcou vai para o e-mail da cópia. As travas moram no portal. */
+const PARTES_RES = [['numeros', 'Números do mês'], ['comercial', 'Comercial, por cliente'], ['agenda', 'Inspeções e calibrações que vêm'], ['acessos', 'Quem entrou no portal']];
+async function janelaResumos(){
+  let r; try{ r = await ponte({ acao:'resumos' }); }catch(e){ toast(erroDe(e), 'err'); return; }
+  const linha = d => '<fieldset class="res" style="border:0;border-top:1px solid var(--rule);margin:0;padding:10px 0"><legend class="so-leitor">Quem recebe</legend><input type="text" inputmode="email" autocomplete="off" data-lpignore="true" data-1p-ignore data-bwignore aria-label="E-mail" placeholder="E-mail de quem recebe" maxlength="200" value="' + esc(d.email) + '">'
+    + '<div style="display:flex;flex-wrap:wrap;gap:4px 16px;margin-top:6px">' + PARTES_RES.map(([k, t]) => '<label class="peq" style="display:inline-flex;gap:6px;align-items:center"><input type="checkbox" value="' + k + '"' + (d.recebe.indexOf(k) >= 0 ? ' checked' : '') + '>' + t + '</label>').join('') + '</div></fieldset>';
+  Nucleo.janela.abrir('Resumos do portal por e-mail', '<p class="peq suave" style="margin:0 0 10px">Os três primeiros saem no 1º dia útil do mês, às 9h. Quem entrou no portal sai toda segunda, às 9h, e na hora do primeiro acesso de cada pessoa. '
+      + (r.copia ? 'O que ninguém marcar vai para <b>' + esc(r.copia) + '</b>.' : 'O que ninguém marcar não sai.') + '</p><div class="form"><div id="resLista">' + (r.destinos.length ? r.destinos : [{ email:'', recebe:[] }]).map(linha).join('') + '</div>'
+      + '<button type="button" class="btn" id="resMais">+ Outra pessoa</button></div><p class="peq suave" style="margin:10px 0 0">Para tirar alguém, apague o e-mail.</p>',
+    [{ label:'Cancelar', onClick:() => Nucleo.janela.fechar() }, { label:'Gravar', pri:true, onClick: async () => {
+      const destinos = [...document.querySelectorAll('#resLista .res')].map(f => ({ email:f.querySelector('input[type=text]').value.trim(), recebe:[...f.querySelectorAll('input:checked')].map(x => x.value) })).filter(d => d.email);
+      try{ await ponte({ acao:'resumos_gravar', destinos }); }catch(e){ Nucleo.janela.erro(erroDe(e)); return; }
+      Nucleo.janela.fechar(); toast('Gravado.', 'ok');
+    } }]);
+  $('resMais').addEventListener('click', () => { $('resLista').insertAdjacentHTML('beforeend', linha({ email:'', recebe:[] })); $('resLista').lastElementChild.querySelector('input').focus(); });
 }
 function janelaHistorico(p){
   Nucleo.janela.abrir('Histórico do acesso · ' + p.nome, '<p class="peq suave" style="margin:0 0 10px">As últimas ' + p.historico.length + ' mudanças, a mais nova em cima.</p>'
