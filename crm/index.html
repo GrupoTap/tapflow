@@ -1218,7 +1218,8 @@ const _CFG = window.TF_CONFIG || {};
 const SUPABASE_URL      = _CFG.SUPABASE_URL || '';
 const SUPABASE_ANON_KEY = _CFG.SUPABASE_ANON_KEY || '';
 const DEMO = !SUPABASE_URL || !SUPABASE_ANON_KEY;
-const APP_VERSION = 'CRM28';   // TapCRM 28 (S399, issue 547): "Saúde do comercial" (menu Comercial): o medidor de 0 a 100, os dez sinais, o que pede ação hoje e o quadro por vendedor; as réguas em Configurações (nucleo/saude.js SD1; bancos 236 e 715)
+const APP_VERSION = 'CRM29';   // TapCRM 29 (S429, issue 593): em "Renovações a abrir", quem tem algo vencido há 60 dias ou mais aparece primeiro, como "vencido sem retorno".
+// const APP_VERSION = 'CRM28';   // TapCRM 28 (S399, issue 547): "Saúde do comercial" (menu Comercial): o medidor de 0 a 100, os dez sinais, o que pede ação hoje e o quadro por vendedor; as réguas em Configurações (nucleo/saude.js SD1; bancos 236 e 715)
 // const APP_VERSION = 'CRM27';   // TapCRM 27 (S397, issue 542): de que dia são os dados do TapWeb antigo, na montagem da proposta, no Painel da carteira, em Renovações a abrir e em Recomendações em aberto, com aviso quando passam de 3 dias
 // const APP_VERSION = 'CRM26';   // TapCRM 26 (S393, issue 514): tudo o que tem prazo de validade: as fichas de outros serviços do cliente (tubulação, mangueiras, tanques…), que vêm do portal, entram na montagem da proposta, no Painel da carteira (com o filtro Serviço) e em Renovações a abrir; banco 714, propostas.js PR7.
 // const APP_VERSION = 'CRM25';   // TapCRM 25 (S392, issue 513, 2ª de 2 rodadas): escolher as recomendações e montar a proposta de adequações (negócio próprio, preço de tabela, serviço de parceiro), com o anexo "Recomendações atendidas" no modelo 34; banco 713, propostas.js PR6.
@@ -5803,6 +5804,7 @@ async function comUnidade(vasos){
 const uniTxt = v => v.unidade ? ' <small class="nota">' + esc(v.unidade) + '</small>' : '';
 let REN = null;            // a resposta do banco: { hoje, ate, dias, clientes, fechadas }
 let ADEQ = null;           // { negócio: quantas recomendações } — a marca "Adequações" do card (S392 · 713)
+const REN_PARADO = 60;   // dias de vencido para virar "vencido sem retorno" (S429)
 let RENOV = null;          // { negócio: até quando } — a marca "Renovação" do card e o que a proposta já traz marcado
 let _renVez = 0;
 
@@ -5887,11 +5889,16 @@ function pintarListaRenovacoes(){
   const ls = (REN.clientes || []).filter(c => casa([c.cliente, c.cidade, c.itens.map(i => i.tag + ' ' + (i.unidade || '')).join(' ')].join(' '), q));
   const fs = (REN.fechadas || []).filter(f => casa([f.cliente, f.cidade, f.motivo].join(' '), q));
   const pode = podeEscritorio();
+  // S429 · issue 593: vencido há 60 dias ou mais e sem negócio de renovação aberto = já foi avisado por e-mail e não respondeu: é ligar
+  const parados = c => c.itens.filter(i => hojeN - cartDiaN(i.dia) >= REN_PARADO).length;
+  ls.sort((a, b) => (parados(b) > 0) - (parados(a) > 0));   // dentro de cada grupo, a ordem do banco
+  const semRetorno = ls.filter(parados).length;
 
   const cartao = c => '<section class="painel renCli" data-cli="' + esc(c.cliente_id) + '">'
     + '<div class="renTopo"><div class="renNome"><h4><a href="' + esc(crmLinkCad('cad', 'cli=' + encodeURIComponent(c.cliente_id))) + '">' + esc(c.cliente || '—') + '</a></h4>'
     + '<p class="nota">' + esc(c.cidade || 'sem cidade') + ' · ' + c.vasos + (c.vasos === 1 ? ' equipamento' : ' equipamentos') + '</p></div>'
     + '<div class="renChips">'
+    + (parados(c) ? '<span class="chip crit renParado" title="Vencido há ' + REN_PARADO + ' dias ou mais">vencido sem retorno: ' + parados(c) + '</span>' : '')
     + (c.vencidos ? '<span class="chip crit">' + c.vencidos + (c.vencidos === 1 ? ' vencido' : ' vencidos') + '</span>' : '')
     + (c.a_vencer ? '<span class="chip">' + c.a_vencer + ' a vencer</span>' : '')
     + '<span class="chip">o primeiro ' + esc(cartTextoDias(c.primeira, hojeN).replace(/^em /, 'vence em ')) + '</span>'
@@ -5907,6 +5914,7 @@ function pintarListaRenovacoes(){
     + '</tbody></table></div></details></section>';
 
   el.innerHTML = '<p class="renConta"><b>' + ls.length + (ls.length === 1 ? ' cliente' : ' clientes') + '</b> com vencimento até ' + esc(dataBR(REN.ate))
+    + (semRetorno ? ' · <b id="renSemRetorno">' + semRetorno + ' com vencido há ' + REN_PARADO + ' dias ou mais, sem retorno</b>: ligar primeiro' : '')
     + (q ? ' <span class="nota">filtrado por "' + esc(q) + '"</span>' : '') + '</p>'
     + (ls.length ? ls.map(cartao).join('') : '<div class="painel"><p class="nota">' + (q ? 'Nada com "' + esc(q) + '" nesta lista.' : 'Nenhuma renovação a abrir neste prazo.') + '</p></div>')
     + (fs.length ? '<details class="painel" id="renFech"' + (fecAberta ? ' open' : '') + '><summary><b>Não vão renovar (' + fs.length + ')</b> <span class="nota">voltam sozinhos quando aparecer um vencimento novo</span></summary>'
