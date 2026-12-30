@@ -259,5 +259,427 @@ window.TUTORIAIS = [
         abrir: ['field/#trabalho', 'Abrir Visitas e OS']
       }
     ]
+  },
+  {
+    id: 'vaso', portas: ['campo'], aba: 'Inspetor · o vaso', titulo: 'Trilha do inspetor · o vaso no TapDoc', resumo: 'As telas da inspeção, uma por uma',
+    app: 'TapDoc do celular', onde: ['field/doc/index.html'],
+    passos: [
+      {
+        id: 'local', t: 'Começar o vaso e dizer onde ele fica', caminho: ['a inspeção da OS', 'o vaso', 'Localização'], conferido: '54',
+        faz: [
+          'Toque no vaso, escolha a **Posição do vaso** (vertical ou horizontal) e toque em **Começar a inspeção deste vaso**.',
+          'Abra **Localização** e escreva o **Local de instalação**.',
+          'Em **O vaso fica em**, marque **Local fechado** ou **Céu aberto**.',
+          'Ao lado do vaso, toque em **Capturar o GPS** e tire até 3 fotos: o vaso inteiro e o acesso.'
+        ],
+        dica: 'A posição dá os nomes dos tampos: superior e inferior no vertical, esquerdo e direito no horizontal. Precisão do GPS ruim? Tente de novo ao ar livre.',
+        telas: [
+          { t: 'VP-01', i: [['ca', 'Posição do vaso', 'vertical', 1], ['bt', 'Começar a inspeção deste vaso']], l: 'Antes de começar' },
+          { t: 'Localização', i: [['ca', 'Local de instalação', 'Casa de compressores', 2], ['ca', 'O vaso fica em', 'Local fechado', 3], ['bl', 'Capturar o GPS', '', 4], ['foto', 'até 3 fotos']], l: 'Ao lado do vaso' }
+        ],
+        abrir: ['field/#trabalho', 'Abrir Visitas e OS']
+      },
+      {
+        id: 'laudo', t: 'Coletar o laudo anterior', caminho: ['a inspeção do vaso', 'Laudo anterior'], conferido: '54',
+        faz: [
+          'O cliente tem o laudo impresso: tire uma foto por página, na ordem da lista, tocando em **Foto**.',
+          'O cliente deu o arquivo: toque em **Anexar o PDF**.',
+          'Não há laudo: toque em **O cliente não tem** ou em **O vaso nunca teve laudo** e escreva o motivo.'
+        ],
+        dica: 'A digitação do laudo é do escritório. Se aparecer **Já conferido pelo escritório.**, não há nada a coletar.',
+        telas: [
+          { t: 'Laudo anterior', i: [['li', '1 · Folha de rosto', '✓'], ['li', '2 · Conclusão', 'PMTA e categoria'], ['bt', 'Foto', '', 1], ['bl', 'Anexar o PDF', '', 2]], l: 'Uma foto por página' },
+          { t: 'Laudo anterior', i: [['tx', 'Não há laudo para coletar', ''], ['bl', 'O cliente não tem', '', 3], ['bl', 'O vaso nunca teve laudo']], l: 'Sem laudo, diga o motivo' }
+        ],
+        abrir: ['field/#trabalho', 'Abrir Visitas e OS']
+      },
+      {
+        id: 'plaqueta', t: 'Preencher a plaqueta', caminho: ['a inspeção do vaso', 'Plaqueta'], conferido: '54',
+        faz: [
+          'Comece pelas fotos: **Placa de fabricação**, **Placa de TAG** e **Placa de categoria**.',
+          'Preencha o **Fabricante**, a **Função do vaso**, o **Nº de série**, o **Ano de fabricação** e o **Código de construção**.',
+          'Em **Unidade como está na plaqueta**, escolha a unidade antes de digitar as pressões.',
+          'Digite a **PMTA** e a **PTH (teste)** como estão na plaqueta.'
+        ],
+        dica: 'As placas de TAG e de categoria aparecem na mesma foto? Toque em **A foto da placa de TAG mostra as duas**. O código não consta? Marque **Sem código de construção (não consta)**.',
+        telas: [
+          { t: 'Plaqueta', i: [['foto', 'Placa de fabricação', '', 1], ['ca', 'Fabricante', 'Fabricante Exemplo', 2], ['ca', 'Nº de série', '12345'], ['ca', 'Ano de fabricação', '2015']], l: 'Primeiro as fotos' },
+          { t: 'Pressões da plaqueta', i: [['ca', 'Unidade como está na plaqueta', 'kgf/cm²', 3], ['ca', 'PMTA', '10,5', 4], ['ca', 'PTH (teste)', '13,7']], l: 'Como está na plaqueta' }
+        ],
+        abrir: ['field/#trabalho', 'Abrir Visitas e OS']
+      },
+      {
+        id: 'semplaca', t: 'Vaso sem placa ou com a placa ilegível', caminho: ['a inspeção do vaso', 'Plaqueta'], conferido: '54',
+        faz: [
+          'Em **Placa de identificação**, escolha **Sem placa** ou **Placa ilegível ou não indelével**.',
+          'Preencha só o que dá para ler. O resto fica em branco.',
+          'Na foto que não dá para tirar, toque em **Sem acesso / não há**, escolha o motivo e toque em **Gravar**.'
+        ],
+        dica: 'Com essa resposta, o laudo já recomenda providenciar ou substituir a placa.',
+        telas: [
+          { t: 'Plaqueta', i: [['ca', 'Placa de identificação', 'Sem placa', 1], ['ca', 'Nº de série', ''], ['tx', 'Placa de fabricação', 'falta'], ['bl', 'Sem acesso / não há', '', 3]], l: 'Diga que não há placa' },
+          { t: 'Sem foto · Placa de fabricação', i: [['ca', 'Por que não dá para fotografar', 'O vaso não tem esta placa.'], ['bt', 'Gravar']], l: 'O motivo sai no laudo' }
+        ],
+        abrir: ['field/#trabalho', 'Abrir Visitas e OS']
+      },
+      {
+        id: 'operacao', t: 'Operação e câmaras', caminho: ['a inspeção do vaso', 'Operação e câmaras'], conferido: '54',
+        faz: [
+          'Digite a **Circunferência medida (mm)**, com a trena por fora do costado, e confira o **Material do costado**.',
+          'Escolha o **Fluido**. A **Classe do fluido** é sugerida: confira.',
+          'Digite a **Pressão máx. de operação** e o **Volume (litros)**. Não sabe o volume? Marque **Volume desconhecido**.',
+          'Trocador de calor ou vaso com camisa: toque em **+ câmara (casco, tubos ou camisa)** e preencha cada câmara.'
+        ],
+        dica: 'O volume é sempre em litros. A categoria do vaso é calculada pelo sistema: ninguém escolhe. Trocou o material que o escritório definiu? O app pede o motivo.',
+        telas: [
+          { t: 'Operação e câmaras', i: [['ca', 'Circunferência medida (mm)', '1885', 1], ['ca', 'Material do costado', 'SA-285 C']], l: 'O vaso' },
+          { t: 'Única', i: [['ca', 'Fluido', 'Ar comprimido', 2], ['ca', 'Classe do fluido', 'C'], ['ca', 'Pressão máx. de operação', '8,0', 3], ['ca', 'Volume (litros)', '500'], ['bl', '+ câmara (casco, tubos ou camisa)', '', 4]], l: 'Uma parte por câmara' }
+        ],
+        abrir: ['field/#trabalho', 'Abrir Visitas e OS']
+      },
+      {
+        id: 'componentes', t: 'Componentes e medidas do vaso', caminho: ['a inspeção do vaso', 'Componentes'], conferido: '54',
+        faz: [
+          'Em **Medidas do vaso**, confira a **Circunferência do costado (mm)** e digite o **Comprimento do costado (mm)**, entre as soldas dos dois tampos.',
+          'Toque em cada componente para abrir e confira o **Tipo** e a **Posição**.',
+          'Faltou um? Toque em **+ componente (tampo, cone ou janela)**. Para medir o costado em outro lugar, abra o costado e toque em **+ região**.',
+          'Tem componente a mais? Abra e toque em **Tirar este componente**.'
+        ],
+        partes: { 'Tirar este componente': ['">Tirar \' + ', 'este componente'] },
+        dica: 'O vaso já começa com o costado e dois tampos. O ultrassom usa esta mesma lista. As medidas fazem o desenho dos pontos no laudo; sem elas, dá para enviar, e sai o desenho simples.',
+        telas: [
+          { t: 'Medidas do vaso', i: [['ca', 'Circunferência do costado (mm)', '1885', 1], ['ca', 'Comprimento do costado (mm)', '1500']], l: 'Com a trena, por fora' },
+          { t: 'Componentes', i: [['li', 'Costado · 4 regiões', 'CF · CT · CLD · CLE', 2], ['li', 'Tampo superior · elíptico', 'superior'], ['li', 'Tampo inferior · elíptico', 'inferior'], ['bl', '+ componente (tampo, cone ou janela)', '', 3]], l: 'Confira um por um' }
+        ],
+        abrir: ['field/#trabalho', 'Abrir Visitas e OS']
+      },
+      {
+        id: 'visual', t: 'Exame visual', caminho: ['a inspeção do vaso', 'Exame visual'], conferido: '54',
+        faz: [
+          'Em **Fotos de detalhe**, tire a foto de cada lugar: os dois tampos, as conexões e a base com o aterramento.',
+          'Responda **Conforme** ou **Não conforme** em cada item: costado, tampos, conexões, base ou suporte e aterramento.',
+          'No **Não conforme**, escreva **O que foi encontrado** (local, tamanho e tipo) e tire pelo menos uma foto.',
+          'Viu outra coisa? Toque em **+ outro item**.'
+        ],
+        dica: 'A conclusão do exame sai sozinha das respostas. Não dá para fotografar um lugar? Toque em **Sem acesso / não há** e diga o motivo.',
+        telas: [
+          { t: 'Fotos de detalhe', i: [['foto', 'Tampo superior', '', 1], ['foto', 'Conexões'], ['bl', 'Sem acesso / não há']], l: 'Uma foto por lugar' },
+          { t: 'Costado', i: [['bl', 'Conforme'], ['bt', 'Não conforme', '', 2], ['ca', 'O que foi encontrado', 'Corrosão junto à base, 30 mm', 3], ['foto', 'foto do defeito']], l: 'Descreva e fotografe' }
+        ],
+        abrir: ['field/#trabalho', 'Abrir Visitas e OS']
+      },
+      {
+        id: 'ultrassom', t: 'Ultrassom: o medidor, a foto e o CSV', caminho: ['a inspeção do vaso', 'Ultrassom'], conferido: '54',
+        faz: [
+          'Escolha o **Medidor** usado. Só aparecem os que estão com o certificado válido.',
+          'Escreva a **Pasta no medidor** em que as leituras ficaram gravadas.',
+          'Em **Foto da medição de espessura**, tire uma foto do medidor encostado no vaso.',
+          'O arquivo CSV do medidor é anexado no escritório. Se já estiver no celular, toque em **Importar o CSV do medidor**, diga quais pontos são de cada componente, toque em **Conferir** e depois em **Gravar**.'
+        ],
+        dica: 'Sem as leituras dá para enviar o vaso. Sem o medidor e sem a foto (ou o motivo dela), não.',
+        telas: [
+          { t: 'Ultrassom', i: [['ca', 'Medidor', 'Medidor Exemplo · nº 001', 1], ['ca', 'Pasta no medidor', 'FD-33', 2], ['foto', 'medidor encostado no vaso', '', 3], ['bl', 'Importar o CSV do medidor', '', 4]], l: 'O que o campo preenche' },
+          { t: 'Importar o CSV', i: [['ca', 'Costado CF', 'de 1 até 4'], ['ca', 'Costado CT', 'de 5 até 8'], ['bt', 'Conferir']], l: 'Só se o arquivo está no celular' }
+        ],
+        abrir: ['field/#trabalho', 'Abrir Visitas e OS']
+      },
+      {
+        id: 'manual', t: 'Anotar a espessura à mão ou dizer que não mediu', caminho: ['a inspeção do vaso', 'Ultrassom'], conferido: '54',
+        faz: [
+          'Só se for anotar as leituras à mão: em **Ultrassom**, toque em **Inserir medição manual**.',
+          'Digite as leituras de cada ponto, em milímetros. Cabem até 4 por ponto, e vale a menor. Para outro ponto, toque em **+ ponto**.',
+          'Não deu para medir uma parte? Volte ao vaso, abra **Componentes**, toque na parte e em **Não medir…**.',
+          'Escolha o **Motivo** e toque em **Gravar**.'
+        ],
+        dica: 'Apareceu **ABAIXO DA MÍNIMA** em vermelho? Confira a leitura. É só uma prévia: o resultado oficial sai na revisão, no escritório.',
+        telas: [
+          { t: 'Ultrassom', i: [['bl', 'Inserir medição manual', '', 1], ['ca', 'Tampo superior · P1', '6,42 · 6,40 · 6,45', 2], ['bl', '+ ponto']], l: 'Leituras à mão' },
+          { t: 'Componentes', i: [['li', 'Tampo inferior · elíptico', 'inferior'], ['bl', 'Não medir…', '', 3], ['ca', 'Motivo', 'Sem acesso ao componente.', 4]], l: 'O motivo sai no laudo' }
+        ],
+        abrir: ['field/#trabalho', 'Abrir Visitas e OS']
+      },
+      {
+        id: 'boroscopia', t: 'Inspeção interna (boroscopia)', caminho: ['a inspeção do vaso', 'Inspeção interna (boroscopia)'], conferido: '54',
+        faz: [
+          'Responda **Foi feita a inspeção interna por boroscopia?** com **Sim** ou **Não**.',
+          'Foi feita: marque **Sem anomalia** ou **Com anomalia**. Com anomalia, escreva **O que foi encontrado**.',
+          'Não foi feita: toque em **Escolher o motivo**, escolha o caso e toque em **Gravar**. O texto vai pronto para o laudo.',
+          'Se quiser, conte ao escritório em **O que você observou**.'
+        ],
+        dica: 'As imagens do boroscópio sobem no escritório. As fotos do celular são opcionais.',
+        telas: [
+          { t: 'Boroscopia feita', i: [['bt', 'Sim', '', 1], ['bl', 'Sem anomalia', '', 2], ['bl', 'Com anomalia'], ['ca', 'O que você observou', '', 4]], l: 'O que você viu' },
+          { t: 'Boroscopia não feita', i: [['bt', 'Não', '', 1], ['bl', 'Escolher o motivo', '', 3]], l: 'Diga por quê' }
+        ],
+        abrir: ['field/#trabalho', 'Abrir Visitas e OS']
+      },
+      {
+        id: 'teste', t: 'Teste de pressão', caminho: ['a inspeção do vaso', 'Teste de pressão'], conferido: '54',
+        faz: [
+          'Responda **Foi feito o teste de pressão?** com **Sim** ou **Não**.',
+          'Foi feito: escolha o tipo (**Hidrostático**, **Pneumático** ou **Hidropneumático**), confira a **Pressão do teste** e digite a **Duração (min)**.',
+          'Marque **Aprovado** ou **Reprovado**. Reprovado pede **O que reprovou** e uma foto.',
+          'Não foi feito: escolha o **Motivo**.'
+        ],
+        dica: 'A pressão do teste já vem com a PTH da plaqueta: troque se o teste foi com outra pressão.',
+        telas: [
+          { t: 'Teste feito', i: [['bt', 'Sim', '', 1], ['ca', 'Tipo', 'Hidrostático', 2], ['ca', 'Pressão do teste', '13,7 kgf/cm²'], ['ca', 'Duração (min)', '30'], ['bl', 'Aprovado', '', 3]], l: 'Os dados do teste' },
+          { t: 'Teste não feito', i: [['bt', 'Não', '', 1], ['ca', 'Motivo', 'O cliente não autorizou o teste.', 4]], l: 'O motivo sai no laudo' }
+        ],
+        abrir: ['field/#trabalho', 'Abrir Visitas e OS']
+      },
+      {
+        id: 'fotos', t: 'Onde cada foto vai no laudo', caminho: ['a inspeção do vaso', 'a tela da foto'], conferido: '54',
+        faz: [
+          'As fotos com nome já têm lugar certo no laudo: as placas, os tampos, as conexões, a base e a medição de espessura.',
+          'Nas outras, o app pergunta **Onde vai no laudo?**. Escolha na lista ou marque **Outro (escrever)**, e toque em **Tirar a foto**.',
+          'Pode tirar na hora, em **+ câmera**, ou escolher uma já tirada, em **+ galeria**.',
+          'Saiu deitada? Toque em ↻ para girar. Ficou ruim? Toque em × e tire outra.'
+        ],
+        dica: 'A foto escolhida da galeria leva a marca "galeria". A foto do defeito fica no próprio item do exame visual.',
+        telas: [
+          { t: 'Onde vai no laudo?', i: [['ck', 'Vista geral do vaso no local', '', 2], ['li', 'Local de instalação', ''], ['li', 'Outro (escrever)', ''], ['bt', 'Tirar a foto']], l: 'O nome que sai no laudo' },
+          { t: 'Fotos do vaso', i: [['foto', '+ câmera', '', 3], ['foto', '+ galeria']], l: 'Na hora ou da galeria' }
+        ],
+        abrir: ['field/#trabalho', 'Abrir Visitas e OS']
+      },
+      {
+        id: 'enviar', t: 'Fechar e enviar o vaso', caminho: ['a inspeção do vaso', 'Fechamento e envio'], conferido: '54',
+        partes: { 'ir para': ['>ir para '] },
+        faz: [
+          'Veja a lista **Falta para enviar**: cada linha tem um botão **ir para** que abre a tela certa.',
+          'Tire a **Foto de capa**: o vaso inteiro, de frente.',
+          'Confira as **Recomendações do laudo**: desmarque a que não vale para este vaso. Se precisar, escreva as **Observações do vaso**.',
+          'Quando aparecer **Pronto para enviar**, toque em **Enviar a inspeção deste vaso**.'
+        ],
+        dica: 'Sem sinal, o vaso vai quando o sinal voltar. Depois do envio, cada um da equipe confirma a participação no próprio celular, na Minha área.',
+        telas: [
+          { t: 'Fechamento e envio', i: [['av', 'Falta para enviar', 'Teste de pressão sem resposta', 1], ['foto', 'Foto de capa', '', 2]], l: 'O que ainda falta' },
+          { t: 'Fechamento e envio', i: [['ok', 'Pronto para enviar', 'tudo preenchido'], ['ck', 'Recomendações do laudo', '', 3], ['bt', 'Enviar a inspeção deste vaso', '', 4]], l: 'Um vaso por vez' }
+        ],
+        abrir: ['field/#trabalho', 'Abrir Visitas e OS']
+      }
+    ]
+  },
+  {
+    id: 'acessorios', portas: ['campo'], aba: 'Inspetor · válvulas e manômetros', titulo: 'Trilha do inspetor · válvulas e manômetros', resumo: 'A tela Acessórios e a aferição na bancada',
+    app: 'TapDoc do celular', onde: ['field/doc/index.html'],
+    passos: [
+      {
+        id: 'cadastrar', t: 'Cadastrar a válvula e o manômetro', caminho: ['a inspeção do vaso', 'Acessórios'], conferido: '54',
+        faz: [
+          'O vaso já foi inspecionado antes? Toque em **Trazer os da inspeção anterior** e confirme um por um.',
+          'Para cada acessório novo, toque em **+ acessório** e escolha o tipo.',
+          'Marque a **Situação** e preencha a **Marca** e a **Conexão**. Na válvula, a **Pressão de abertura (plaqueta/certificado)**; no manômetro, a **Escala**.',
+          'Tire a **Foto do item** e, no fim, marque **Conferi: a lista está completa**.'
+        ],
+        dica: 'O acessório saiu do vaso? Marque a situação "retirado", não apague. Mesmo sem nenhum acessório, marque que conferiu a lista.',
+        telas: [
+          { t: 'Acessórios', i: [['bt', 'Trazer os da inspeção anterior', '', 1], ['bl', '+ acessório', '', 2]], l: 'Traga ou acrescente' },
+          { t: 'Válvula de segurança', i: [['ca', 'Situação', 'ok', 3], ['ca', 'Conexão', '1/2"'], ['ca', 'Pressão de abertura (plaqueta/certificado)', '10,0'], ['foto', 'Foto do item', '', 4], ['ck', 'Conferi: a lista está completa']], l: 'Os dados de cada um' }
+        ],
+        abrir: ['field/#trabalho', 'Abrir Visitas e OS']
+      },
+      {
+        id: 'comecar', t: 'Começar a aferição', caminho: ['a inspeção do vaso', 'Acessórios', 'Aferir'], conferido: '54',
+        faz: [
+          'No cartão do acessório, toque em **Aferir a válvula** ou **Aferir o manômetro** (em algumas visitas o botão é só **Aferir**).',
+          'Faça a **Etapa 1 · inspeção visual e funcional**. Está bom: **Aprovado: seguir para a etapa 2**.',
+          'Escolha o **Manômetro padrão**, a **Bancada usada** e a **Unidade**.',
+          'Se quiser falar em vez de digitar, toque em **Ditar leituras**. No manômetro, o botão aparece depois de gerar os pontos.'
+        ],
+        dica: 'Começou por engano? Toque em **Cancelar esta aferição** e diga por quê. O selo **Fora do escopo** quer dizer que aquele acessório não foi contratado nesta visita: o envio não pede a aferição.',
+        telas: [
+          { t: 'Acessórios', i: [['li', 'Aferição da válvula', 'Contratado'], ['bt', 'Aferir a válvula', '', 1]], l: 'No cartão do acessório' },
+          { t: 'Aferição da válvula', i: [['bt', 'Aprovado: seguir para a etapa 2', '', 2], ['bl', 'Reprovado'], ['ca', 'Manômetro padrão', 'Padrão Exemplo · até 06/2027', 3], ['ca', 'Bancada usada', 'Bancada 1'], ['bl', 'Ditar leituras', '', 4]], l: 'Primeiro olhar, depois medir' }
+        ],
+        abrir: ['field/#trabalho', 'Abrir Visitas e OS']
+      },
+      {
+        id: 'pontos', t: 'Manômetro: gerar os pontos', caminho: ['a inspeção do vaso', 'Acessórios', 'Aferir o manômetro'], conferido: '54',
+        faz: [
+          'Em **Escala do manômetro**, digite o início e o fim da escala de indicação.',
+          'Digite a **Quantidade de graduações**. Ela divide a escala em partes iguais: de 0 a 20 com 4 graduações, os pontos são 5, 10, 15 e 20.',
+          'Se só vai usar parte da escala, mude a escala de utilização. Digite também a resolução.',
+          'Toque em **Gerar os pontos da aferição**.'
+        ],
+        dica: 'A resolução é o que dá para ler no mostrador, por exemplo meia divisão. Gerar de novo pode apagar leituras já feitas: o app avisa antes.',
+        telas: [
+          { t: 'Escala do manômetro', i: [['ca', 'Escala de indicação: início', '0', 1], ['ca', 'Escala de indicação: fim', '20'], ['ca', 'Quantidade de graduações', '4', 2], ['ca', 'Escala de utilização: fim', '20', 3], ['bt', 'Gerar os pontos da aferição', '', 4]], l: 'Pontos: 5 · 10 · 15 · 20' }
+        ],
+        abrir: ['field/#trabalho', 'Abrir Visitas e OS']
+      },
+      {
+        id: 'ciclos', t: 'Manômetro: os 3 ciclos', caminho: ['a inspeção do vaso', 'Acessórios', 'Aferir o manômetro'], conferido: '54',
+        faz: [
+          'São 3 ciclos, cada um com a carga (subindo) e a descarga (descendo).',
+          'Em cada ponto, digite em **Indicado** o que o manômetro mostra. O **Padrão** já vem com o valor do ponto: mude se o padrão marcou outro.',
+          'Veja a cor de cada quadro: verde está certo, amarelo falta ponto e vermelho tem leitura fora da tolerância.',
+          'Leitura marcada em vermelho? Confira o número e corrija, ou confirme que está certa.'
+        ],
+        dica: 'O quadro vermelho avisa, mas não reprova sozinho: a aprovação sai pela média de cada ponto.',
+        telas: [
+          { t: 'Ciclo 1 · carga (subindo)', i: [['ca', 'Ponto 5 · Padrão 5', 'Indicado 5,0', 2], ['ca', 'Ponto 10 · Padrão 10', 'Indicado 10,1'], ['ok', '4 de 4 pontos ✓', 'maior erro 0,5%', 3]], l: 'Um quadro para subir' },
+          { t: 'Ciclo 1 · descarga (descendo)', i: [['ca', 'Ponto 20 · Padrão 20', 'Indicado 20,0'], ['av', '1 de 4 pontos', 'falta completar']], l: 'Outro para descer' }
+        ],
+        abrir: ['field/#trabalho', 'Abrir Visitas e OS']
+      },
+      {
+        id: 'valvula', t: 'Válvula: abertura e assentamento', caminho: ['a inspeção do vaso', 'Acessórios', 'Aferir a válvula'], conferido: '54',
+        faz: [
+          'Precisou mexer no ajuste? Marque **A válvula foi reajustada** e anote a abertura encontrada, antes do ajuste.',
+          'Em **Teste na bancada**, digite a **Abertura** e o **Assentamento**.',
+          'Apareceu **A abertura saiu fora do esperado: repita o teste.**? Toque em **Repetir teste**. São até 3 ciclos.',
+          'Apareceu **Abre acima da PMTA: reajuste a válvula.**? Reajuste e teste de novo. Sem ajuste possível, escreva o motivo: ela fica reprovada.'
+        ],
+        dica: 'Sem ajuste, a 1ª abertura vale como a encontrada.',
+        telas: [
+          { t: 'Teste na bancada', i: [['ck', 'A válvula foi reajustada', '', 1], ['ca', 'Abertura', '10,0 bar', 2], ['ca', 'Assentamento', '9,2 bar'], ['bl', 'Repetir teste', '', 3]], l: 'Um ciclo; repita se precisar' },
+          { t: 'Aferição da válvula', i: [['av', 'Abre acima da PMTA: reajuste a válvula.', '', 4], ['ca', 'Sem ajuste possível: o motivo', '']], l: 'O app avisa na hora' }
+        ],
+        abrir: ['field/#trabalho', 'Abrir Visitas e OS']
+      },
+      {
+        id: 'conforme', t: 'Deu CONFORME: o lacre e as fotos', caminho: ['a inspeção do vaso', 'Acessórios', 'Abrir a aferição'], conferido: '54',
+        faz: [
+          'Coloque o lacre e digite o **Número do lacre**.',
+          'Confira **Próxima aferição em quantos meses?**. Já vem preenchido: mude só se o prazo for outro.',
+          'Veja o **Resultado** no fim da tela: ele diz se ainda falta alguma coisa.',
+          'Volte a **Acessórios** e tire as 3 fotos em **Fotos da aferição**: **Bancada montada**, **Manômetro padrão** e o instrumento em teste.'
+        ],
+        dica: 'Sem o número do lacre, a aferição aprovada fica incompleta. O número do certificado sai sozinho no envio. Na caldeira, a válvula não passa do prazo da inspeção dela.',
+        telas: [
+          { t: 'Aferição da válvula', i: [['ca', 'Número do lacre', '000123', 1], ['ca', 'Próxima aferição em quantos meses?', '24', 2], ['ok', 'Resultado', 'CONFORME', 3]], l: 'Lacre, prazo e resultado' },
+          { t: 'Fotos da aferição', i: [['foto', 'Bancada montada', '', 4], ['foto', 'Manômetro padrão'], ['foto', 'Válvula em teste']], l: 'As 3 vão no laudo' }
+        ],
+        abrir: ['field/#trabalho', 'Abrir Visitas e OS']
+      },
+      {
+        id: 'naoconforme', t: 'Deu NÃO CONFORME: não se lacra', caminho: ['a inspeção do vaso', 'Acessórios', 'Abrir a aferição'], conferido: '54',
+        faz: [
+          'Reprovou na etapa 1? Toque em **Reprovado** e marque o que tem de errado. A aferição termina ali: basta a foto do instrumento em teste.',
+          'Reprovou na etapa 2? O campo do lacre some e aparece **Reprovado: não lacrar.**',
+          'A situação do acessório vira "substituir", e a recomendação entra no laudo.',
+          'O cliente trocou na hora? No cartão do reprovado, toque em **Calibrar o novo no lugar deste** e afira o novo.'
+        ],
+        dica: 'A aferição reprovada também é serviço feito e sai com relatório. A do novo entra sozinha na medição da OS.',
+        telas: [
+          { t: 'Etapa 1', i: [['bt', 'Reprovado', '', 1], ['ck', 'Visor quebrado'], ['ck', 'Não volta ao zero']], l: 'Marque o defeito' },
+          { t: 'Acessórios', i: [['av', 'Reprovado: não lacrar.', 'situação: substituir', 2], ['bt', 'Calibrar o novo no lugar deste', '', 4]], l: 'O novo no lugar do reprovado' }
+        ],
+        abrir: ['field/#trabalho', 'Abrir Visitas e OS']
+      },
+      {
+        id: 'naoaferir', t: 'Não dá para aferir ou foi calibrada por terceiro', caminho: ['a inspeção do vaso', 'Acessórios', 'Não aferir…'], conferido: '54',
+        faz: [
+          'Contratado nesta OS e com defeito que impede: toque em **Não dá para aferir (defeito)…** e escolha o defeito. Só um defeito dispensa a aferição contratada.',
+          'Nas outras visitas, toque em **Não aferir…** e escolha o caso. O texto vai pronto para o laudo.',
+          'Calibrado por outra empresa e dentro da validade: escolha o caso "aferido por terceiro", preencha o que o app pedir e toque em **Gravar**.',
+          'Mudou de ideia? Toque em **Aferir mesmo assim**.'
+        ],
+        dica: 'Na caldeira é diferente: a válvula calibrada por terceiro é preenchida na tela Caldeira, com os dados e a foto do certificado.',
+        telas: [
+          { t: 'Aferição da válvula', i: [['li', 'Contratado', 'Aferir nesta visita.'], ['bt', 'Aferir a válvula'], ['bl', 'Não dá para aferir (defeito)…', '', 1]], l: 'Contratado: só com defeito' },
+          { t: 'Aferição da válvula', i: [['bt', 'Aferir'], ['bl', 'Não aferir…', '', 2], ['li', 'Aferida por terceiro', 'dentro da validade', 3], ['bl', 'Aferir mesmo assim', '', 4]], l: 'Nas outras visitas' }
+        ],
+        abrir: ['field/#trabalho', 'Abrir Visitas e OS']
+      }
+    ]
+  },
+  {
+    id: 'casos', portas: ['campo'], aba: 'Inspetor · casos fora do comum', titulo: 'Trilha do inspetor · casos fora do comum', resumo: 'Quando a visita não sai como o previsto',
+    app: 'TapDoc do celular', onde: ['field/doc/index.html'],
+    passos: [
+      {
+        id: 'foralista', t: 'O vaso não está na lista', caminho: ['a inspeção da OS', 'O vaso não está na lista'], conferido: '54',
+        faz: [
+          'Confira antes a lista **Vasos do cliente**: use **Procurar pela TAG**, quando aparecer.',
+          'Não está mesmo? Toque em **O vaso não está na lista**.',
+          'Digite a **TAG do vaso** como está pintada no vaso ou na plaqueta. Se o app perguntar, escolha a **Unidade do cliente**.',
+          'Toque em **Criar** e faça a inspeção normalmente.'
+        ],
+        dica: 'O vaso nasce com a marca "provisório". Se essa TAG já existir, o app abre o vaso que está na lista.',
+        telas: [
+          { t: 'OS 1200', i: [['ca', 'Procurar pela TAG', '', 1], ['tx', 'Vasos do cliente', ''], ['li', 'VP-02', ''], ['bl', 'O vaso não está na lista', '', 2]], l: 'No fim da lista' },
+          { t: 'Vaso fora da lista', i: [['ca', 'TAG do vaso', 'VP-09', 3], ['bt', 'Criar', '', 4]], l: 'Só a TAG é obrigatória' }
+        ],
+        abrir: ['field/#trabalho', 'Abrir Visitas e OS']
+      },
+      {
+        id: 'naoinsp', t: 'Não foi possível inspecionar', caminho: ['a inspeção do vaso', 'Fechamento e envio', 'Não foi possível inspecionar este vaso'], conferido: '54',
+        faz: [
+          'Comece o vaso normalmente e abra **Fechamento e envio**.',
+          'No fim da tela, toque em **Não foi possível inspecionar este vaso**.',
+          'Escolha o **Motivo**. Se for outro, escreva o **Detalhe**.',
+          'Toque em **Confirmar**. O vaso segue para o escritório como não inspecionado.'
+        ],
+        dica: 'O equipamento não trabalha com pressão (um silo, por exemplo)? Há um motivo próprio na lista. Se houver placa, tire a foto antes.',
+        telas: [
+          { t: 'Fechamento e envio', i: [['bl', 'Não foi possível inspecionar este vaso', '', 2]], l: 'O último botão da tela' },
+          { t: 'Não foi possível inspecionar', i: [['ca', 'Motivo', 'Não houve acesso ao vaso.', 3], ['ca', 'Detalhe', ''], ['bt', 'Confirmar', '', 4]], l: 'O escritório recebe o motivo' }
+        ],
+        abrir: ['field/#trabalho', 'Abrir Visitas e OS']
+      },
+      {
+        id: 'desenq', t: 'Desenquadramento: fora da NR-13', caminho: ['a inspeção da OS', 'o equipamento', 'Começar o desenquadramento'], conferido: '54',
+        faz: [
+          'O equipamento marcado pelo escritório mostra o selo **Desenquadramento**. Abra e toque em **Começar o desenquadramento**.',
+          'Preencha o **Tipo do equipamento**, a **Identificação** e se ele tem reservatório que guarde pressão ou vácuo.',
+          'Com reservatório: informe o **Fluido**, a **Pressão máxima de operação** e o **Volume** (**Da placa** ou **Pelas medidas**), e tire a foto da placa.',
+          'Tire as fotos, veja o quadro da conta e toque em **Enviar o desenquadramento**.'
+        ],
+        dica: 'A conta na tela é só uma sugestão: quem decide é o PLH. Se aparecer **Enquadrado na NR-13**, avise o escritório.',
+        telas: [
+          { t: 'Desenquadramento', i: [['ca', 'Tipo do equipamento', 'Veículo', 2], ['ca', 'Identificação', 'ABC-0000'], ['ca', 'Fluido', 'Ar comprimido', 3], ['ca', 'Volume', 'Da placa']], l: 'Uma tela só' },
+          { t: 'Desenquadramento', i: [['ok', 'Fora da NR-13 (sugestão)', 'quem decide é o PLH'], ['foto', 'foto geral com a identificação'], ['bt', 'Enviar o desenquadramento', '', 4]], l: 'Confira e envie' }
+        ],
+        abrir: ['field/#trabalho', 'Abrir Visitas e OS']
+      },
+      {
+        id: 'caldeira', t: 'Caldeira: a tela a mais', caminho: ['a inspeção da caldeira', 'Caldeira'], conferido: '54',
+        faz: [
+          'A caldeira usa as mesmas telas do vaso, com os espelhos no lugar dos tampos, e ganha a tela **Caldeira**.',
+          'Responda o **Exame interno**, o teste do alarme de nível baixo e o **Teste de rearme da bomba**.',
+          'Para cada válvula, escolha **Aferida pela Engetap**, **Calibrada por terceiro** ou **Sem calibração válida**. A de terceiro pede os dados e a foto do certificado.',
+          'Responda as perguntas da **Casa de caldeiras** e escreva o nome do **Operador presente**.'
+        ],
+        dica: 'O quadro **Falta nesta tela**, no fim, mostra o que ainda não foi respondido. As fotos do laudo da caldeira são com o celular deitado. O teste de pressão pede a foto do manômetro durante o teste.',
+        telas: [
+          { t: 'Caldeira', i: [['ca', 'Exame interno', 'Feito', 2], ['ca', 'Teste de rearme da bomba', 'Funcionou'], ['tx', 'Válvulas de segurança', '', 3], ['bl', 'Aferida pela Engetap'], ['bl', 'Calibrada por terceiro'], ['bl', 'Sem calibração válida']], l: 'O que é só da caldeira' },
+          { t: 'Caldeira', i: [['tx', 'Casa de caldeiras', '', 4], ['li', '1. Existe cobertura?', 'Sim · Não · Não se aplica'], ['ca', 'Operador presente', 'Carlos Exemplo'], ['av', 'Falta nesta tela', '2 perguntas']], l: 'Até o quadro ficar verde' }
+        ],
+        abrir: ['field/#trabalho', 'Abrir Visitas e OS']
+      },
+      {
+        id: 'reabrir', t: 'Já enviei e preciso corrigir', caminho: ['a inspeção da OS', 'o vaso', 'Reabrir para corrigir'], conferido: '54',
+        faz: [
+          'Com internet, abra o vaso que já foi enviado.',
+          'Toque em **Reabrir para corrigir**, escreva **O que vai corrigir** e toque em **Reabrir**.',
+          'Acerte o que for preciso e envie de novo em **Fechamento e envio**.'
+        ],
+        dica: 'Só dá para reabrir enquanto o escritório não começou a revisão. Depois disso, peça ao escritório.',
+        telas: [
+          { t: 'VP-01', i: [['av', 'Inspeção enviada', 'O campo não grava mais neste vaso.'], ['bl', 'Reabrir para corrigir', '', 2]], l: 'No vaso já enviado' },
+          { t: 'Reabrir para corrigir', i: [['ca', 'O que vai corrigir', 'Troquei a foto da plaqueta'], ['bt', 'Reabrir']], l: 'Diga o que vai mudar' }
+        ],
+        abrir: ['field/#trabalho', 'Abrir Visitas e OS']
+      },
+      {
+        id: 'recusado', t: 'O servidor recusou um envio', caminho: ['a inspeção da OS', 'o vaso'], conferido: '54',
+        partes: { 'O servidor recusou': ['<b>O servidor recusou '] },
+        faz: [
+          'O vaso aparece com a marca **envio recusado**. Abra o vaso.',
+          'O quadro vermelho **O servidor recusou** diz qual foi o dado e o motivo.',
+          'Toque em **corrigir em**, que leva à tela certa, e acerte o dado. A correção toma o lugar do envio recusado.',
+          'Se o vaso já tinha sido enviado, ele volta para o campo: envie de novo em **Fechamento e envio**.'
+        ],
+        dica: 'Se o quadro disser que não se corrige na tela, fale com o escritório e depois toque em **Tentar agora**. Nada se perde.',
+        telas: [
+          { t: 'OS 1200', i: [['li', 'VP-02', 'envio recusado', 1], ['av', '1 envio aguardando', ''], ['bl', 'Tentar agora']], l: 'A marca na lista' },
+          { t: 'VP-02', i: [['av', 'O servidor recusou um envio', 'PMTA da plaqueta', 2], ['bl', 'corrigir em', 'Plaqueta', 3]], l: 'O motivo e o caminho' }
+        ],
+        abrir: ['field/#trabalho', 'Abrir Visitas e OS']
+      }
+    ]
   }
 ];
