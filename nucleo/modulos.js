@@ -10,7 +10,7 @@
  * módulo" abre o menu de UMA coluna com os módulos que a pessoa pode abrir.
  *
  * Como usar numa página (depois do nucleo.js):
- *   <script src="../nucleo/modulos.js?v=M8"></script>
+ *   <script src="../nucleo/modulos.js?v=M9"></script>
  *   TapModulos.aplicar('tapfin');               // a moldura (variáveis CSS)
  *   TapModulos.trocador(botao, 'tapfin');       // o botão abre o menu
  *   (no Manager, que tem várias áreas: trocador(botao, () => chaveDaAreaAtual))
@@ -27,7 +27,8 @@
  * ========================================================================== */
 (function () {
   'use strict';
-  var VERSAO = 'M8';   // M8 (S430 · issue 573): o "?" também no TapFlow, no TapDoc e no TapWeb do escritório, com as trilhas do escritório
+  var VERSAO = 'M9';   // M9 (S433 · issue 573): o "?" também no TapCRM, no TapFin, no TapRH e no TapSeg, com as três últimas trilhas
+  // var VERSAO = 'M8';   // M8 (S430 · issue 573): o "?" também no TapFlow, no TapDoc e no TapWeb do escritório, com as trilhas do escritório
   // var VERSAO = 'M7';   // M7 (S414 · issue 573): "Tutoriais" no menu e o botão de ajuda (?) nos módulos que têm trilha (tutoriais/)
   // var VERSAO = 'M6';   // M6 (S342 · issue 437): o card TapWeb saiu do "em breve": abre a tela do escritório que publica no portal do cliente (tapweb/)
   // var VERSAO = 'M5';   // M5 (S298 · issue 349): o card "Campo" virou "Visitas e OS" (só o trabalho: field/#trabalho) e a "Minha área" abre o pessoal (field/#minha)
@@ -80,7 +81,8 @@
   ];
   // M7 · Tutoriais (S414 · issue 573): não é um módulo com porta no servidor. Cada módulo aponta para a trilha dele em
   // tutoriais/trilhas.js; quem não abre nenhum destes módulos não vê o cartão nem o item do menu (TR4). Trilha nova: uma linha aqui.
-  var TRILHA_DE = { seg: 'minha', campo: 'visita', tapdoc: 'inspecao', tapweb: 'inspecao', tapflow: 'os' };
+  var TRILHA_DE = { seg: 'minha', campo: 'visita', tapdoc: 'inspecao', tapweb: 'inspecao', tapflow: 'os',
+    tapcrm: 'comercial', tapfin: 'financeiro', taprh: 'pessoal', tapseg: 'pessoal' };
   var TUTORIAIS = { chave: 'tutoriais', titulo: 'Tutoriais', texto: 'O passo a passo de cada tela', cor: '#1E3A8A', href: 'tutoriais/' };
   var EM_BREVE = [];   // só vitrine para o admin; o TapWeb saiu daqui no S342
 
