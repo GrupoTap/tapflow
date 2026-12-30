@@ -28,7 +28,7 @@
  *   Trocou o ?v= nas páginas? Troque aqui também. O histórico está nos Pull requests.
  * ========================================================================== */
 
-const VERSAO = 'S92-T95';
+const VERSAO = 'S92-T96';
 const CACHE  = 'tapflow-field';        // um cache só, que passa de uma versão para a outra
 const PRAZO  = 1500;
 
@@ -45,7 +45,7 @@ const FIXOS = [
   '../nucleo/nucleo.js?v=N18',
   '../nucleo/nucleo.css?v=N18',
   '../nucleo/config.js?v=N18',
-  '../nucleo/modulos.js?v=M7',
+  '../nucleo/modulos.js?v=M8',
   '../nucleo/boletim-medicao.js?v=BM1',
   './doc/motor-calculo-nr13.js?v=R00.9',   // a prévia do cálculo sem sinal
   './doc/recomendacoes.js?v=RC2',

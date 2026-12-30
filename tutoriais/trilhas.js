@@ -681,5 +681,262 @@ window.TUTORIAIS = [
         abrir: ['field/#trabalho', 'Abrir Visitas e OS']
       }
     ]
+  },
+  {
+    id: 'inspecao', portas: ['tapdoc'], aba: 'Escritório · inspeção', titulo: 'Escritório · a inspeção no computador', resumo: 'Da preparação da OS ao portal do cliente',
+    app: 'TapDoc', onde: ['doc/index.html'],
+    passos: [
+      {
+        id: 'vasos', t: 'Separar os vasos da visita', caminho: ['TapDoc', 'A preparar', 'a OS'], conferido: 'E122',
+        faz: [
+          'No TapDoc, abra a etapa **A preparar** e clique na OS.',
+          'Em **Outros vasos do cliente**, marque a caixa **Na OS** de cada vaso que será inspecionado. Ele passa para **Vasos desta OS**.',
+          'O vaso não está na lista? Clique em **+ Vaso não cadastrado** e escreva a TAG.',
+          'Vai só aferir válvula ou manômetro? Marque **Só aferição** no vaso. Equipamento fora da norma? Marque **Desenquadramento** e escolha o tipo.'
+        ],
+        dica: 'Marcou por engano? Desmarque antes de a equipe começar o vaso em campo. **Só aferição** e **Desenquadramento** também só se trocam antes da coleta.',
+        telas: [
+          { t: 'TapDoc', i: [['li', '1 · A preparar', 'vasos da OS antes de ir ao cliente', 1], ['li', '2 · Em campo', ''], ['li', '3 · A revisar', ''], ['li', '4 · Assinar e entregar', '']], l: 'As quatro etapas do trabalho' },
+          { t: 'OS 1200 · preparar', i: [['tx', 'Vasos desta OS (2)', ''], ['ck', 'VP-01', 'Na OS'], ['ck', 'VP-02', 'Na OS · Só aferição', 4], ['tx', 'Outros vasos do cliente (1)', '', 2], ['li', 'VP-03', ''], ['bl', '+ Vaso não cadastrado', '', 3]], l: 'Marque só o que vai ser feito' }
+        ],
+        abrir: ['doc/#aba=os', 'Abrir A preparar']
+      },
+      {
+        id: 'preparar', t: 'Preparar a inspeção', caminho: ['TapDoc', 'A preparar', 'a OS'], conferido: 'E122',
+        faz: [
+          'Em **ART da OS**, escreva o número, clique em **Gravar o número** e depois em **Anexar o PDF** (já assinado pelo PLH).',
+          'Em cada vaso, escreva as **Instruções para o campo**: acesso, chave, com quem falar, o que levar.',
+          'Clique em **Laudo anterior** no vaso e em **Anexar PDF ou foto**. O sistema lê o laudo e preenche o que conseguir.',
+          'Confira o quadro **1 · O que o laudo declara**, clique em **Gravar e conferir** e, no fim, em **Concluir a conferência**.',
+          'Volte à OS. Quando o quadro **Falta para concluir:** sumir, clique em **Concluir a preparação**.'
+        ],
+        dica: 'Sem o laudo na mão? Use **O laudo não veio: pegar no cliente** (o inspetor fotografa em campo) ou **Sem laudo anterior…**. Na visita de contrato, a ART do contrato entra sozinha. OS só de aferição não precisa de ART.',
+        telas: [
+          { t: 'OS 1200 · preparar', i: [['tx', 'ART da OS', ''], ['ca', 'Nº da ART', 'MG0000000000', 1], ['bl', 'Gravar o número'], ['bl', 'Anexar o PDF'], ['ca', 'Instruções para o campo', 'Pedir a chave na portaria 2', 2]], l: 'A ART e as instruções' },
+          { t: 'VP-01 · laudo anterior', i: [['bl', 'Anexar PDF ou foto', '', 3], ['ca', 'Nº do laudo *', 'EX-001'], ['ca', 'PMTA atribuída *', '1,08 MPa'], ['bt', 'Gravar e conferir', '', 4], ['bt', 'Concluir a conferência']], l: 'O asterisco é o mínimo' },
+          { t: 'OS 1200 · preparar', i: [['ok', 'Preparação completa.', ''], ['bt', 'Concluir a preparação', '', 5]], l: 'A OS segue para o campo' }
+        ],
+        abrir: ['doc/#aba=os', 'Abrir A preparar']
+      },
+      {
+        id: 'chegou', t: 'Conferir o que chegou do campo', caminho: ['TapDoc', 'Em campo'], conferido: 'E122',
+        faz: [
+          'Abra **Em campo**. Cada vaso mostra a situação: preparado, começado em campo, enviado, em revisão ou não inspecionado.',
+          'O vaso já enviado tem o botão **Revisar**: dá para começar a revisão sem esperar a OS terminar.',
+          'Falta marcar ou tirar um vaso com a equipe no cliente? Clique na OS e ajuste ali mesmo.'
+        ],
+        dica: 'Vaso que o inspetor cadastrou em campo chega para o escritório conferir. Abra a OS e use **Confirmar cadastro**.',
+        telas: [
+          { t: 'Em campo', i: [['tx', 'OS 1200', 'Cliente Exemplo'], ['li', 'VP-01', 'enviado', 1], ['bl', 'Revisar', '', 2], ['li', 'VP-02', 'começado em campo']], l: 'Vaso por vaso' }
+        ],
+        abrir: ['doc/#aba=campo', 'Abrir Em campo']
+      },
+      {
+        id: 'rev1', t: 'Revisão 1: quem esteve em campo', caminho: ['TapDoc', 'A revisar', 'o vaso'], conferido: 'E122',
+        partes: { 'Concluir a Revisão 1': ['>Concluir a \'', '\'Revisão 1\''] },
+        faz: [
+          'Abra **A revisar** e clique no vaso marcado "é sua" na coluna **Revisão 1**. Ela é de quem fez a inspeção.',
+          'Comece por **1 · O que o sistema confere**: o vermelho impede de aprovar, o amarelo pede atenção.',
+          'Confira os dados contra as fotos. Achou diferença? Clique em **Corrigir**, no próprio quadro, e escreva o motivo.',
+          'Em **2 · Anomalias e recomendações**, clique em **Recomendar** no que estiver sem recomendação, ou em **+ recomendação livre**.',
+          'Em **5 · Boroscopia**, clique em **Lançar**, diga o resultado e use **Anexar imagens**.',
+          'Marque "conferido" em cada quadro e clique em **Concluir a Revisão 1**.'
+        ],
+        dica: 'O medidor gravou as espessuras em arquivo? Use **Anexar o CSV do medidor**. Se o erro só se resolve no cliente, use **Reabrir para o campo**: a equipe corrige no celular.',
+        telas: [
+          { t: 'VP-01 · Revisão 1', i: [['tx', '1 · O que o sistema confere', '', 2], ['av', 'Falta a foto da plaqueta', ''], ['ok', 'Espessuras completas', ''], ['bl', 'Corrigir', '', 3]], l: 'O sistema aponta, você confere' },
+          { t: 'VP-01 · Revisão 1', i: [['li', 'Escada solta', 'sem recomendação'], ['bl', 'Recomendar', '', 4], ['bl', 'Lançar', 'boroscopia', 5], ['ck', 'conferido', ''], ['bt', 'Concluir a Revisão 1', '', 6]], l: 'Um quadro de cada vez' }
+        ],
+        abrir: ['doc/#aba=rev', 'Abrir A revisar']
+      },
+      {
+        id: 'rev2', t: 'Revisão 2, PMTA e a aprovação', caminho: ['TapDoc', 'A revisar', 'o vaso'], conferido: 'E122',
+        partes: { 'Concluir a Revisão 2': ['>Concluir a \'', '\'Revisão 2\''] },
+        faz: [
+          'Quem faz a Revisão 2 é outra pessoa, nunca quem fez a Revisão 1. Confira os mesmos quadros.',
+          'Em **3 · PMTA**, compare **Operação**, **Calculada**, **Anterior** e **Plaqueta**, e escolha a **Adotada**.',
+          'Em **4 · Espessuras contra o laudo anterior**, olhe a **Vida remanescente**. Vermelho: menor que o prazo até a próxima inspeção.',
+          'Clique em **Ver o rascunho do laudo** para ler como vai sair e depois em **Concluir a Revisão 2**.',
+          'O PLH confere e clica em **Aprovar e liberar para o laudo**. Só então o laudo pode ser gerado.'
+        ],
+        dica: 'A PMTA adotada nunca pode passar da calculada: o sistema recusa. Outro valor ou a de plaqueta pedem uma justificativa curta. Equipamento de desenquadramento tem uma conferência só: **Conferir e liberar**.',
+        telas: [
+          { t: '3 · PMTA', i: [['ca', 'Operação', '0,80 MPa', 2], ['ca', 'Calculada', '1,21 MPa'], ['ca', 'Anterior', '1,08 MPa'], ['ca', 'Plaqueta', '1,08 MPa'], ['ca', 'Adotada', 'a anterior (1,08)']], l: 'A escolha fica registrada' },
+          { t: 'VP-01 · Revisão 2', i: [['li', 'Costado', 'vida remanescente 14 anos', 3], ['bl', 'Ver o rascunho do laudo', '', 4], ['bt', 'Concluir a Revisão 2'], ['bt', 'Aprovar e liberar para o laudo', '', 5]], l: 'Revisão 2 e depois o PLH' }
+        ],
+        abrir: ['doc/#aba=rev', 'Abrir A revisar']
+      },
+      {
+        id: 'assinar', t: 'Assinar e entregar', caminho: ['TapDoc', 'Assinar e entregar'], conferido: 'E122',
+        faz: [
+          'Este passo é do PLH. Abra **Assinar e entregar** e, no cartão da OS, clique em **Gerar todos os documentos da OS**.',
+          'Clique em **Baixar o pacote (.zip)** e extraia o arquivo: vem uma pasta por OS.',
+          'Assine os PDFs no Assinador SERPRO, com o token. Não abra nem salve os PDFs em outro programa.',
+          'Clique em **Devolver os assinados** e escolha todos de uma vez. O TapDoc confere cada um e diz se algum não serviu.'
+        ],
+        dica: 'Laudo com erro depois de aprovado? Abra o vaso e use **Reabrir a inspeção**. Depois de corrigir, gere e assine de novo.',
+        telas: [
+          { t: 'Assinar e entregar', i: [['tx', 'OS 1200', '2 vasos'], ['li', 'VP-01', 'falta gerar'], ['li', 'VP-02', 'falta gerar'], ['bt', 'Gerar todos os documentos da OS', '', 1]], l: 'Um cartão por OS' },
+          { t: 'Para assinar com o token', i: [['bl', 'Baixar o pacote (.zip)', '', 2], ['tx', 'Assinador SERPRO', 'fora do TapHub', 3], ['bt', 'Devolver os assinados', '', 4], ['ok', 'VP-01', 'assinado']], l: 'Baixar, assinar, devolver' }
+        ],
+        abrir: ['doc/#aba=laudos', 'Abrir Assinar e entregar']
+      },
+      {
+        id: 'placa', t: 'A placa do vaso', caminho: ['TapDoc', 'a OS', 'Placas de identificação (arte para a gráfica)'], conferido: 'E122',
+        faz: [
+          'Abra a OS e desça até **Placas de identificação (arte para a gráfica)**.',
+          'Confira a situação de cada vaso: "pronta", "falta" (diz o que falta) ou "espera o resultado liberado".',
+          'Clique em **Baixar a placa**. Com várias prontas, o botão do alto baixa todas num arquivo só.',
+          'Mande os PDFs para a gráfica. Eles já saem no tamanho e nas cores certas.'
+        ],
+        dica: 'O QR da placa abre a ficha do vaso no portal do cliente. Vaso que já tem o link antigo do TapWeb continua com ele. Reabriu a inspeção? Baixe a placa de novo. Vaso só de aferição não tem placa.',
+        telas: [
+          { t: 'Placas de identificação', i: [['tx', '1 de 2 placa(s) pronta(s)', ''], ['li', 'VP-01', 'pronta', 2], ['bl', 'Baixar a placa', '', 3], ['li', 'VP-02', 'espera o resultado liberado']], l: 'Na tela da OS' }
+        ],
+        abrir: ['doc/#aba=laudos', 'Abrir o TapDoc']
+      },
+      {
+        id: 'portal', t: 'Publicar no portal do cliente', caminho: ['TapWeb', 'Para publicar'], conferido: 'W36', onde: ['tapweb/index.html'],
+        partes: { 'Publicar 2 vasos (6 PDFs)': ["'Publicar ' + plural(", "'PDFs')"] },
+        faz: [
+          'Abra o TapWeb em **Para publicar**. O vaso aparece quando todos os documentos dele estão assinados.',
+          'Abra o cliente e deixe marcados os vasos que vão ao portal.',
+          'Clique no botão azul "Publicar", que diz quantos vasos e quantos PDFs vão. O cliente só vê depois desse clique.',
+          'Confira em **No portal**. Publicou errado? Clique em **Retirar** e o documento some na hora para o cliente.'
+        ],
+        dica: 'Cliente com o selo "Fora do portal"? O administrador usa **Pôr este cliente no portal**. Com todos os vasos da OS publicados, a tarefa "Adicionar/atualizar no TapWeb" se conclui sozinha.',
+        telas: [
+          { t: 'Para publicar', i: [['tx', 'Cliente Exemplo', 'No portal'], ['ck', 'VP-01', 'Pronto', 2], ['ck', 'VP-02', 'Pronto'], ['bt', 'Publicar 2 vasos (6 PDFs)', '', 3]], l: 'Escolha e publique' },
+          { t: 'No portal', i: [['li', 'VP-01', 'No portal', 4], ['bl', 'Retirar']], l: 'O que o cliente vê hoje' }
+        ],
+        abrir: ['tapweb/', 'Abrir o TapWeb']
+      }
+    ]
+  },
+  {
+    id: 'os', portas: ['tapflow'], aba: 'Escritório · OS', titulo: 'Escritório · a OS do começo ao fim', resumo: 'Abrir, agendar, medir, faturar e fechar',
+    app: 'TapFlow', onde: ['manager/index.html'],
+    passos: [
+      {
+        id: 'nova', t: 'Abrir a OS', caminho: ['TapFlow', '+ Nova OS'], conferido: 'S416',
+        partes: { '+ Nova OS': ['>+ <span class="tbNova">Nova </span>OS<'] },
+        faz: [
+          'Em qualquer tela do TapFlow, clique em **+ Nova OS**, no alto.',
+          'Procure o **Cliente** e escolha o **Tipo de serviço**: inspeção, inspeção de contrato ou fornecimento.',
+          'Escreva a **Descrição** e, se já souber, a **Data prevista (opcional)**. Clique em **Abrir OS**.',
+          'O número sai sozinho e a lista de tarefas já nasce pronta.'
+        ],
+        dica: 'A proposta foi aprovada no TapCRM? Abra a OS por lá: ela já vem com os itens e o valor. Cliente novo se cadastra antes, em Cadastros. Use a prioridade **Urgente — passa na frente de todas** só quando for mesmo.',
+        telas: [
+          { t: 'Nova ordem de serviço', i: [['ca', 'Cliente', 'Cliente Exemplo', 2], ['ca', 'Tipo de serviço', 'Inspeção NR-13'], ['ca', 'Descrição', 'Inspeção periódica de 2 vasos', 3], ['bt', 'Abrir OS']], l: 'Só o essencial' }
+        ],
+        abrir: ['manager/?ir=adm', 'Abrir o TapFlow']
+      },
+      {
+        id: 'quadro', t: 'O quadro e as tarefas', caminho: ['TapFlow', 'Equipe Administrativa', 'a OS'], conferido: 'S416',
+        faz: [
+          'No menu, escolha o quadro da equipe: **Equipe Administrativa**, **Equipes de Inspeção** ou **Equipe Técnico Administrativa**. Cada OS é um cartão.',
+          'Clique no cartão. A aba **Tarefas** mostra o que já foi feito, o que é agora e o que vem depois.',
+          'Para pegar a tarefa, clique em **Assumir** e diga o dia e o tempo. Quando terminar, clique em **Concluir**.',
+          'O cartão muda de coluna sozinho: a coluna é o resultado das tarefas, ninguém arrasta.'
+        ],
+        dica: 'Concluiu por engano? Use **reabrir** na linha da tarefa, enquanto o botão aparecer. As tarefas da inspeção (campo, revisões, assinatura e placas) se concluem sozinhas pelo TapDoc: ali o botão é **Abrir no TapDoc**.',
+        telas: [
+          { t: 'Equipe Administrativa', i: [['tx', 'Entrada e Registro', ''], ['li', 'OS 1200', 'Lançar na planilha de controle', 1], ['tx', 'Faturamento e Expedição', ''], ['li', 'OS 1188', 'Emitir boleto / nota fiscal']], l: 'Um cartão por OS' },
+          { t: 'OS 1200 · Tarefas', i: [['ok', 'Lançar na planilha de controle', ''], ['li', 'Agendar serviço (data e hora)', 'agora', 2], ['bl', 'Assumir', '', 3], ['bt', 'Concluir']], l: 'Dentro da OS' }
+        ],
+        abrir: ['manager/?ir=adm', 'Abrir os quadros']
+      },
+      {
+        id: 'agenda', t: 'Agendar e acompanhar a agenda', caminho: ['TapFlow', 'Agenda'], conferido: 'S416',
+        faz: [
+          'Para marcar a inspeção, abra a tarefa "Agendar serviço" da OS e clique em **Agendar e concluir**.',
+          'Escolha **Quem executa**, o **Dia de início**, a hora e o tempo. Em **Quem vai junto**, marque o apoio.',
+          'Em **Agenda**, veja o time por **Dia**, **Semana** ou **Mês**. Clique num dia da pessoa para ver as tarefas.',
+          'Em **Sem dia** ficam as tarefas que ninguém marcou ainda. Algo que não é de OS entra em **+ Compromisso**.'
+        ],
+        dica: 'Tarefa atrasada aparece num aviso ao entrar: use **Mover pra hoje** ou **Reagendar pra outro dia**. Se a pessoa estiver de férias ou afastada, o sistema avisa antes de gravar.',
+        telas: [
+          { t: 'Agendar e concluir', i: [['ca', 'Quem executa', 'Carlos Exemplo', 2], ['ca', 'Dia de início', '05/01 · 08:00'], ['ca', 'Tempo', '8 h'], ['ca', 'Quem vai junto', 'Ana Exemplo'], ['bt', 'Agendar e concluir', '', 1]], l: 'Vai para a agenda dos dois' },
+          { t: 'Agenda da equipe', i: [['tx', 'Dia · Semana · Mês · Sem dia', '', 3], ['li', 'Carlos Exemplo', 'seg 8 h · ter 6 h'], ['li', 'Ana Exemplo', 'seg 8 h'], ['bl', '+ Compromisso', '', 4]], l: 'A carga de cada um' }
+        ],
+        abrir: ['manager/?ir=age', 'Abrir a Agenda']
+      },
+      {
+        id: 'art', t: 'A ART da OS', caminho: ['TapFlow', 'a OS', 'Emitir ART'], conferido: 'S416', onde: ['manager/index.html', 'doc/index.html'],
+        faz: [
+          'Marcado o dia da inspeção, a tarefa **Emitir ART** abre sozinha. Emita a ART no site do CREA e peça a assinatura do PLH.',
+          'Guarde no TapDoc: abra a OS em **A preparar** e, em **ART da OS**, use **Gravar o número** e **Anexar o PDF**.',
+          'Volte à OS no TapFlow e clique em **Concluir** na tarefa **Emitir ART**.'
+        ],
+        dica: 'A ART sai no laudo sozinha, por isso basta anexar uma vez por OS. Cliente de contrato: anexe na ficha do contrato, em **Anexar o PDF da ART**, e as visitas recebem sozinhas. OS só de aferição não precisa.',
+        telas: [
+          { t: 'OS 1200 · Tarefas', i: [['li', 'Emitir ART', 'agora', 1], ['li', 'Preparar a inspeção', 'agora'], ['bt', 'Concluir', '', 3]], l: 'No TapFlow' },
+          { t: 'ART da OS', i: [['ca', 'Nº da ART', 'MG0000000000', 2], ['bl', 'Gravar o número'], ['bl', 'Anexar o PDF']], l: 'No TapDoc, na OS' }
+        ],
+        abrir: ['doc/#aba=os', 'Abrir o TapDoc']
+      },
+      {
+        id: 'medicao', t: 'A medição e o "Estou de acordo"', caminho: ['TapFlow', 'a OS', 'Medição'], conferido: 'S416', onde: ['manager/index.html'],
+        faz: [
+          'A equipe fecha a medição no celular, ainda no cliente. No computador, abra a OS e a aba **Medição**: ela compara o previsto com o executado.',
+          'Se passou da proposta e o encarregado não assinou na hora, clique em **Mandar o link para o encarregado**.',
+          'Escreva o nome e o cargo dele e clique em **Criar o link**. Depois, **Copiar a mensagem** ou **Abrir o WhatsApp**.',
+          'A tela mostra se ele abriu, se tem dúvida e quando aprovou. Aprovada, use **Ver o boletim aprovado**.'
+        ],
+        dica: 'Ele respondeu "OK" na conversa, sem usar o link? Clique em **Ele já respondeu OK no WhatsApp** e guarde o print. Achou erro na medição? **Reabrir a medição**.',
+        telas: [
+          { t: 'OS 1200 · Medição', i: [['li', 'Inspeção de vaso', 'prev. 2 · exec. 3', 1], ['av', 'Falta o encarregado aprovar', ''], ['bt', 'Mandar o link para o encarregado', '', 2], ['bl', 'Ele já respondeu OK no WhatsApp']], l: 'Previsto e executado' },
+          { t: 'Mandar o link', i: [['ca', 'Nome do encarregado', 'Paulo Exemplo', 3], ['ca', 'Cargo', 'Encarregado'], ['bt', 'Criar o link'], ['bl', 'Copiar a mensagem'], ['bl', 'Abrir o WhatsApp']], l: 'O link vale 60 dias' }
+        ],
+        abrir: ['manager/?ir=campo', 'Abrir os quadros']
+      },
+      {
+        id: 'contrato', t: 'Contrato: a visita e a medição do mês', caminho: ['TapFlow', 'Contratos', 'o contrato'], conferido: 'S416',
+        faz: [
+          'Em **Contratos**, abra o contrato e clique em **+ Nova visita**. A visita é o mês inteiro: uma OS só.',
+          'Na OS, em **Dias de campo**, use **+ Marcar dia de campo** para cada ida e **Preencher o RDO** depois de cada dia.',
+          'Terminou o mês? Clique em **Encerrar a execução**.',
+          'Na aba **Medição**, clique em **Montar a medição**. As linhas vêm dos vasos e dos dias, com o preço do contrato. Confira e clique em **Fechar a medição**.',
+          'Mande o boletim ao cliente (**Baixar o Excel** ou **Baixar o PDF**). Quando vier o pedido, clique em **Lançar o pedido do cliente**: é o que libera a nota.'
+        ],
+        dica: 'O quadro **Para fechar:** diz o que falta: volume do vaso, vaso a conferir ou item sem preço. Linha que não será cobrada se desmarca, não se apaga.',
+        telas: [
+          { t: 'OS de contrato', i: [['bt', '+ Marcar dia de campo', '', 2], ['li', '05/01 08:00', 'marcado'], ['bl', 'Preencher o RDO'], ['bl', 'Encerrar a execução', '', 3]], l: 'A aba Dias de campo' },
+          { t: 'Medição do mês', i: [['ck', 'Inspeção de vaso', '3 × preço do contrato', 4], ['ck', 'Diária de equipe', '2 × preço do contrato'], ['bt', 'Fechar a medição'], ['bl', 'Baixar o Excel', '', 5], ['bt', 'Lançar o pedido do cliente']], l: 'A aba Medição' }
+        ],
+        abrir: ['manager/?ir=ctr', 'Abrir Contratos']
+      },
+      {
+        id: 'faturar', t: 'Enviar ao faturamento', caminho: ['TapFlow', 'a OS', 'Emitir boleto / nota fiscal'], conferido: 'S416',
+        faz: [
+          'Antes, confira se a medição está fechada. Se não estiver, a nota sai pelo valor da proposta, e a tarefa avisa.',
+          'O cliente usa pedido de compra? Na tarefa do pedido, clique em **Anexar o pedido**.',
+          'Na tarefa **Emitir boleto / nota fiscal**, quem é do financeiro clica em **Faturar no TapFin** e emite por lá.',
+          'Com a nota de todo o valor aprovado, a tarefa se conclui sozinha e mostra o número da nota.'
+        ],
+        dica: 'Não aparece **Faturar no TapFin** para você? É porque o botão é só de quem abre o TapFin. Se a nota for cancelada, a tarefa reabre sozinha.',
+        telas: [
+          { t: 'OS 1200 · Tarefas', i: [['ok', 'Fechar a medição', '', 1], ['li', 'Emitir boleto / nota fiscal', 'agora', 3], ['bt', 'Faturar no TapFin']], l: 'O caminho para o financeiro' },
+          { t: 'OS 1200 · Tarefas', i: [['ok', 'Emitir boleto / nota fiscal', 'concluída pelo TapFin · NF 000', 4]], l: 'Depois da nota' }
+        ],
+        abrir: ['manager/?ir=adm', 'Abrir os quadros']
+      },
+      {
+        id: 'fechar', t: 'Fechar a OS', caminho: ['TapFlow', 'Equipes de Inspeção', 'a OS'], conferido: 'S416',
+        faz: [
+          'A última tarefa é a entrega da documentação. Ela só abre quando os documentos, as placas, a medição e a nota estiverem prontos.',
+          'Entregue ao cliente e clique em **Concluir**.',
+          'O sistema pergunta se foi mesmo feito. Clique em **Sim, foi feito**: a OS inteira se encerra.',
+          'Para achar uma OS encerrada, abra **Todas as OS** e procure pelo número, cliente ou descrição.'
+        ],
+        dica: 'Depois de encerrada, a OS abre só para leitura. Se foi engano, fale com o administrador.',
+        telas: [
+          { t: 'Confirmar conclusão', i: [['av', 'Concluir esta tarefa encerra a OS inteira', ''], ['bt', 'Sim, foi feito', '', 3]], l: 'A última confirmação' },
+          { t: 'Todas as OS', i: [['tx', 'Todas · Abertas · Concluídas · Canceladas', ''], ['li', 'OS 1200', 'concluída', 4]], l: 'Onde achar depois' }
+        ],
+        abrir: ['manager/?ir=todas', 'Abrir Todas as OS']
+      }
+    ]
   }
 ];
