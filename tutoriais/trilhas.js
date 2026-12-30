@@ -762,7 +762,7 @@ window.TUTORIAIS = [
         dica: 'A PMTA adotada nunca pode passar da calculada: o sistema recusa. Outro valor ou a de plaqueta pedem uma justificativa curta. Equipamento de desenquadramento tem uma conferência só: **Conferir e liberar**.',
         telas: [
           { t: '3 · PMTA', i: [['ca', 'Operação', '0,80 MPa', 2], ['ca', 'Calculada', '1,21 MPa'], ['ca', 'Anterior', '1,08 MPa'], ['ca', 'Plaqueta', '1,08 MPa'], ['ca', 'Adotada', 'a anterior (1,08)']], l: 'A escolha fica registrada' },
-          { t: 'VP-01 · Revisão 2', i: [['li', 'Costado', 'vida remanescente 14 anos', 3], ['bl', 'Ver o rascunho do laudo', '', 4], ['bt', 'Concluir a Revisão 2'], ['bt', 'Aprovar e liberar para o laudo', 'só o PLH', 5]], l: 'Revisão 2 e depois o PLH' }
+          { t: 'VP-01 · Revisão 2', i: [['li', 'Costado', 'vida remanescente 14 anos', 3], ['bl', 'Ver o rascunho do laudo', '', 4], ['bt', 'Concluir a Revisão 2'], ['bt', 'Aprovar e liberar para o laudo', '', 5]], l: 'Revisão 2 e depois o PLH' }
         ],
         abrir: ['doc/#aba=rev', 'Abrir A revisar']
       },
