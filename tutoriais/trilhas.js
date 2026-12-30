@@ -16,7 +16,7 @@
  *             bt (botão cheio) · bl (botão de contorno) · li (linha) · ca (campo) · av (aviso) · ok (deu certo)
  *             tx (texto solto) · pin (teclado) · foto · ck (caixa marcada). O número liga o desenho à instrução.
  *   abrir     [endereço, texto do botão] quando a tela tem endereço próprio (TR8)
- *   conferido a versão da tela em que o passo foi conferido
+ *   conferido a versão da tela em que o passo foi conferido (app, onde: só quando o passo é de outra tela que não a da trilha)
  *   partes    nome que a tela monta em pedaços: { 'Abrir o recibo': ['data-abrir>Abrir ', 'o recibo'] }
  *
  * TR6: _teste_local/conferir_codigo.mjs (e o portão) procura cada nome de **faz**, `caminho` e botão (bt, bl) das
@@ -936,6 +936,350 @@ window.TUTORIAIS = [
           { t: 'Todas as OS', i: [['tx', 'Todas · Abertas · Concluídas · Canceladas', ''], ['li', 'OS 1200', 'concluída', 4]], l: 'Onde achar depois' }
         ],
         abrir: ['manager/?ir=todas', 'Abrir Todas as OS']
+      }
+    ]
+  },
+  {
+    id: 'comercial', portas: ['tapcrm'], aba: 'Comercial', titulo: 'Comercial · do contato à OS', resumo: 'Negócio, proposta, renovação e recomendações',
+    app: 'TapCRM', onde: ['crm/index.html', 'nucleo/propostas.js'],
+    passos: [
+      {
+        id: 'negocio', t: 'Abrir e acompanhar o negócio', caminho: ['TapCRM', 'Equipe Comercial'], conferido: 'CRM29',
+        faz: [
+          'Em **Equipe Comercial**, clique em **+ Novo negócio** e escolha **O que o cliente quer**.',
+          'Já é cliente? Procure em **Cliente já cadastrado**. Ainda não é? Preencha o **Nome do lead** e o contato. Depois, **Criar negócio**.',
+          'Falou com o cliente? Abra o negócio, escreva o que aconteceu na aba **Histórico** e clique em **Registrar**.',
+          'Para marcar uma visita, use a aba **Agenda** e o botão **Agendar**.',
+          'Não deu certo? Na aba **Ações**, clique em **Registrar perda** e escolha o motivo.'
+        ],
+        dica: 'O cartão muda de coluna sozinho: a primeira anotação leva para "Contato realizado"; a proposta enviada, para "Proposta enviada". Se a perda voltar a andar, use **Reabrir negócio**.',
+        telas: [
+          { t: 'Novo negócio', i: [['ca', 'O que o cliente quer', 'Inspeção NR-13', 1], ['ca', 'Cliente já cadastrado', 'Cliente Exemplo', 2], ['bt', 'Criar negócio']], l: 'Entra na coluna Leads' },
+          { t: 'Cliente Exemplo · Histórico', i: [['tx', 'Falei com a manutenção: querem a visita em janeiro.', '', 3], ['bt', 'Registrar'], ['li', 'Próximo passo', 'Agendar a visita']], l: 'O negócio aberto' }
+        ],
+        abrir: ['crm/', 'Abrir a Equipe Comercial']
+      },
+      {
+        id: 'proposta', t: 'Montar a proposta', caminho: ['TapCRM', 'Equipe Comercial', 'o negócio', 'Proposta'], conferido: 'CRM29',
+        faz: [
+          'Abra o negócio e a aba **Proposta**. Marque os serviços de cada equipamento.',
+          'Para marcar de uma vez o que está vencendo, use **Marcar o que vence até…** e escolha a data.',
+          'Clique em **Acrescentar os marcados**. Eles viram as linhas da proposta.',
+          'Serviço que não é de um equipamento: preencha **Descrição**, **Qtd.** e **Preço unit. (R$)** e clique em **Acrescentar linha**.',
+          'Confira em **Como o cliente vê**, acerte a **Validade** e clique em **Registrar proposta**.'
+        ],
+        dica: 'Deixe o **Número da proposta** em branco: o sistema numera. Se a proposta já foi enviada, registrar de novo cria uma revisão, e a antiga continua guardada.',
+        telas: [
+          { t: 'Montar a proposta', i: [['bl', 'Marcar o que vence até…', '', 2], ['ck', 'VP-01 · inspeção interna', 'vence 10/02', 1], ['ck', 'VP-02 · inspeção externa', 'vence 12/02'], ['bt', 'Acrescentar os marcados', '', 3]], l: 'Os equipamentos do cliente' },
+          { t: 'A proposta', i: [['li', 'Inspeção interna · VP-01', 'R$ 1.000,00'], ['li', 'Inspeção externa · VP-02', 'R$ 500,00'], ['ca', 'Validade', '30/01'], ['bt', 'Registrar proposta', '', 5]], l: 'As linhas e o total' }
+        ],
+        abrir: ['crm/', 'Abrir a Equipe Comercial']
+      },
+      {
+        id: 'enviar', t: 'Enviar a proposta e anotar a resposta', caminho: ['TapCRM', 'Equipe Comercial', 'o negócio', 'Proposta'], conferido: 'CRM29',
+        faz: [
+          'Na proposta registrada, clique em **Gerar o documento (.docx)**, escolha o modelo e clique em **Gerar e baixar o .docx**.',
+          'Confira o arquivo no Word e mande ao cliente pelo seu e-mail ou WhatsApp. O sistema não manda sozinho.',
+          'Mandou? Clique em **Registrar envio**: para quem, por onde e quando.',
+          'O cliente respondeu? Clique em **Resposta do cliente**, marque **Aprovado** ou **Não aprovado**, diga **Quem respondeu** e clique em **Registrar resposta**.'
+        ],
+        dica: 'A resposta só abre depois do envio registrado. Se o cliente aprovou só uma parte, registre uma revisão com o que ele quis e responda **Aprovado** nela.',
+        telas: [
+          { t: 'Proposta registrada', i: [['bl', 'Gerar o documento (.docx)', '', 1], ['bl', 'Registrar envio', '', 3], ['bl', 'Resposta do cliente', '', 4]], l: 'Um botão para cada momento' },
+          { t: 'Resposta do cliente', i: [['ck', 'Aprovado'], ['ca', 'Quem respondeu', 'Ana Exemplo · Compras'], ['ca', 'Por onde', 'E-mail'], ['bt', 'Registrar resposta', '', 4]], l: 'Fica no histórico' }
+        ],
+        abrir: ['crm/', 'Abrir a Equipe Comercial']
+      },
+      {
+        id: 'virou', t: 'Proposta aprovada vira OS', caminho: ['TapCRM', 'Equipe Comercial', 'o negócio', 'Proposta'], conferido: 'CRM29',
+        faz: [
+          'Abra o negócio aprovado na aba **Proposta**. Ela avisa que a proposta ainda não virou OS.',
+          'Escolha o **Tipo de serviço**.',
+          'Clique em **Abrir OS a partir desta proposta**. Os itens aprovados vão junto, e o trabalho continua no TapFlow.',
+          'O cliente mudou o pedido antes de a OS andar? Use **Revisar a proposta aprovada**.'
+        ],
+        dica: 'Abra a OS sempre por aqui, e não pela aba **Ações**: assim ela nasce com os itens e os preços da proposta.',
+        telas: [
+          { t: 'Cliente Exemplo · Proposta', i: [['av', 'A proposta foi aprovada e ainda não virou OS', '', 1], ['ca', 'Tipo de serviço', 'Inspeção', 2], ['bt', 'Abrir OS a partir desta proposta', '', 3]], l: 'O aviso no alto da aba' },
+          { t: 'OS 1200', i: [['ok', 'OS aberta'], ['li', 'Inspeção interna · VP-01'], ['li', 'Inspeção externa · VP-02']], l: 'Já com os itens' }
+        ],
+        abrir: ['crm/', 'Abrir a Equipe Comercial']
+      },
+      {
+        id: 'renovar', t: 'Chamar o cliente para renovar', caminho: ['TapCRM', 'Renovações a abrir'], conferido: 'CRM29',
+        faz: [
+          'Abra **Renovações a abrir**. Os vencidos há mais tempo e sem retorno vêm primeiro: comece por eles.',
+          'Clique em **Ver o que vence** para saber quais equipamentos e datas.',
+          'Clique em **Abrir negócio**, ligue para o cliente e siga pela proposta.',
+          'O negócio já estava aberto? Clique em **É esta renovação**, para não abrir outro.',
+          'O cliente não quer? Clique em **Não vai renovar** e escreva o motivo.'
+        ],
+        dica: 'Quem não renovou volta sozinho para a lista quando aparecer um vencimento novo. Marcou por engano? Use **Voltar para a lista**.',
+        telas: [
+          { t: 'Renovações a abrir', i: [['li', 'Cliente Exemplo', 'vencido sem retorno', 1], ['bl', 'Ver o que vence', '', 2], ['bt', 'Abrir negócio', '', 3], ['bl', 'Não vai renovar', '', 5]], l: 'Um cartão por cliente' }
+        ],
+        abrir: ['crm/?ir=ren', 'Abrir as Renovações']
+      },
+      {
+        id: 'carteira', t: 'Ver a carteira inteira', caminho: ['TapCRM', 'Painel da carteira'], conferido: 'CRM29',
+        faz: [
+          'Abra **Painel da carteira**. São quatro blocos: inspeção interna, inspeção externa, válvulas e manômetros.',
+          'Em cada bloco veja quantos estão **Em dia**, **À vencer** e **Vencidos**.',
+          'Clique no número para abrir a lista dos equipamentos, com o cliente e a data.',
+          'Quer trabalhar a lista fora do sistema? Clique em **Baixar planilha**.'
+        ],
+        dica: 'O painel mostra todos os clientes juntos. Para saber quem chamar primeiro, use **Renovações a abrir**.',
+        telas: [
+          { t: 'Inspeção externa', i: [['li', 'Em dia', '80'], ['li', 'À vencer', '12', 2], ['li', 'Vencidos', '3', 3]], l: 'Um dos quatro blocos' },
+          { t: 'Vencidos', i: [['li', 'VP-01 · Cliente Exemplo', '10/12'], ['li', 'VP-07 · Indústria Exemplo', '15/12'], ['bl', 'Baixar planilha', '', 4]], l: 'A lista de um número' }
+        ],
+        abrir: ['crm/?ir=cart', 'Abrir o Painel da carteira']
+      },
+      {
+        id: 'recomendacoes', t: 'Vender as recomendações em aberto', caminho: ['TapCRM', 'Recomendações em aberto'], conferido: 'CRM29',
+        faz: [
+          'Abra **Recomendações em aberto** e a aba **Prontos para proposta**. Clique em **Abrir** no cliente.',
+          'Marque o que será oferecido. **Marcar todas** e **Só as normativas** marcam de uma vez.',
+          'Clique em **Montar proposta de adequações**. Confira o serviço, a quantidade e o preço de cada linha.',
+          'Clique em **Criar a proposta de adequações**. Ela abre dentro do negócio, pronta para gerar o documento.',
+          'Não é para oferecer? No menu ⋯ da recomendação, escolha **Não vamos ofertar**.'
+        ],
+        dica: 'Em **Aguardando o fim das inspeções** ficam os clientes com inspeção ainda andando: espere acabar para mandar uma proposta só. Serviço feito por outra empresa: marque **Serviço de parceiro**.',
+        telas: [
+          { t: 'Cliente Exemplo', i: [['ck', 'VP-01 · trocar o manômetro'], ['ck', 'VP-02 · instalar a plaqueta'], ['bl', 'Só as normativas', '', 2], ['bt', 'Montar proposta de adequações', '', 3]], l: 'As recomendações dos laudos' },
+          { t: 'Proposta de adequações', i: [['ca', 'Serviço', 'Troca de manômetro'], ['ca', 'Qtd.', '1'], ['ca', 'Preço unit.', 'R$ 200,00'], ['bt', 'Criar a proposta de adequações', '', 4]], l: 'Conferir antes de criar' }
+        ],
+        abrir: ['crm/?ir=rec', 'Abrir as Recomendações']
+      }
+    ]
+  },
+  {
+    id: 'financeiro', portas: ['tapfin'], aba: 'Financeiro', titulo: 'Financeiro · contas, notas e cartões', resumo: 'Pagar, receber, conferir e fechar o mês',
+    app: 'TapFin', onde: ['fin/index.html', 'nucleo/fin-painel.js'],
+    passos: [
+      {
+        id: 'pagar', t: 'Lançar uma conta a pagar', caminho: ['TapFin', 'Contas a Pagar'], conferido: 'F48',
+        faz: [
+          'Em **Contas a Pagar**, clique em **+ Nova conta a pagar**.',
+          'Preencha **Fornecedor**, **Categoria**, **Descrição** e **Valor**.',
+          'Em **Competência (mês da despesa)**, ponha o mês em que o gasto aconteceu. Em **Vencimento**, o dia de pagar.',
+          'Responda **É de uma OS?**. Se for, escolha a OS: o custo entra na margem dela.',
+          'Clique em **Lançar**.'
+        ],
+        dica: 'Conta que se repete, como aluguel e internet: cadastre em **Recorrentes**, com **+ Nova recorrência**. Lançou errado? No menu ⋯ da conta há **Editar** e **Anular**.',
+        telas: [
+          { t: 'Nova conta a pagar', i: [['ca', 'Fornecedor', 'Fornecedor Exemplo', 2], ['ca', 'Valor', 'R$ 300,00'], ['ca', 'Competência (mês da despesa)', '01/2027', 3], ['ca', 'Vencimento', '10/02/2027'], ['ca', 'É de uma OS?', 'Sim · OS 1200', 4], ['bt', 'Lançar', '', 5]], l: 'O mês do gasto pode ser outro' }
+        ],
+        abrir: ['fin/?ir=finpg', 'Abrir as Contas a Pagar']
+      },
+      {
+        id: 'baixa', t: 'Dar baixa no que foi pago ou recebido', caminho: ['TapFin', 'Contas a Pagar'], conferido: 'F48',
+        faz: [
+          'Confira no banco se o dinheiro saiu ou entrou de verdade.',
+          'Na linha da conta, clique em **Baixar**. Serve para **Contas a Pagar** e **Contas a Receber**.',
+          'Confira a **Data** e a **Conta bancária**. Houve diferença? Use **Juros/multa (opcional)** ou **Desconto concedido (opcional)**.',
+          'Clique em **Registrar baixa**.',
+          'Baixou errado? Abra **Baixas** na conta e clique em **Estornar**, com o motivo.'
+        ],
+        dica: 'Várias contas pagas no mesmo dia: marque as caixinhas e baixe todas de uma vez. Compra no cartão não se baixa aqui: ela é paga pela fatura. O boleto do Inter dá baixa sozinho.',
+        telas: [
+          { t: 'Contas a Pagar', i: [['li', 'Fornecedor Exemplo', 'R$ 300,00 · vence hoje'], ['bl', 'Baixar', '', 2]], l: 'O botão fica na linha' },
+          { t: 'Baixar', i: [['ca', 'Data', '10/02/2027', 3], ['ca', 'Conta bancária', 'Inter'], ['ca', 'Juros/multa (opcional)', 'R$ 0,00'], ['bt', 'Registrar baixa', '', 4]], l: 'O valor que saiu do banco' }
+        ],
+        abrir: ['fin/?ir=finpg', 'Abrir as Contas a Pagar']
+      },
+      {
+        id: 'nota', t: 'Emitir a nota e o boleto', caminho: ['TapFin', 'Contas a Receber'], conferido: 'F48',
+        faz: [
+          'Em **Contas a Receber**, ache a conta "A faturar" e clique em **Emitir nota**.',
+          'Confira o e-mail, a **Descrição do serviço (sai na nota)** e o pedido de compra do cliente. Clique em **Emitir**.',
+          'Nota pronta, clique em **Emitir boleto**, confira o **Vencimento** e confirme.',
+          'Use **Copiar linha** ou **Copiar Pix** para mandar ao cliente.'
+        ],
+        dica: 'Nota e boleto valem de verdade: confira antes de confirmar. Pagamento em parcelas: use **Dividir em parcelas** antes de emitir. Errou? **Cancelar nota fiscal** e **Cancelar boleto** pedem o motivo.',
+        telas: [
+          { t: 'Contas a Receber', i: [['li', 'Cliente Exemplo · OS 1200', 'A faturar'], ['bl', 'Emitir nota', '', 1], ['bl', 'Emitir boleto', '', 3]], l: 'Primeiro a nota, depois o boleto' },
+          { t: 'Boleto emitido', i: [['ok', 'R$ 1.500,00 · vence 10/02'], ['bl', 'Copiar linha', '', 4], ['bl', 'Copiar Pix']], l: 'O pagamento dá baixa sozinho' }
+        ],
+        abrir: ['fin/?ir=finre', 'Abrir as Contas a Receber']
+      },
+      {
+        id: 'cartoes', t: 'Conferir os cartões', caminho: ['TapFin', 'Cartões'], conferido: 'F48',
+        faz: [
+          'Em **Cartões**, aba **Canhotos**, confira a foto e o valor, escolha a **Categoria** e clique em **Lançar**. Ilegível ou errado: **Devolver**, com o motivo.',
+          'Chegou a fatura? Em **Importações**, clique em **Enviar a fatura** e mande o arquivo.',
+          'Volte a **Cartões**, aba **Faturas**. O sistema liga cada compra ao canhoto dela.',
+          'Resolva o que sobrou: **Usar este** quando o canhoto quase bateu, **Lançar** ou **Cobrar canhoto de** quando não há canhoto.',
+          'Com a diferença em zero, clique em **Fechar fatura** e, no dia do pagamento, em **Pagar fatura…**.'
+        ],
+        dica: 'O motivo da devolução aparece no celular da pessoa, que manda o canhoto de novo. Fechou antes da hora? Use **Reabrir**.',
+        telas: [
+          { t: 'Canhotos', i: [['foto'], ['li', 'Combustível', 'Carlos Exemplo · R$ 150,00'], ['bt', 'Lançar', '', 1], ['bl', 'Devolver']], l: 'O que a equipe mandou pelo celular' },
+          { t: 'Fatura de janeiro', i: [['ok', '18 compras com canhoto', '', 3], ['av', '2 sem canhoto', '', 4], ['li', 'Diferença', 'R$ 0,00'], ['bt', 'Fechar fatura', '', 5]], l: 'Só fecha quando bate' }
+        ],
+        abrir: ['fin/?ir=fincar', 'Abrir os Cartões']
+      },
+      {
+        id: 'projecao', t: 'Ver se vai faltar dinheiro', caminho: ['TapFin', 'Projeções'], conferido: 'F48',
+        faz: [
+          'Abra **Projeções** e veja o quadro **Vai faltar dinheiro?**.',
+          'Clique em **Ver a conta mês a mês** para entender de onde vem o número.',
+          'Leia **O que pede decisão**: é a lista do que mexe com o caixa nos próximos meses.',
+          'Escolha um mês e olhe **Dia a dia** para achar o dia mais apertado.'
+        ],
+        dica: 'O **Painel** mostra só o que já foi lançado. As **Projeções** somam também o que se espera, por isso são uma estimativa: conta esquecida deixa o número bonito demais.',
+        telas: [
+          { t: 'Projeções', i: [['tx', 'Vai faltar dinheiro?', '', 1], ['ok', 'Não, até março'], ['bl', 'Ver a conta mês a mês', '', 2]], l: 'O primeiro quadro' },
+          { t: 'O que pede decisão', i: [['li', '2 notas por emitir', 'R$ 3.000,00', 3], ['li', '1 conta atrasada', 'R$ 300,00']], l: 'Por onde começar' }
+        ],
+        abrir: ['fin/?ir=fincr', 'Abrir as Projeções']
+      },
+      {
+        id: 'fechar', t: 'Fechar o mês', caminho: ['TapFin', 'Relatórios'], conferido: 'F48', onde: ['fin/index.html', 'nucleo/fin-painel.js', 'gestao/index.html'],
+        faz: [
+          'Em **Recorrentes**, clique em **Gerar títulos do mês**. Em **Importações**, veja se todos os arquivos do mês foram enviados.',
+          'Em **Contas Bancárias**, abra **Ver extrato** e compare com o banco. Dinheiro que mudou de conta entra por **⇄ Transferir entre contas**.',
+          'Acerte as contas que ainda estão com "valor a confirmar" e as que passaram do vencimento.',
+          'Em **Relatórios**, confira a **Síntese** e a **DRE Anual**. **Exportar Excel** baixa a planilha.',
+          'Por último, no TapGestão, clique em **Fechar o mês**: os indicadores ficam guardados.'
+        ],
+        dica: 'Fechar no TapGestão guarda a foto do mês. Nota ou baixa lançada depois não muda o que foi guardado, então confira tudo antes. Só fecha quem tem essa permissão no TapGestão.',
+        telas: [
+          { t: 'Contas Bancárias', i: [['li', 'Inter', 'R$ 10.000,00'], ['bl', 'Ver extrato', '', 2], ['bl', '⇄ Transferir entre contas']], l: 'O saldo tem de bater com o banco' },
+          { t: 'TapGestão', i: [['li', 'Janeiro de 2027', 'em andamento'], ['bt', 'Fechar o mês', '', 5]], l: 'O último passo' }
+        ],
+        abrir: ['fin/?ir=finrl', 'Abrir os Relatórios']
+      }
+    ]
+  },
+  {
+    id: 'pessoal', portas: ['taprh', 'tapseg'], aba: 'Pessoal e segurança', titulo: 'Pessoal e segurança do trabalho', resumo: 'EPI, ASO, férias, ponto, recibos e senhas',
+    app: 'TapRH', onde: ['rh/index.html'],
+    passos: [
+      {
+        id: 'epi', t: 'Entregar EPI', caminho: ['TapSeg', 'Segurança do Trabalho', 'Entregas'], conferido: 'G17', app: 'TapSeg', onde: ['seg/index.html'],
+        faz: [
+          'No TapSeg, clique em **Nova entrega de EPI** e escolha o **Funcionário**.',
+          'Toque nos previstos que ainda faltam ou escolha o EPI na lista. Mais de um? **+ outro EPI**.',
+          'Confira **Tamanho**, **Qtd.** e **Motivo** e clique em **Lançar entrega**.',
+          'Confirme com a sua digital ou o seu PIN: é você quem está entregando.',
+          'Clique em **Avisar pelo WhatsApp**. A pessoa confirma no celular dela, em Minha área.'
+        ],
+        dica: 'Só depois que a pessoa confirma a entrega entra na ficha dela. Pedido feito pelo celular aparece na aba **Pedidos**: use **Separar** e depois **Entreguei**. Sem saldo no estoque, dê entrada antes.',
+        telas: [
+          { t: 'Nova entrega', i: [['ca', 'Funcionário', 'Carlos Exemplo', 1], ['li', 'Capacete', 'previsto', 2], ['ca', 'Tamanho', 'único', 3], ['bt', 'Lançar entrega']], l: 'Vários EPIs de uma vez' },
+          { t: 'Entrega lançada', i: [['av', 'Aguardando a confirmação dele'], ['bt', 'Avisar pelo WhatsApp', '', 5]], l: 'Falta a pessoa confirmar' }
+        ],
+        abrir: ['seg/?aba=entregas', 'Abrir as Entregas']
+      },
+      {
+        id: 'aso', t: 'Lançar o ASO e o curso de NR', caminho: ['TapSeg', 'Funcionários', 'a pessoa'], conferido: 'G17', app: 'TapSeg', onde: ['seg/index.html'],
+        faz: [
+          'No TapSeg, abra **Funcionários**, clique na pessoa e na aba **ASO**. Clique em **Novo ASO**.',
+          'Preencha o **Tipo**, a **Data do exame** e o **Resultado**, envie o **PDF do ASO** e clique em **Gravar ASO**. A validade é calculada.',
+          'Curso feito fora: na aba **Treinamentos**, clique em **Registrar treinamento externo** e anexe o certificado.',
+          'Treinamento dado na empresa: clique em **Incluir numa lista interna**. Cada participante confirma a presença no celular.'
+        ],
+        dica: 'O que está vencido ou vencendo aparece no **Painel** do TapSeg. ASO é dado de saúde: só a pessoa e quem está em **Quem vê** abrem. Lançou errado? **Anular** e lançar de novo.',
+        telas: [
+          { t: 'Novo ASO', i: [['ca', 'Tipo', 'Periódico', 2], ['ca', 'Data do exame', '05/01/2027'], ['ca', 'Resultado', 'Apto'], ['ca', 'PDF do ASO', 'aso.pdf'], ['bt', 'Gravar ASO']], l: 'A validade aparece na hora' },
+          { t: 'Treinamentos', i: [['bt', 'Registrar treinamento externo', '', 3], ['bl', 'Incluir numa lista interna', '', 4], ['li', 'NR-35', 'vale até 10/2028']], l: 'Na ficha da pessoa' }
+        ],
+        abrir: ['seg/?ir=rhf', 'Abrir os Funcionários do TapSeg']
+      },
+      {
+        id: 'kit', t: 'Montar o kit de documentos do cliente', caminho: ['TapSeg', 'Segurança do Trabalho', 'Kit do cliente'], conferido: 'G17', app: 'TapSeg', onde: ['seg/index.html'],
+        faz: [
+          'Na aba **Kit do cliente**, digite o nome do **Cliente** e escolha na lista.',
+          'Marque **Quem vai à visita** e ponha a **Data da visita**.',
+          'Escolha o **Formato**: pasta compactada (ZIP) ou um PDF único.',
+          'Clique em **Conferir o kit**. Em vermelho está o que falta ou vence antes da visita.',
+          'Acerte o que der, confira de novo e clique em **Gerar e baixar**. Mande o arquivo ao cliente.'
+        ],
+        partes: { 'Gerar e baixar': ['>Gerar e baixar ('] },
+        dica: 'Cada cliente pode pedir documentos diferentes: em **Exigências deste cliente**, clique em **Editar** uma vez, e vale para os próximos kits. A conta usa a data da visita, não a de hoje.',
+        telas: [
+          { t: 'Kit do cliente', i: [['ca', 'Cliente', 'Cliente Exemplo', 1], ['ck', 'Carlos Exemplo', '', 2], ['ca', 'Data da visita', '12/01/2027'], ['bt', 'Conferir o kit', '', 4]], l: 'Quem vai e quando' },
+          { t: 'Conferido', i: [['ok', 'ASO', 'vale até 05/01/2028'], ['av', 'NR-33 vence antes da visita'], ['bt', 'Gerar e baixar', '', 5]], l: 'O vermelho aparece antes do envio' }
+        ],
+        abrir: ['seg/?aba=kit', 'Abrir o Kit do cliente']
+      },
+      {
+        id: 'ausencia', t: 'Lançar férias, folga e atestado', caminho: ['TapRH', 'Ausências'], conferido: 'RH38',
+        faz: [
+          'No TapRH, em **Ausências**, olhe primeiro **Pedidos esperando decisão**: clique em **Aprovar** ou **Recusar**.',
+          'Para lançar você mesmo, clique em **+ Nova ausência**. Escolha o **Funcionário**, o **Tipo** e os dias.',
+          'Atestado: diga a **Quantidade de dias** e use **+ Anexar arquivo** para guardar a foto ou o PDF.',
+          'Clique em **Lançar**. A pessoa fica como ausente na agenda e no ponto. Se já havia trabalho marcado, o sistema avisa: marque outra pessoa.',
+          'Folga para a equipe toda, como uma ponte de feriado: **+ Folga para vários**.'
+        ],
+        dica: 'Atestado de só algumas horas: marque "Parte do dia". A folga sai do banco de horas; se a empresa vai assumir, clique em **Por conta da empresa** na linha dela. Em **Saldos de férias** está quanto cada um ainda tem.',
+        telas: [
+          { t: 'Pedidos esperando decisão', i: [['li', 'Ana Exemplo · Férias', '01/02 a 15/02', 1], ['bt', 'Aprovar'], ['bl', 'Recusar']], l: 'Ela vê o motivo da recusa' },
+          { t: 'Nova ausência', i: [['ca', 'Funcionário', 'Carlos Exemplo', 2], ['ca', 'Tipo', 'Atestado/licença'], ['ca', 'Quantidade de dias', '2', 3], ['bt', 'Lançar', '', 4]], l: 'Atestado, folga ou férias' }
+        ],
+        abrir: ['rh/?ir=rhaus', 'Abrir as Ausências']
+      },
+      {
+        id: 'pedidos', t: 'Responder os pedidos do ponto', caminho: ['TapRH', 'Ponto', 'Pedidos'], conferido: 'RH38',
+        faz: [
+          'Em **Ponto**, abra a aba **Pedidos**. Cada cartão mostra as batidas do dia e o que a pessoa pede.',
+          'Está certo? **Aprovar**. Não está? **Recusar com motivo**: ela lê o motivo no celular.',
+          'Declaração de comparecimento: escolha **Abonar** ou **Descontar do banco**.',
+          'A pessoa esqueceu de bater e não pediu? Em **Espelhos**, use **Incluir batida**. Ela confirma no celular.'
+        ],
+        dica: 'A batida original nunca é apagada: o acerto fica ao lado dela, com o nome de quem aprovou. Quem ainda não bateu hoje aparece na aba **Hoje**.',
+        telas: [
+          { t: 'Carlos Exemplo · 05/01', i: [['tx', 'Batidas do dia: 07:01 · 12:00 · 13:02', '', 1], ['tx', 'Pede: incluir a saída às 17:00'], ['bt', 'Aprovar', '', 2], ['bl', 'Recusar com motivo']], l: 'Um cartão por pedido' }
+        ],
+        abrir: ['rh/?ir=rhpt', 'Abrir o Ponto']
+      },
+      {
+        id: 'ponto', t: 'Fechar o ponto do mês', caminho: ['TapRH', 'Ponto', 'Fechamento'], conferido: 'RH38',
+        faz: [
+          'Antes, responda todos os **Pedidos** e acerte as batidas que faltam em **Espelhos**.',
+          'Na aba **Fechamento**, veja a intenção de cada um para as horas do banco. Quem combinou outra coisa: **Lançar a escolha combinada**.',
+          'Clique em **Liberar**. O espelho do mês fica parado e vai para a pessoa assinar no celular.',
+          'Quem demorar, chame em **Cobrar pelo WhatsApp**. Quem marcou "Discordo" espera a sua resposta em **Responder**.',
+          'Assine pela empresa e guarde o **PDF assinado**.'
+        ],
+        dica: 'Achou um erro depois de liberar? Use **Reabrir**, com o motivo, acerte e libere de novo: a pessoa assina outra vez.',
+        telas: [
+          { t: 'Fechamento de janeiro', i: [['li', 'Carlos Exemplo', 'banco +4h'], ['bt', 'Liberar', '', 3], ['li', 'Ana Exemplo', 'falta assinar', 4], ['bl', 'Cobrar pelo WhatsApp']], l: 'Uma linha por pessoa' }
+        ],
+        abrir: ['rh/?ir=rhpt', 'Abrir o Ponto']
+      },
+      {
+        id: 'recibo', t: 'Contador e demonstrativo de pagamento', caminho: ['TapRH', 'Demonstrativo de Pagamento'], conferido: 'RH38',
+        faz: [
+          'Em **Ponto**, aba **Fechamento**, baixe o **Resumo para o contador (PDF)** ou a planilha e mande à contabilidade. **Mensagem para a contabilidade** traz o texto pronto.',
+          'O contador devolveu os recibos? Em **Demonstrativo de Pagamento**, clique em **Subir PDFs de** e escolha os arquivos do mês.',
+          'Confira se cada página está com a pessoa certa e clique em **Liberar**.',
+          'Cada um assina no celular. No fim, use **Baixar assinados (.zip)** para guardar.'
+        ],
+        partes: { 'Subir PDFs de': ['Subir PDFs de '] },
+        dica: 'Confira página por página antes de liberar: recibo é dado pessoal e não pode ir para outra pessoa. Foi para a pessoa errada? Use **Recolher** na hora.',
+        telas: [
+          { t: 'Resumo do mês', i: [['bl', 'Resumo para o contador (PDF)', '', 1], ['bl', 'Mensagem para a contabilidade']], l: 'No Fechamento do ponto' },
+          { t: 'Demonstrativos de janeiro', i: [['li', 'Página 1', 'Carlos Exemplo', 3], ['bt', 'Liberar'], ['li', 'Página 2', 'Ana Exemplo'], ['bl', 'Baixar assinados (.zip)', '', 4]], l: 'Uma página por pessoa' }
+        ],
+        abrir: ['rh/?ir=rhdp', 'Abrir os Demonstrativos']
+      },
+      {
+        id: 'senha', t: 'Senha ou PIN provisório', caminho: ['Pessoas e acessos', 'Pedidos de senha e PIN'], conferido: 'A12', app: 'Pessoas e acessos', onde: ['acessos/index.html', 'nucleo/modulos.js'],
+        faz: [
+          'Em **Pessoas e acessos**, veja **Pedidos de senha e PIN**: ali está quem esqueceu.',
+          'Clique em **Gerar PIN provisório** ou **Gerar senha provisória** e confirme em **Gerar**.',
+          'Clique em **Copiar** e passe só para a pessoa. O código aparece uma vez e vale 24 horas.',
+          'No primeiro uso, ela cria a senha ou o PIN dela.'
+        ],
+        partes: { 'Gerar PIN provisório': ['>Gerar \' + ', ' provisório'], 'Gerar senha provisória': ['>Gerar \' + ', '\'senha\' : \'PIN\''] },
+        dica: 'Só quem tem "Autoriza acesso" vê esta tela, e ninguém gera o próprio código. Antes de passar, confirme que é mesmo a pessoa. Gerar a senha tira a pessoa de todos os aparelhos.',
+        telas: [
+          { t: 'Pedidos de senha e PIN', i: [['li', 'Carlos Exemplo', 'esqueceu o PIN', 1], ['bt', 'Gerar PIN provisório', '', 2]], l: 'Quem pediu' },
+          { t: 'PIN provisório', i: [['tx', '••• •••', 'vale 24 horas'], ['bl', 'Copiar', '', 3]], l: 'Aparece uma vez só' }
+        ],
+        abrir: ['acessos/#pedidos', 'Abrir Pessoas e acessos']
       }
     ]
   }

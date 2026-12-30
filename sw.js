@@ -51,9 +51,9 @@ const FIXOS = [
   './nucleo/nucleo.js?v=N18',
   './nucleo/nucleo.css?v=N18',
   './nucleo/config.js?v=N18',
-  './nucleo/modulos.js?v=M8',
+  './nucleo/modulos.js?v=M9',
   './tutoriais/',                       // S414 · TR9: os tutoriais abrem sem sinal, mesmo em quem nunca os abriu
-  './tutoriais/trilhas.js?v=TU3'
+  './tutoriais/trilhas.js?v=TU4'
 ];
 // As páginas dos módulos: só as que o aparelho já abriu são conferidas a cada versão nova.
 const PAGINAS = ['./manager/', './fin/', './doc/', './acessos/', './seg/', './rh/', './crm/', './gestao/', './cadastros/', './tapweb/'];
